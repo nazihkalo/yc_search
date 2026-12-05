@@ -5,6 +5,7 @@ import { lookup } from "node:dns/promises";
 
 import pLimit from "p-limit";
 import { claimVendorJob, completeVendorJob, enqueueVendorJobs, failVendorJob, lockVendorJob, renewVendorLease, vendorJobSettings, type VendorJob } from "../lib/vendor-jobs";
+import { isBrowserInfraError } from "../lib/browser-infra-errors";
 import { vendorRunContext, recordVendorMetric } from "../lib/vendor-run-context";
 import { hasFailedDisclosureSource, htmlLinksAsMarkdown } from "../lib/vendor-discovery";
 import { formatVendorError as errorMessage } from "../lib/vendor-errors";
@@ -101,6 +102,8 @@ export type VendorEnrichmentSummary = {
   requested: number;
   successCount: number;
   failureCount: number;
+  /** Failures caused by the browser runtime rather than the company's site. */
+  browserInfraFailureCount: number;
   relationshipsUpserted: number;
   foundVendorsCount: number;
   noPublicDisclosureCount: number;
@@ -1276,7 +1279,7 @@ export async function enrichCompanyVendors(options?: {
   const pilotId = options?.pilotId ?? null;
   await enqueueVendorJobs(batchLimit, pilotId);
   const summary: VendorEnrichmentSummary = {
-    requested: 0, successCount: 0, failureCount: 0, relationshipsUpserted: 0,
+    requested: 0, successCount: 0, failureCount: 0, browserInfraFailureCount: 0, relationshipsUpserted: 0,
     foundVendorsCount: 0, noPublicDisclosureCount: 0, noWebsiteCount: 0,
   };
   let reserved = 0;
@@ -1327,6 +1330,7 @@ export async function enrichCompanyVendors(options?: {
         console.error(JSON.stringify({ event: "vendor_job_failed", companyId: job.company_id,
           attempt: job.attempts, error: message }));
         summary.failureCount += 1;
+        if (isBrowserInfraError(message)) summary.browserInfraFailureCount += 1;
       } finally {
         finished = true;
         clearTimeout(heartbeat);

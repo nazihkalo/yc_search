@@ -7,6 +7,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   python3-venv \
   python3-pip \
   ca-certificates \
+  tini \
   && rm -rf /var/lib/apt/lists/*
 
 COPY package.json package-lock.json ./
@@ -38,7 +39,16 @@ ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 ENV CRAWL4AI_PYTHON_BIN=/opt/venv/bin/python
+# numpy (imported by crawl4ai) otherwise starts one OpenBLAS thread per host
+# CPU in every browser worker, which burns the container's PID budget.
+ENV OPENBLAS_NUM_THREADS=1
+ENV OMP_NUM_THREADS=1
 
 EXPOSE 3000
+
+# Node does not reap orphaned grandchildren. Without an init, every killed
+# Chromium/Playwright process stays a zombie until the container hits its PID
+# limit and new browsers cannot start. Railway start commands run under this.
+ENTRYPOINT ["/usr/bin/tini", "--"]
 
 CMD ["sh", "-c", "npm run db:migrate && npm run start"]

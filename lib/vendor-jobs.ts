@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 
 import { execute, query, queryOne, withTransaction } from "./db";
+import { isBrowserInfraError } from "./browser-infra-errors";
 
 export type VendorJob = {
   company_id: number;
@@ -23,6 +24,7 @@ export function vendorJobSettings() {
     leaseSeconds: positive("VENDOR_LEASE_SECONDS", 300),
     refreshDays: positive("VENDOR_REFRESH_DAYS", 30),
     retrySeconds: positive("VENDOR_RETRY_SECONDS", 60),
+    infraRetrySeconds: positive("VENDOR_INFRA_RETRY_SECONDS", 900),
     companyTimeoutMs: positive("VENDOR_COMPANY_TIMEOUT_MS", 180_000),
   };
 }
@@ -140,15 +142,20 @@ export async function completeVendorJob(
 
 export async function failVendorJob(job: VendorJob, error: string, metrics: Record<string, number>) {
   const settings = vendorJobSettings();
-  const delay = Math.max(Math.min(86_400, settings.retrySeconds * 2 ** (job.attempts - 1)), Math.min(86_400, Math.max(0, metrics.retry_after_seconds ?? 0)));
+  // A broken browser runtime is not evidence about the company: hand the attempt
+  // back so a fleet-wide outage cannot exhaust every job into 'dead'.
+  const infra = isBrowserInfraError(error);
+  const delay = infra ? settings.infraRetrySeconds
+    : Math.max(Math.min(86_400, settings.retrySeconds * 2 ** (job.attempts - 1)), Math.min(86_400, Math.max(0, metrics.retry_after_seconds ?? 0)));
   return withTransaction(async (client) => {
     const updated = await execute(`UPDATE vendor_jobs SET
-      status = CASE WHEN attempts >= @max THEN 'dead' ELSE 'pending' END,
+      attempts = CASE WHEN @infra::boolean THEN GREATEST(attempts - 1, 0) ELSE attempts END,
+      status = CASE WHEN NOT @infra::boolean AND attempts >= @max THEN 'dead' ELSE 'pending' END,
       available_at = NOW() + make_interval(secs => @delay),
       last_outcome = 'crawl_failed', last_error = @error,
       lease_token = NULL, lease_expires_at = NULL, updated_at = NOW()
       WHERE company_id = @id AND lease_token = @token AND status = 'running'`, {
-      id: job.company_id, token: job.lease_token, max: settings.maxAttempts, delay, error: error.slice(0, 2000),
+      id: job.company_id, token: job.lease_token, max: settings.maxAttempts, delay, infra, error: error.slice(0, 2000),
     }, client);
     if (updated) await execute(`UPDATE vendor_runs SET outcome = 'crawl_failed', finished_at = NOW(),
       duration_ms = (EXTRACT(EPOCH FROM (NOW() - started_at)) * 1000)::int,
