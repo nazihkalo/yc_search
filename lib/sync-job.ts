@@ -180,7 +180,7 @@ export async function runIncrementalSync(options?: {
             const founderSitesResult = await crawlFounderSites();
             const exaResult = await enrichFoundersExa();
             const vendorsResult = process.env.VENDOR_DEDICATED_WORKER === "1"
-              ? { requested: 0, successCount: 0, failureCount: 0, relationshipsUpserted: 0,
+              ? { requested: 0, successCount: 0, failureCount: 0, browserInfraFailureCount: 0, relationshipsUpserted: 0,
                   foundVendorsCount: 0, noPublicDisclosureCount: 0, noWebsiteCount: 0 }
               : await enrichCompanyVendors({ limit: scrapeLimit });
             const embedResult = await embedCompanies({ limit: embedLimit });

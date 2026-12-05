@@ -27,6 +27,12 @@ async function main() {
     do {
       const summary = await enrichCompanyVendors({ limit, pilotId, shouldStop: () => stopping });
       console.log(JSON.stringify({ event: "vendor_batch", ...summary, queue: await getVendorQueueStatus() }));
+      // If no company succeeded and the browser runtime failed, the process is
+      // unhealthy (e.g. PID/thread exhaustion). Exit non-zero so the platform
+      // restarts the container instead of draining the queue with failures.
+      if (summary.browserInfraFailureCount > 0 && summary.successCount === 0) {
+        throw new Error(`Browser runtime unhealthy: ${summary.browserInfraFailureCount} browser-worker failures and no successes in batch`);
+      }
       if (!args.includes("--continuous") || stopping) break;
       // Keep idle workers cheap; ready jobs continue immediately after a full batch.
       if (summary.requested < limit) await sleep(15_000, undefined, { signal: stop.signal }).catch((error) => {

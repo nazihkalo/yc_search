@@ -14,12 +14,19 @@ export type BrowserDocument = {
 export class BrowserFetchError extends Error {
   constructor(public document: BrowserDocument) { super(document.error || "Browser retrieval failed"); this.name = "BrowserFetchError"; }
 }
+// Keep only the last stderr line (usually the exception) so crashes are
+// diagnosable without logging page source or proxy configuration.
+function lastStderrLine(tail: string) {
+  const line = tail.split("\n").map((item) => item.trim()).filter(Boolean).at(-1);
+  return line ? redactScrapeError(line).slice(0, 300) : "";
+}
 class BrowserWorker {
   child: ChildProcessWithoutNullStreams;
   pending?: { id: string; resolve: (document: BrowserDocument) => void; reject: (error: Error) => void };
   alive = true;
   fresh = true;
   buffer = "";
+  stderrTail = "";
   idle?: NodeJS.Timeout;
   constructor() {
     this.child = spawn(getCrawl4AiPythonBin(), ["-u", resolve(process.cwd(), "scripts/scrape-browser.py")], {
@@ -40,11 +47,15 @@ class BrowserWorker {
         } catch { /* Non-protocol library output is never logged. */ }
       }
     });
-    // Drain stderr, but never include source dumps/proxy credentials in errors.
-    this.child.stderr.resume();
+    // Drain stderr, keeping a short tail; only its redacted last line is surfaced.
+    this.child.stderr.setEncoding("utf8");
+    this.child.stderr.on("data", (chunk: string) => { this.stderrTail = (this.stderrTail + chunk).slice(-4000); });
     this.child.stdin.on("error", () => this.stop(new Error("Browser worker pipe closed")));
     this.child.once("error", () => this.stop(new Error("Browser worker could not start; check Python/Playwright installation")));
-    this.child.once("close", () => this.stop(new Error("Browser worker exited")));
+    this.child.once("close", (code, signal) => {
+      const detail = lastStderrLine(this.stderrTail);
+      this.stop(new Error(`Browser worker exited (${signal ?? `code ${code}`})${detail ? `: ${detail}` : ""}`));
+    });
   }
   references(active: boolean) {
     if (active) this.child.ref(); else this.child.unref();
