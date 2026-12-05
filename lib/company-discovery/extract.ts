@@ -61,10 +61,22 @@ export function parsePublisherHtml(html: string, url: string) {
 }
 
 const normalizeEvidence = (text: string) => text.normalize("NFKC").replace(/\s+/g, " ").trim();
+export const NOT_A_LIST_ERROR = "No supported company list in retrieved content";
+export function isNotAListError(error: unknown) {
+  return error instanceof Error && error.message.startsWith(NOT_A_LIST_ERROR);
+}
 export function validateExtraction(value: unknown, content: string): ExtractedList {
-  const parsed = ListExtraction.parse(value);
+  // Decide "not a list" before schema validation: models return an empty title
+  // (or omit fields) for non-lists, which is a valid answer, not a malformed one.
+  const shape = value as { is_company_list?: unknown; members?: unknown } | null;
+  if (shape?.is_company_list !== true || !Array.isArray(shape.members) || shape.members.length === 0) throw new Error(NOT_A_LIST_ERROR);
+  const result = ListExtraction.safeParse(value);
+  if (!result.success) {
+    const fields = [...new Set(result.error.issues.map((issue) => issue.path.filter((part) => typeof part === "string").join(".") || "root"))];
+    throw new Error(`Invalid list extraction: ${fields.slice(0, 5).join(", ")}`);
+  }
+  const parsed = result.data;
   const source = normalizeEvidence(content);
-  if (!parsed.is_company_list || parsed.members.length === 0) throw new Error("No supported company list in retrieved content");
   // Fail the complete extraction on unsupported evidence; never publish a partial
   // model hallucination as an apparently successful list.
   const seen = new Set<string>();
@@ -113,12 +125,32 @@ export function canonicalCompanyProfile(input: string | null | undefined) {
 // Numbered LinkedIn headings are a reusable layout: extract them without a
 // per-page model call, and require a complete contiguous ranking when its title
 // advertises a count. Never derive membership from intro/commentary links.
+// Some LinkedIn News editions list honorees on a single line instead of as
+// headings: "Honoree companies: 1. [Zepto](https://www.linkedin.com/company/zeptonow/) | 2. ...".
+const INLINE_MEMBER = /(\d{1,3})\.\s*\[([^\]\n]{1,160})\]\((https:\/\/[^)\s]+)\)/g;
+function extractInlineLinkedInMembers(content: string) {
+  const line = content.split("\n").find((text) => /\|/.test(text) && [...text.matchAll(INLINE_MEMBER)].length >= 3);
+  if (!line) return null;
+  return [...line.matchAll(INLINE_MEMBER)].map((match) => ({
+    rank: Number(match[1]), name: match[2].trim(),
+    profile_url: canonicalCompanyProfile(match[3]) ? match[3] : null, evidence: match[0],
+  }));
+}
+
 export function extractLinkedInRanking(content: string): ExtractedList | null {
   const title = content.match(/^#\s+(LinkedIn Top (?:Startups|Companies)[^\n]*)/im)?.[1]?.trim();
   if (!title) return null;
-  const headings = [...content.matchAll(/^#{2,4}\s+(\d+)[.)]\s+([^\n]+)$/gm)];
-  if (!headings.length) return null;
   const expected = Number(title.match(/\b(?:The\s+)?(\d{1,3})\b/i)?.[1] ?? 0);
+  const year = Number(title.match(/\b(20\d{2})\b/)?.[1]) || null;
+  const headings = [...content.matchAll(/^#{2,4}\s+(\d+)[.)]\s+([^\n]+)$/gm)];
+  if (!headings.length) {
+    const inline = extractInlineLinkedInMembers(content);
+    if (!inline) return null;
+    if (expected && inline.length !== expected) throw new Error("Incomplete LinkedIn ranking");
+    inline.forEach((member, index) => { if (member.rank !== index + 1) throw new Error("Noncontiguous LinkedIn ranking"); });
+    return validateExtraction({ is_company_list: true, title, year, region: null,
+      members: inline.map((member) => ({ ...member, website: null })) }, content);
+  }
   if (expected && headings.length !== expected) throw new Error("Incomplete LinkedIn ranking");
   const members = headings.map((heading, index) => {
     if (Number(heading[1]) !== index + 1) throw new Error("Noncontiguous LinkedIn ranking");
@@ -127,5 +159,5 @@ export function extractLinkedInRanking(content: string): ExtractedList | null {
     const firstLines = block.split("\n").slice(0, 3).join("\n").slice(0, 1900);
     return { name: heading[2].trim(), rank: Number(heading[1]), website: null, profile_url: profile, evidence: firstLines };
   });
-  return validateExtraction({ is_company_list: true, title, year: Number(title.match(/\b(20\d{2})\b/)?.[1]) || null, region: null, members }, content);
+  return validateExtraction({ is_company_list: true, title, year, region: null, members }, content);
 }

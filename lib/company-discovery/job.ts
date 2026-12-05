@@ -4,9 +4,9 @@ import { scrapeWebsiteMarkdown } from "../crawl4ai";
 import { fetchScrapeHtml } from "../scrape-http";
 import { ScrapeRateLimitError } from "../scrape-policy";
 import { sha256 } from "../hash";
-import { DISCOVERY_SEEDS, discoveryQueries, looksLikeList, canonicalListUrl, publisherOf } from "./sources";
+import { DISCOVERY_SEEDS, discoveryQueries, looksLikeList, canonicalListUrl, publisherOf, isSupportedListPath } from "./sources";
 import { COMPANY_DISCOVERY_SCHEMA } from "./schema";
-import { EXTRACTION_VERSION, extractLinkedInRanking, extractCompanyList, parsePublisherHtml } from "./extract";
+import { EXTRACTION_VERSION, extractLinkedInRanking, extractCompanyList, parsePublisherHtml, isNotAListError } from "./extract";
 import { resolveProfileWebsites } from "./profiles";
 import { enqueueSource, persistList } from "./store";
 
@@ -62,7 +62,16 @@ export async function runCompanyDiscovery(options: DiscoveryOptions, dependencie
       await db.query("UPDATE company_discovery_runs SET status='interrupted',finished_at=NOW() WHERE status='running'");
       runId = (await db.query("INSERT INTO company_discovery_runs DEFAULT VALUES RETURNING id")).rows[0].id;
       for (const seed of DISCOVERY_SEEDS) await enqueueSource(seed.url, seed.kind, "seed");
-      const summary = { searched: 0, searchErrors: 0, queued: 0, pages: 0, failed: 0, inserted: 0, linked: 0, unresolved: 0, profilesAttempted: 0, profilesResolved: 0, searchConfigured: Boolean(process.env.EXA_API_KEY) };
+      const summary = { searched: 0, searchErrors: 0, queued: 0, pages: 0, failed: 0, notLists: 0, rejected: 0, inserted: 0, linked: 0, unresolved: 0, profilesAttempted: 0, profilesResolved: 0, searchConfigured: Boolean(process.env.EXA_API_KEY) };
+      // Retire queued URLs that can never hold a list (courses, jobs, reposts...)
+      // so they stop consuming the nightly page budget.
+      const open = await db.query<{ url: string }>("SELECT url FROM company_list_sources WHERE kind='list' AND status IN ('pending','retry')");
+      const unsupported = open.rows.map((row) => row.url).filter((url) => !isSupportedListPath(url));
+      if (unsupported.length) {
+        await db.query(`UPDATE company_list_sources SET status='rejected',last_error='Unsupported publisher page type',
+          last_checked_at=NOW(),next_check_at='infinity' WHERE url=ANY($1::text[])`, [unsupported]);
+      }
+      summary.rejected = unsupported.length;
       if (summary.searchConfigured && options.searchLimit) {
         const queries = discoveryQueries(options.year, options.lookback);
         // Least-recently searched queries rotate through publisher/family/year
@@ -105,26 +114,56 @@ export async function runCompanyDiscovery(options: DiscoveryOptions, dependencie
             try { needsRankingStructure = !extractLinkedInRanking(content); }
             catch { needsRankingStructure = true; }
           }
-          if (options.browser && (content.length < 500 || needsRankingStructure)) {
+          let rendered = false;
+          const render = async () => {
             content = await renderPage(page.url, { signal: AbortSignal.timeout(90_000), allowProxy: true });
+            rendered = true;
             // Browser content can also expose links hidden behind hydration.
             lists = [...lists, ...[...content.matchAll(/https:\/\/[^\s)<>"\]]+/g)].map((m) => m[0]).filter((url) => looksLikeList(url))];
-          }
-          if (content.length < 200 || /access denied|captcha|verify you are human/i.test(content.slice(0, 1000))) throw new Error("Blocked or thin publisher content");
-          for (const url of lists.slice(0, 200)) if (canonicalListUrl(url) !== page.url && await enqueueSource(url, "list", page.url)) summary.queued++;
+            assertUsable();
+          };
+          const assertUsable = () => {
+            if (content.length < 200 || /access denied|captcha|verify you are human/i.test(content.slice(0, 1000))) throw new Error("Blocked or thin publisher content");
+          };
+          if (options.browser && (content.length < 500 || needsRankingStructure)) await render();
+          assertUsable();
+          const enqueueLinks = async () => {
+            for (const url of lists.slice(0, 200)) if (canonicalListUrl(url) !== page.url && await enqueueSource(url, "list", page.url)) summary.queued++;
+          };
+          await enqueueLinks();
           if (page.kind === "list") {
-            const cached = await db.query("SELECT extracted FROM company_list_documents WHERE source_url=$1 AND content_hash=$2 AND extractor_version=$3", [page.url, sha256(content), EXTRACTION_VERSION]);
-            const list = cached.rows[0]?.extracted ?? (publisherOf(page.url) === "linkedin" ? extractLinkedInRanking(content) : null) ?? await extract(content);
+            const extractCurrent = async () => {
+              const cached = await db.query("SELECT extracted FROM company_list_documents WHERE source_url=$1 AND content_hash=$2 AND extractor_version=$3", [page.url, sha256(content), EXTRACTION_VERSION]);
+              return cached.rows[0]?.extracted ?? (publisherOf(page.url) === "linkedin" ? extractLinkedInRanking(content) : null) ?? await extract(content);
+            };
+            let list;
+            try { list = await extractCurrent(); }
+            catch (error) {
+              // Fortune/CNBC/Forbes serve the article intro over HTTP and only
+              // render the ranking itself with JavaScript: retry once in a browser.
+              if (!options.browser || rendered || publisherOf(page.url) === "linkedin" || !isNotAListError(error)) throw error;
+              await render();
+              await enqueueLinks();
+              list = await extractCurrent();
+            }
             const saved = await persistList(page.url, content, list);
             summary.inserted += saved.inserted; summary.linked += saved.linked; summary.unresolved += saved.unresolved;
           }
           await db.query(`UPDATE company_list_sources SET status='ok',attempts=0,last_error=NULL,last_checked_at=NOW(),
             next_check_at=NOW()+INTERVAL '14 days' WHERE url=$1`, [page.url]);
         } catch (error) {
-          summary.failed++;
           // Store bounded diagnostics without persisting model/provider secrets.
           const message = error instanceof Error ? error.message : "Unknown discovery failure";
-          const safe = /^(Publisher HTTP \d+|Publisher requires login|Blocked or|No supported|List exceeds|Incomplete|Unsupported list member|Duplicate or|Redirect|Too many|Publisher HTML)/.test(message) ? message.slice(0, 300) : "Fetch/extraction failed; check network and model configuration";
+          if (isNotAListError(error)) {
+            // A definitive "this page has no list" is a result, not a failure:
+            // revisit on a slow cycle instead of retrying with backoff.
+            summary.notLists++;
+            await db.query(`UPDATE company_list_sources SET status='not_list',attempts=0,last_error=$2,last_checked_at=NOW(),
+              next_check_at=NOW()+INTERVAL '90 days' WHERE url=$1`, [page.url, message.slice(0, 300)]);
+            continue;
+          }
+          summary.failed++;
+          const safe = /^(Publisher HTTP \d+|Publisher requires login|Blocked or|List exceeds|Incomplete|Noncontiguous|Invalid list extraction|Unsupported list member|Duplicate or|Redirect|Too many|Publisher HTML)/.test(message) ? message.slice(0, 300) : "Fetch/extraction failed; check network and model configuration";
           await db.query(`UPDATE company_list_sources SET status='retry',attempts=attempts+1,last_error=$2,last_checked_at=NOW(),
             next_check_at=NOW()+GREATEST(LEAST(168, POWER(2, LEAST(attempts,7))) * 3600,$3) * INTERVAL '1 second' WHERE url=$1`,
           [page.url, safe, error instanceof ScrapeRateLimitError ? Math.ceil(error.retryAfterMs / 1000) : 0]);

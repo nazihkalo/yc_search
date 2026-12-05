@@ -47,8 +47,20 @@ export function canonicalListUrl(input: string): string | null {
   return url.href;
 }
 
+// LinkedIn rankings are published as news articles or ranking hubs. Courses,
+// jobs, feed reposts (/posts/), help and auth pages only mention or link to a
+// ranking, so fetching them burns the nightly page budget without a list.
+const LINKEDIN_LIST_PATH = /^\/(?:pulse|hubs|top-companies|top-startups)(?:\/|$)/i;
+export function isSupportedListPath(url: string) {
+  const canonical = canonicalListUrl(url);
+  if (!canonical) return false;
+  const { pathname } = new URL(canonical);
+  if (/\/video\//i.test(pathname)) return false;
+  return publisherOf(canonical) !== "linkedin" || LINKEDIN_LIST_PATH.test(pathname);
+}
+
 export function looksLikeList(url: string, label = "") {
-  return Boolean(canonicalListUrl(url)) && /top[-\s]*(?:startups|companies)|disruptor|ai[-\s]*50|cloud[-\s]*100|ai[-\s]*innovators|future[-\s]*50|billion[-\s]*dollar[-\s]*startups/i.test(`${url} ${label}`);
+  return isSupportedListPath(url) && /top[-\s]*(?:startups|companies)|disruptor|ai[-\s]*50|cloud[-\s]*100|ai[-\s]*innovators|future[-\s]*50|billion[-\s]*dollar[-\s]*startups/i.test(`${url} ${label}`);
 }
 
 export function discoveryQueries(year: number, lookback = 4) {
