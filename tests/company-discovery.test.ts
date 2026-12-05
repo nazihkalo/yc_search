@@ -3,8 +3,8 @@ import { after, before, beforeEach, test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { closeDb, getDb, initializeDatabase } from "../lib/db";
-import { canonicalListUrl, discoveryQueries, DISCOVERY_SEEDS, publisherOf } from "../lib/company-discovery/sources";
-import { companyDomain, extractLinkedInRanking, parsePublisherHtml, validateExtraction, type ExtractedList } from "../lib/company-discovery/extract";
+import { canonicalListUrl, discoveryQueries, DISCOVERY_SEEDS, publisherOf, isSupportedListPath, looksLikeList } from "../lib/company-discovery/sources";
+import { companyDomain, extractLinkedInRanking, parsePublisherHtml, validateExtraction, NOT_A_LIST_ERROR, type ExtractedList } from "../lib/company-discovery/extract";
 import { enqueueSource, persistList } from "../lib/company-discovery/store";
 import { extractProfileWebsite, resolveProfileWebsites } from "../lib/company-discovery/profiles";
 import { runCompanyDiscovery } from "../lib/company-discovery/job";
@@ -267,4 +267,82 @@ test("official profile Website field resolves a pending identity and requests en
   assert.equal(row.website, "https://acme.dev/"); assert.equal(row.needs_vendor_enrichment, 1);
   assert.ok((await getDb().query("SELECT evidence FROM company_profile_websites")).rows[0].evidence.includes("Website"));
   assert.equal((await resolveProfileWebsites(1, async () => { throw new Error("Should use cached website"); })).attempted, 0);
+});
+
+test("only article and ranking pages qualify as list sources", () => {
+  for (const url of [
+    "https://www.linkedin.com/pulse/linkedin-top-startups-2026-20-indian-companies-rise-wfsac",
+    "https://www.linkedin.com/hubs/top-startups/gb/2024",
+    "https://www.linkedin.com/top-companies/2025",
+    "https://www.fortune.com/ranking/ai-innovators/2024",
+  ]) assert.ok(isSupportedListPath(url), url);
+  for (const url of [
+    "https://www.linkedin.com/learning/top-startups-negotiation",
+    "https://www.linkedin.com/jobs/top-startups-jobs",
+    "https://www.linkedin.com/posts/linkedin-top-startups-2023-the-20-australian-activity-7112524879572193280-y6Pi",
+    "https://www.linkedin.com/feed/update/top-startups",
+    "https://www.cnbc.com/video/2022/05/17/here-are-the-top-five-companies-on-the-2022-disruptor-50-list.html",
+  ]) {
+    assert.equal(isSupportedListPath(url), false, url);
+    assert.equal(looksLikeList(url), false, url);
+  }
+});
+
+test("non-lists with empty titles are not reported as malformed extractions", () => {
+  assert.throws(() => validateExtraction({ is_company_list: false, title: "", year: null, region: null, members: [] }, content), /No supported/);
+  assert.throws(() => validateExtraction({ title: "" }, content), /No supported/);
+  assert.throws(() => validateExtraction({ ...extracted(), title: "" }, content), /^Error: Invalid list extraction: title$/);
+});
+
+test("inline LinkedIn honoree lines extract complete rankings", () => {
+  const line = "Honoree companies: 1. [Zepto](https://www.linkedin.com/company/zeptonow/?trk=article) | 2. [Blusmart](https://www.linkedin.com/company/blu-smart-mobility/?trk=article) | 3. [Ditto Insurance](https://www.linkedin.com/company/ditto-insurance?trk=article)";
+  const markdown = `Agree & Join LinkedIn\n# LinkedIn Top Startups 2023: The 3 Indian companies on the rise\nIntro text.\n${line}\nMore articles by LinkedIn News India`;
+  const list = extractLinkedInRanking(markdown)!;
+  assert.deepEqual(list.members.map((m) => [m.rank, m.name]), [[1, "Zepto"], [2, "Blusmart"], [3, "Ditto Insurance"]]);
+  assert.equal(list.members[1].profile_url, "https://www.linkedin.com/company/blu-smart-mobility/?trk=article");
+  assert.equal(list.year, 2023);
+  assert.throws(() => extractLinkedInRanking(markdown.replace("The 3", "The 4")), /Incomplete/);
+  assert.throws(() => extractLinkedInRanking(markdown.replace("2. [Blusmart]", "5. [Blusmart]")), /Noncontiguous/);
+});
+
+test("unsupported queued pages are retired without being fetched", async () => {
+  const junk = "https://www.linkedin.com/learning/top-startups-negotiation";
+  await enqueueSource(junk, "list");
+  let fetched = 0;
+  const summary = await runCompanyDiscovery({ ...options, pageLimit: 50 }, { fetchPage: async (url) => { if (url === junk) fetched++; throw new Error("Publisher HTTP 403"); } });
+  assert.equal(fetched, 0);
+  assert.equal("rejected" in summary && summary.rejected, 1);
+  const row = (await getDb().query("SELECT status, next_check_at FROM company_list_sources WHERE url=$1", [junk])).rows[0];
+  assert.equal(row.status, "rejected");
+  assert.equal(row.next_check_at, Infinity);
+});
+
+test("pages without a list are parked for a slow refresh instead of retried", async () => {
+  await enqueueSource(source, "list");
+  const summary = await runCompanyDiscovery(options, {
+    fetchPage: async () => ({ content, lists: [] }),
+    extract: async () => { throw new Error(NOT_A_LIST_ERROR); },
+  });
+  assert.equal("failed" in summary && summary.failed, 0);
+  assert.equal("notLists" in summary && summary.notLists, 1);
+  const row = (await getDb().query("SELECT * FROM company_list_sources WHERE url=$1", [source])).rows[0];
+  assert.equal(row.status, "not_list"); assert.equal(row.attempts, 0);
+  assert.ok(new Date(row.next_check_at).getTime() > Date.now() + 80 * 86_400_000);
+});
+
+test("non-LinkedIn pages without a list over HTTP retry once in a browser", async () => {
+  const fortune = canonicalListUrl("https://fortune.com/ranking/ai-innovators/2024")!;
+  await getDb().query("UPDATE company_list_sources SET next_check_at=NOW()+INTERVAL '1 day'");
+  await enqueueSource(fortune, "list");
+  const intro = "It has been more than 700 days since a chatbot ushered in the AI era. ".repeat(10);
+  let renders = 0;
+  const summary = await runCompanyDiscovery({ ...options, browser: true }, {
+    fetchPage: async () => ({ content: intro, lists: [] }),
+    renderPage: async () => { renders++; return content; },
+    extract: async (text) => { if (text === intro) throw new Error(NOT_A_LIST_ERROR); return extracted(); },
+  });
+  assert.equal(renders, 1);
+  assert.equal("failed" in summary && summary.failed, 0);
+  assert.equal((await getDb().query("SELECT status FROM company_list_sources WHERE url=$1", [fortune])).rows[0].status, "ok");
+  assert.equal((await getDb().query("SELECT * FROM company_list_memberships")).rowCount, 1);
 });
