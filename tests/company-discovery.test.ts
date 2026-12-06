@@ -346,3 +346,32 @@ test("non-LinkedIn pages without a list over HTTP retry once in a browser", asyn
   assert.equal((await getDb().query("SELECT status FROM company_list_sources WHERE url=$1", [fortune])).rows[0].status, "ok");
   assert.equal((await getDb().query("SELECT * FROM company_list_memberships")).rowCount, 1);
 });
+
+test("localized LinkedIn editions without the LinkedIn prefix still parse", () => {
+  const markdown = "# Top Companies 2024: die 2 besten Arbeitgeber der Schweiz\n### 1. Novartis\n[ ](https://www.linkedin.com/company/novartis)\nPharma.\n### 2. UBS\n[ ](https://www.linkedin.com/company/ubs)\nBank.\n";
+  const list = extractLinkedInRanking(markdown)!;
+  assert.deepEqual(list.members.map((m) => [m.rank, m.name]), [[1, "Novartis"], [2, "UBS"]]);
+});
+
+test("legacy LinkedIn editions extract honorees from their job call-to-actions", () => {
+  const entry = (name: string) => `[](http://uk.linkedin.com/company/${name.toLowerCase()})\n**Headcount in the UK:** 957 **| What you should know:** ${name} is hiring.\n### [See jobs at ${name}](https://uk.linkedin.com/jobs/${name.toLowerCase()}-jobs?trk=top-startups)\n### [Read more: perks at ${name}.](https://www.linkedin.com/pulse/perks)\n`;
+  const body = ["Monzo", "Revolut", "Gymshark"].map(entry).join("");
+  const ranked = extractLinkedInRanking(`# LinkedIn Top Startups 2019: The 3 hottest UK companies to work for\n${body}`)!;
+  assert.deepEqual(ranked.members.map((m) => [m.rank, m.name]), [[1, "Monzo"], [2, "Revolut"], [3, "Gymshark"]]);
+  assert.throws(() => extractLinkedInRanking(`# LinkedIn Top Startups 2019: The 25 hottest UK companies to work for\n${body}`), /Incomplete/);
+  const unranked = extractLinkedInRanking(`# LinkedIn Top Companies 2018: Where the UK wants to work now\n${body}`)!;
+  assert.deepEqual(unranked.members.map((m) => m.rank), [null, null, null]);
+});
+
+test("titled LinkedIn rankings the extractors cannot read keep retrying", async () => {
+  await enqueueSource(source, "list");
+  const titled = "# LinkedIn Top Startups 2019: The 25 hottest Canadian companies\n" + "An unfamiliar layout without parseable members. ".repeat(20);
+  const summary = await runCompanyDiscovery(options, {
+    fetchPage: async () => ({ content: titled, lists: [] }),
+    extract: async () => { throw new Error(NOT_A_LIST_ERROR); },
+  });
+  assert.equal("notLists" in summary && summary.notLists, 0);
+  assert.equal("failed" in summary && summary.failed, 1);
+  const row = (await getDb().query("SELECT status, last_error FROM company_list_sources WHERE url=$1", [source])).rows[0];
+  assert.equal(row.status, "retry"); assert.equal(row.last_error, "Unsupported LinkedIn ranking layout");
+});

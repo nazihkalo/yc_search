@@ -137,15 +137,34 @@ function extractInlineLinkedInMembers(content: string) {
   }));
 }
 
+// Localized editions drop the "LinkedIn" prefix ("# Top Companies 2024: die 25
+// besten Arbeitgeber der Schweiz"), so it is optional.
+export function linkedInRankingTitle(content: string) {
+  return content.match(/^#\s+((?:LinkedIn\s+)?Top (?:Startups|Companies)\b[^\n]*)/im)?.[1]?.trim() ?? null;
+}
+
+// 2017-2020 editions render each rank/name as an image; the text keeps one
+// "### [See jobs at Monzo](...)" call-to-action per honoree, in ranking order.
+const LEGACY_MEMBER = /^#{2,4}\s+\[\s*See (?:more )?jobs at\s+([^\]\n]{1,160}?)\s*\]\([^)\n]+\)[^\n]*$/gim;
+
 export function extractLinkedInRanking(content: string): ExtractedList | null {
-  const title = content.match(/^#\s+(LinkedIn Top (?:Startups|Companies)[^\n]*)/im)?.[1]?.trim();
+  const title = linkedInRankingTitle(content);
   if (!title) return null;
   const expected = Number(title.match(/\b(?:The\s+)?(\d{1,3})\b/i)?.[1] ?? 0);
   const year = Number(title.match(/\b(20\d{2})\b/)?.[1]) || null;
   const headings = [...content.matchAll(/^#{2,4}\s+(\d+)[.)]\s+([^\n]+)$/gm)];
   if (!headings.length) {
     const inline = extractInlineLinkedInMembers(content);
-    if (!inline) return null;
+    if (!inline) {
+      const legacy = [...content.matchAll(LEGACY_MEMBER)];
+      if (legacy.length < 3) return null;
+      if (expected && legacy.length !== expected) throw new Error("Incomplete LinkedIn ranking");
+      return validateExtraction({ is_company_list: true, title, year, region: null,
+        members: legacy.map((match, index) => ({
+          // Page order is the ranking only when it accounts for every advertised slot.
+          name: match[1].trim(), rank: expected ? index + 1 : null, website: null, profile_url: null, evidence: match[0].trim(),
+        })) }, content);
+    }
     if (expected && inline.length !== expected) throw new Error("Incomplete LinkedIn ranking");
     inline.forEach((member, index) => { if (member.rank !== index + 1) throw new Error("Noncontiguous LinkedIn ranking"); });
     return validateExtraction({ is_company_list: true, title, year, region: null,

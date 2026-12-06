@@ -6,7 +6,7 @@ import { ScrapeRateLimitError } from "../scrape-policy";
 import { sha256 } from "../hash";
 import { DISCOVERY_SEEDS, discoveryQueries, looksLikeList, canonicalListUrl, publisherOf, isSupportedListPath } from "./sources";
 import { COMPANY_DISCOVERY_SCHEMA } from "./schema";
-import { EXTRACTION_VERSION, extractLinkedInRanking, extractCompanyList, parsePublisherHtml, isNotAListError } from "./extract";
+import { EXTRACTION_VERSION, extractLinkedInRanking, extractCompanyList, parsePublisherHtml, isNotAListError, linkedInRankingTitle } from "./extract";
 import { resolveProfileWebsites } from "./profiles";
 import { enqueueSource, persistList } from "./store";
 
@@ -139,6 +139,11 @@ export async function runCompanyDiscovery(options: DiscoveryOptions, dependencie
             let list;
             try { list = await extractCurrent(); }
             catch (error) {
+              // A page titled as a LinkedIn ranking is a list even when no adapter
+              // or the model recognizes its layout: keep retrying rather than park it.
+              if (isNotAListError(error) && publisherOf(page.url) === "linkedin" && linkedInRankingTitle(content)) {
+                throw new Error("Unsupported LinkedIn ranking layout");
+              }
               // Fortune/CNBC/Forbes serve the article intro over HTTP and only
               // render the ranking itself with JavaScript: retry once in a browser.
               if (!options.browser || rendered || publisherOf(page.url) === "linkedin" || !isNotAListError(error)) throw error;
@@ -163,7 +168,7 @@ export async function runCompanyDiscovery(options: DiscoveryOptions, dependencie
             continue;
           }
           summary.failed++;
-          const safe = /^(Publisher HTTP \d+|Publisher requires login|Blocked or|List exceeds|Incomplete|Noncontiguous|Invalid list extraction|Unsupported list member|Duplicate or|Redirect|Too many|Publisher HTML)/.test(message) ? message.slice(0, 300) : "Fetch/extraction failed; check network and model configuration";
+          const safe = /^(Publisher HTTP \d+|Publisher requires login|Blocked or|List exceeds|Incomplete|Noncontiguous|Invalid list extraction|Unsupported list member|Unsupported LinkedIn ranking|Duplicate or|Redirect|Too many|Publisher HTML)/.test(message) ? message.slice(0, 300) : "Fetch/extraction failed; check network and model configuration";
           await db.query(`UPDATE company_list_sources SET status='retry',attempts=attempts+1,last_error=$2,last_checked_at=NOW(),
             next_check_at=NOW()+GREATEST(LEAST(168, POWER(2, LEAST(attempts,7))) * 3600,$3) * INTERVAL '1 second' WHERE url=$1`,
           [page.url, safe, error instanceof ScrapeRateLimitError ? Math.ceil(error.retryAfterMs / 1000) : 0]);
