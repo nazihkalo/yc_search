@@ -163,8 +163,8 @@ export function ResultCanvas({ view }: { view: CanvasView }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-2.5">
-        <div className="min-w-0">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-2.5">
+        <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
           <h2 className="truncate text-sm font-semibold text-foreground">{view.title}</h2>
           <p className="text-xs text-muted-foreground">{count} {noun} from the chat</p>
         </div>

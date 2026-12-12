@@ -338,7 +338,7 @@ export function CompaniesForceGraph({
         ) : null}
       </div>
 
-      <div className="pointer-events-none absolute right-4 top-4 z-10 max-w-[220px] rounded-2xl border border-border/60 bg-background/80 p-3 text-xs backdrop-blur">
+      <div className="pointer-events-none absolute right-4 top-16 z-10 max-w-[220px] rounded-2xl sm:top-4 border border-border/60 bg-background/80 p-3 text-xs backdrop-blur">
         <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
           {COLOR_BY_LABEL[colorBy]}
         </p>

@@ -200,7 +200,8 @@ function ChatSession({
   }, []);
   useEffect(() => {
     const node = scrollRef.current;
-    if (node && pinned.current) node.scrollTop = node.scrollHeight;
+    // The empty state reads from its heading down, so only follow an actual conversation.
+    if (node && pinned.current && messages.length > 0) node.scrollTop = node.scrollHeight;
   }, [messages, status]);
 
   const empty = messages.length === 0;

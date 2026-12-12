@@ -216,6 +216,8 @@ type Segment =
 function toSegments(message: AgentUIMessage): { segments: Segment[]; followUps: string[] } {
   const segments: Segment[] = [];
   let followUps: string[] = [];
+  // The model sometimes repeats a display call verbatim; show that block once.
+  const shown = new Set<string>();
   message.parts.forEach((part, index) => {
     if (part.type === "text") {
       if (part.text.trim()) segments.push({ kind: "text", key: `text-${index}`, text: part.text, streaming: part.state === "streaming" });
@@ -233,6 +235,9 @@ function toSegments(message: AgentUIMessage): { segments: Segment[]; followUps: 
       else segments.push({ kind: "trace", key: `trace-${index}`, steps: [traceStep(part)] });
       return;
     }
+    const signature = `${name}:${JSON.stringify(part.input ?? null)}`;
+    if (part.state !== "input-streaming" && shown.has(signature)) return;
+    if (part.state !== "input-streaming") shown.add(signature);
     segments.push({ kind: "tool", key: part.toolCallId, part });
   });
   return { segments, followUps };
@@ -484,7 +489,7 @@ export function UserMessage({
       <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-secondary px-4 py-2.5 text-[15px] leading-relaxed text-secondary-foreground">
         {text}
       </p>
-      <div className="mt-0.5 flex opacity-0 transition group-focus-within/user:opacity-100 group-hover/user:opacity-100">
+      <div className="mt-0.5 flex opacity-0 transition group-focus-within/user:opacity-100 group-hover/user:opacity-100 [@media(hover:none)]:opacity-100">
         <CopyButton text={text} />
         {!disabled ? (
           <IconButton label="Edit message" onClick={() => { setDraft(text); setEditing(true); }}>

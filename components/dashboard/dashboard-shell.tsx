@@ -86,6 +86,12 @@ function Workspace({ children, copilotEnabled }: { children: React.ReactNode; co
     setPrevDrawerOpen(drawerOpen);
     if (drawerOpen) setMobileTab("results");
   }
+  // The drawer may already be open from an earlier result, so follow each new one too.
+  const [prevCanvas, setPrevCanvas] = useState(canvas);
+  if (canvas !== prevCanvas) {
+    setPrevCanvas(canvas);
+    if (canvas) setMobileTab("results");
+  }
 
   const [drawerWidth, setDrawerWidth] = useState<number>(() => {
     if (typeof window === "undefined") return DRAWER_WIDTH_DEFAULT;
