@@ -5,7 +5,7 @@ import { Pool } from "pg";
 import { closeDb, getDb, initializeDatabase } from "../lib/db";
 import { canonicalListUrl, discoveryQueries, DISCOVERY_SEEDS, publisherOf, isSupportedListPath, looksLikeList } from "../lib/company-discovery/sources";
 import { companyDomain, extractLinkedInRanking, parsePublisherHtml, validateExtraction, NOT_A_LIST_ERROR, type ExtractedList } from "../lib/company-discovery/extract";
-import { enqueueSource, persistList } from "../lib/company-discovery/store";
+import { enqueueSource, listsWithUnappliedWebsites, persistList, retryOnDeadlock } from "../lib/company-discovery/store";
 import { extractProfileWebsite, resolveProfileWebsites } from "../lib/company-discovery/profiles";
 import { runCompanyDiscovery } from "../lib/company-discovery/job";
 import { domainMatchesName, linkedInEntryContext, pickCompanyWebsite, profileNameCandidates, profileSearchQuery, resolveProfileWebsitesBySearch } from "../lib/company-discovery/profile-search";
@@ -455,4 +455,32 @@ test("search fallback backs off on misses and stops after repeated provider erro
   assert.deepEqual([failing.attempted, failing.errors, calls], [3, 3, 3]);
   const retry = (await getDb().query("SELECT search_next_check_at FROM company_profile_websites WHERE search_checked_at IS NOT NULL AND search_next_check_at < NOW()+INTERVAL '2 days'")).rows;
   assert.equal(retry.length, 3);
+});
+
+test("deadlocked imports are retried and other errors are not", async () => {
+  let calls = 0;
+  const deadlock = Object.assign(new Error("deadlock detected"), { code: "40P01" });
+  assert.equal(await retryOnDeadlock(async () => { if (++calls < 3) throw deadlock; return "ok"; }, 4, 1), "ok");
+  assert.equal(calls, 3);
+  calls = 0;
+  await assert.rejects(retryOnDeadlock(async () => { calls++; throw deadlock; }, 3, 1), /deadlock/);
+  assert.equal(calls, 3);
+  calls = 0;
+  await assert.rejects(retryOnDeadlock(async () => { calls++; throw Object.assign(new Error("unique violation"), { code: "23505" }); }, 4, 1), /unique/);
+  assert.equal(calls, 1);
+});
+
+test("a later run applies websites an interrupted run resolved but never applied", async () => {
+  const profile = "https://www.linkedin.com/company/acme";
+  await enqueueSource(source, "list");
+  const list = { ...extracted(), members: [{ ...extracted().members[0], website: null, profile_url: profile }] };
+  await persistList(source, content, list);
+  // Simulates a run that resolved the website and then stopped before re-importing the list.
+  await getDb().query("UPDATE company_profile_websites SET website='https://acme.dev/',resolved_via='search' WHERE profile_url=$1", [profile]);
+  assert.deepEqual(await listsWithUnappliedWebsites(10), [source]);
+  const summary = await runCompanyDiscovery({ ...options, pageLimit: 0, searchLimit: 0, browser: false });
+  assert.equal("websitesApplied" in summary && summary.websitesApplied, 1);
+  const row = (await getDb().query("SELECT website, needs_vendor_enrichment FROM companies")).rows[0];
+  assert.equal(row.website, "https://acme.dev/"); assert.equal(row.needs_vendor_enrichment, 1);
+  assert.deepEqual(await listsWithUnappliedWebsites(10), []);
 });

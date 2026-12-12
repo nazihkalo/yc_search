@@ -9,7 +9,7 @@ import { COMPANY_DISCOVERY_SCHEMA } from "./schema";
 import { EXTRACTION_VERSION, extractLinkedInRanking, extractCompanyList, parsePublisherHtml, isNotAListError, linkedInRankingTitle } from "./extract";
 import { resolveProfileWebsites } from "./profiles";
 import { resolveProfileWebsitesBySearch } from "./profile-search";
-import { enqueueSource, persistList } from "./store";
+import { enqueueSource, listsWithUnappliedWebsites, persistList, retryOnDeadlock } from "./store";
 
 export async function fetchPublisherPage(url: string) {
   if (!publisherOf(url)) throw new Error("Publisher URL not allowed");
@@ -65,7 +65,7 @@ export async function runCompanyDiscovery(options: DiscoveryOptions, dependencie
       await db.query("UPDATE company_discovery_runs SET status='interrupted',finished_at=NOW() WHERE status='running'");
       runId = (await db.query("INSERT INTO company_discovery_runs DEFAULT VALUES RETURNING id")).rows[0].id;
       for (const seed of DISCOVERY_SEEDS) await enqueueSource(seed.url, seed.kind, "seed");
-      const summary = { searched: 0, searchErrors: 0, queued: 0, pages: 0, failed: 0, notLists: 0, rejected: 0, inserted: 0, linked: 0, unresolved: 0, profilesAttempted: 0, profilesResolved: 0, profileSearches: 0, profileSearchResolved: 0, profileSearchErrors: 0, searchConfigured: Boolean(process.env.EXA_API_KEY) };
+      const summary = { searched: 0, searchErrors: 0, queued: 0, pages: 0, failed: 0, notLists: 0, rejected: 0, inserted: 0, linked: 0, unresolved: 0, profilesAttempted: 0, profilesResolved: 0, profileSearches: 0, profileSearchResolved: 0, profileSearchErrors: 0, websitesApplied: 0, websiteApplyErrors: 0, searchConfigured: Boolean(process.env.EXA_API_KEY) };
       // Retire queued URLs that can never hold a list (courses, jobs, reposts...)
       // so they stop consuming the nightly page budget.
       const open = await db.query<{ url: string }>("SELECT url FROM company_list_sources WHERE kind='list' AND status IN ('pending','retry')");
@@ -154,7 +154,7 @@ export async function runCompanyDiscovery(options: DiscoveryOptions, dependencie
               await enqueueLinks();
               list = await extractCurrent();
             }
-            const saved = await persistList(page.url, content, list);
+            const saved = await retryOnDeadlock(() => persistList(page.url, content, list));
             summary.inserted += saved.inserted; summary.linked += saved.linked; summary.unresolved += saved.unresolved;
           }
           await db.query(`UPDATE company_list_sources SET status='ok',attempts=0,last_error=NULL,last_checked_at=NOW(),
@@ -194,15 +194,28 @@ export async function runCompanyDiscovery(options: DiscoveryOptions, dependencie
         for (const url of searched.sources) resolvedSources.add(url);
       }
       // Re-importing the list applies resolved websites to their companies and
-      // requests website scraping and vendor enrichment for them.
+      // requests website scraping and vendor enrichment for them. Lists left
+      // unapplied by an earlier interrupted run are picked up here too.
+      for (const url of await listsWithUnappliedWebsites(50)) resolvedSources.add(url);
       for (const url of resolvedSources) {
-        const latest = (await db.query("SELECT content,extracted FROM company_list_documents WHERE source_url=$1 ORDER BY id DESC LIMIT 1", [url])).rows[0];
-        if (latest) await persistList(url, latest.content, latest.extracted);
+        try {
+          const latest = (await db.query("SELECT content,extracted FROM company_list_documents WHERE source_url=$1 ORDER BY id DESC LIMIT 1", [url])).rows[0];
+          if (!latest) continue;
+          await retryOnDeadlock(() => persistList(url, latest.content, latest.extracted));
+          summary.websitesApplied++;
+        } catch {
+          // The website stays resolved; the next run re-applies this list.
+          summary.websiteApplyErrors++;
+        }
       }
-      await db.query("UPDATE company_discovery_runs SET status=$2,summary=$3::jsonb,finished_at=NOW() WHERE id=$1", [runId, summary.failed || summary.searchErrors || summary.profileSearchErrors || summary.profilesAttempted > summary.profilesResolved ? "partial" : "ok", JSON.stringify(summary)]);
+      await db.query("UPDATE company_discovery_runs SET status=$2,summary=$3::jsonb,finished_at=NOW() WHERE id=$1", [runId, summary.failed || summary.searchErrors || summary.profileSearchErrors || summary.websiteApplyErrors || summary.profilesAttempted > summary.profilesResolved ? "partial" : "ok", JSON.stringify(summary)]);
       return summary;
     } catch (error) {
-      if (runId) await db.query("UPDATE company_discovery_runs SET status='failed',error='Discovery job failed',finished_at=NOW() WHERE id=$1", [runId]);
+      // A Postgres SQLSTATE (e.g. 40P01 deadlock) is safe to record and makes
+      // failures diagnosable without persisting messages that may hold secrets.
+      const code = (error as { code?: unknown } | null)?.code;
+      const detail = typeof code === "string" && /^[0-9A-Z]{5}$/.test(code) ? ` (SQLSTATE ${code})` : "";
+      if (runId) await db.query("UPDATE company_discovery_runs SET status='failed',error=$2,finished_at=NOW() WHERE id=$1", [runId, `Discovery job failed${detail}`]);
       throw error;
     } finally { await advisoryUnlock("company-discovery-cron", lock); }
   });
