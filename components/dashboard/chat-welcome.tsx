@@ -37,7 +37,7 @@ export function ChatWelcome({ overview }: { overview: Overview | null }) {
   const starters = useMemo(() => buildStarters(overview), [overview]);
 
   const send = (prompt: string) => {
-    void sendToChat(prompt);
+    sendToChat(prompt);
   };
 
   return (

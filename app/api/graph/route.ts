@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { hasDatabaseUrl, initializeDatabase } from "../../../lib/db";
-import { getFocusGraphData, getGraphData } from "../../../lib/graph";
+import { getFocusGraphData, getGraphData, getGraphDataForIds } from "../../../lib/graph";
 import { parseSearchParams } from "../../../lib/request-parsing";
 
 export async function GET(request: Request) {
@@ -29,6 +29,12 @@ export async function GET(request: Request) {
     }
 
     await initializeDatabase();
+
+    const idsRaw = searchParams.get("ids");
+    if (idsRaw) {
+      const ids = idsRaw.split(",").map(Number).filter((id) => Number.isInteger(id) && id > 0);
+      return NextResponse.json(await getGraphDataForIds(ids, { kNearest: kNearest ?? 5 }));
+    }
 
     if (Number.isFinite(focusRaw) && focusRaw !== 0) {
       const maxNodes = Number.isFinite(maxNodesRaw) && maxNodesRaw > 0 ? Math.min(maxNodesRaw, 200) : 40;

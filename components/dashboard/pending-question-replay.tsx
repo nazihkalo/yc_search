@@ -29,7 +29,7 @@ export function PendingQuestionReplay() {
     if (!pending) return;
 
     firedRef.current = true;
-    void sendToChat(pending);
+    sendToChat(pending);
   }, []);
 
   return null;

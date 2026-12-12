@@ -21,7 +21,6 @@ import { questionMetadata } from "../lib/analytics/events";
 import { CompanyFilters } from "./dashboard/company-filters";
 import { BatchAnalyticsChart } from "./dashboard/batch-analytics-chart";
 import { CompanyDetailPanel } from "./dashboard/company-detail-panel";
-import { DashboardCopilotBridge } from "./dashboard/copilot-actions";
 import { useWorkspace } from "./dashboard/workspace-context";
 import { ResultsCardGrid } from "./dashboard/results-card-grid";
 import { ResultsNikoPreviewTable } from "./dashboard/results-niko-preview-table";
@@ -161,7 +160,7 @@ function setCachedSearchResponse(cacheKey: string, payload: SearchResponse) {
   }
 }
 
-export function SearchDashboard({ copilotEnabled = true }: { copilotEnabled?: boolean }) {
+export function SearchDashboard() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -226,7 +225,6 @@ export function SearchDashboard({ copilotEnabled = true }: { copilotEnabled?: bo
   const [highlightCompanyId, setHighlightCompanyId] = useState<number | null>(null);
 
   const workspace = useWorkspace();
-  const revealResults = workspace?.openDrawer;
   const registerFilterApi = workspace?.registerFilterApi;
   useEffect(() => {
     if (!registerFilterApi) return;
@@ -790,126 +788,6 @@ export function SearchDashboard({ copilotEnabled = true }: { copilotEnabled?: bo
 
   return (
     <div className="w-full">
-      {copilotEnabled ? (
-        <DashboardCopilotBridge
-          state={{
-            query,
-            tags,
-            industries,
-            batches,
-            stages,
-            regions,
-            years,
-            sources,
-            isHiring,
-            nonprofit,
-            topCompany,
-            sort,
-            view,
-            activeTab,
-            vendorCategory,
-            graphOpen,
-            totalResults: results.total,
-            visibleCompanies: results.results.slice(0, 30).map((row) => ({
-              id: row.id,
-              name: row.name,
-              batch: row.batch,
-              oneLiner: row.one_liner,
-            })),
-            facets: facets
-              ? {
-                  tags: facets.tags,
-                  industries: facets.industries,
-                  batches: facets.batches,
-                  stages: facets.stages,
-                  regions: facets.regions,
-                  sources: facets.sources,
-                }
-              : null,
-          }}
-          setters={{
-            setQuery: (q) => {
-              revealResults?.();
-              setPage(1);
-              setQuery(q);
-            },
-            setTags: (v) => {
-              revealResults?.();
-              setPage(1);
-              setTags(v);
-            },
-            setIndustries: (v) => {
-              revealResults?.();
-              setPage(1);
-              setIndustries(v);
-            },
-            setBatches: (v) => {
-              revealResults?.();
-              setPage(1);
-              setBatches(v);
-            },
-            setStages: (v) => {
-              revealResults?.();
-              setPage(1);
-              setStages(v);
-            },
-            setRegions: (v) => {
-              revealResults?.();
-              setPage(1);
-              setRegions(v);
-            },
-            setSources: (v) => {
-              revealResults?.();
-              setPage(1);
-              setSources(v);
-            },
-            setYears: (v) => {
-              revealResults?.();
-              setPage(1);
-              setYears(v);
-            },
-            setIsHiring: (v) => {
-              revealResults?.();
-              setPage(1);
-              setIsHiring(v);
-            },
-            setNonprofit: (v) => {
-              revealResults?.();
-              setPage(1);
-              setNonprofit(v);
-            },
-            setTopCompany: (v) => {
-              revealResults?.();
-              setPage(1);
-              setTopCompany(v);
-            },
-            setSort: (v) => {
-              revealResults?.();
-              setPage(1);
-              setSort(v);
-            },
-            setView: (v) => {
-              revealResults?.();
-              setView(v);
-            },
-            setActiveTab: (v) => {
-              revealResults?.();
-              setActiveTab(v);
-            },
-            setVendorCategory: (v) => {
-              revealResults?.();
-              setPage(1);
-              setVendorCategory(v);
-            },
-            setGraphOpen: (v) => {
-              if (v) revealResults?.();
-              setGraphOpen(v);
-            },
-            setSelectedCompanyId,
-            setHighlightCompanyId,
-          }}
-        />
-      ) : null}
 
       {selectedCompanyId !== null ? (
         /* Outer: scrollable backdrop — clicking empty area dismisses */

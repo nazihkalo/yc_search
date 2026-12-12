@@ -67,3 +67,32 @@ export async function requirePlan(_minPlan: AppUser["plan"]): Promise<{ userId: 
   const user = await getCurrentUser();
   return { userId: user?.id ?? null, allowed: Boolean(user) };
 }
+
+const knownUsers = new Set<string>();
+
+/**
+ * Make sure the signed-in user has a row in `users`. The Clerk webhook normally creates
+ * it, but a missed webhook (or a local database) would otherwise make every thread save
+ * fail on the foreign key.
+ */
+export async function ensureUserRow(userId: string): Promise<void> {
+  if (knownUsers.has(userId)) return;
+  const existing = await queryOne<{ id: string }>("SELECT id FROM users WHERE id = @id", { id: userId });
+  if (!existing) {
+    const user = await currentUser();
+    const email = user?.primaryEmailAddress?.emailAddress ?? user?.emailAddresses[0]?.emailAddress;
+    if (!user || !email) return;
+    await execute(
+      `INSERT INTO users (id, email, name, image_url)
+       VALUES (@id, @email, @name, @image_url)
+       ON CONFLICT (id) DO NOTHING`,
+      {
+        id: userId,
+        email,
+        name: [user.firstName, user.lastName].filter(Boolean).join(" ") || null,
+        image_url: user.imageUrl ?? null,
+      },
+    );
+  }
+  knownUsers.add(userId);
+}

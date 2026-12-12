@@ -1,8 +1,9 @@
+import { streamText } from "ai";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { askKnowledgeBase } from "../../../lib/chat-tools";
-import { getOpenAiClient } from "../../../lib/openai";
+import { getChatModel } from "../../../lib/agent/model";
+import { searchCompanies } from "../../../lib/agent/retrieval";
 import { checkAndIncrementAnonChat, extractClientIp, hashIp } from "../../../lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -38,44 +39,37 @@ export async function POST(request: Request) {
       );
     }
 
-    const kb = await askKnowledgeBase({ query: body.question, topK: 4 });
+    const found = await searchCompanies({ query: body.question }, { limit: 4 });
 
-    const citations = kb.results.slice(0, 3).map((row) => ({
+    const citations = found.companies.slice(0, 3).map((row) => ({
       id: row.id,
       name: row.name,
       slug: row.slug,
       batch: row.batch,
       industry: row.industry,
       oneLiner: row.oneLiner,
-      ycProfileUrl: row.ycProfileUrl,
-      websiteUrl: row.websiteUrl,
+      ycProfileUrl: row.ycUrl,
+      websiteUrl: row.website,
     }));
 
-    const contextString = kb.results.length === 0
+    const contextString = found.companies.length === 0
       ? "No matching companies found in the YC index."
-      : kb.results
+      : found.companies
           .map((row, idx) => {
             const header = `[${idx + 1}] ${row.name}${row.batch ? ` (${row.batch})` : ""}${
               row.industry ? ` — ${row.industry}` : ""
-            }`;
-            const body = row.snippet || row.oneLiner || "(no description)";
-            return `${header}\n${body}`;
+            }${row.location ? ` — ${row.location}` : ""}`;
+            return `${header}\n${row.oneLiner || "(no description)"}`;
           })
           .join("\n\n");
 
-    const openai = getOpenAiClient();
-    const stream = await openai.chat.completions.create({
-      model: "gpt-4o-mini",
-      stream: true,
-      temperature: 0.3,
-      max_tokens: 350,
-      messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        {
-          role: "user",
-          content: `Question: ${body.question}\n\nYC companies retrieved:\n\n${contextString}`,
-        },
-      ],
+    const result = streamText({
+      model: getChatModel(),
+      instructions: SYSTEM_PROMPT,
+      prompt: `Question: ${body.question}\n\nYC companies retrieved:\n\n${contextString}`,
+      maxOutputTokens: 600,
+      reasoning: "none",
+      abortSignal: request.signal,
     });
 
     const encoder = new TextEncoder();
@@ -86,8 +80,7 @@ export async function POST(request: Request) {
         };
         try {
           send("citations", citations);
-          for await (const chunk of stream) {
-            const delta = chunk.choices[0]?.delta?.content ?? "";
+          for await (const delta of result.textStream) {
             if (delta) {
               send("delta", delta);
             }

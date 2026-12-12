@@ -158,7 +158,7 @@ function buildFilterWhereClause(
 // Chronological ranking for YC batches. Handles both the modern "Spring 2026" form and
 // the legacy compact form ("W21" / "S23" / "F24"). Unknown/null batches rank last (-1).
 // Season order within a year: Winter (Jan–Mar) < Spring (Apr–Jun) < Summer (Jul–Sep) < Fall (Oct–Dec).
-const BATCH_ORDER_EXPR = `
+export const BATCH_ORDER_EXPR = `
   CASE
     WHEN c.batch ~ '^(Winter|Spring|Summer|Fall)\\s+[0-9]{4}$' THEN
       (SUBSTRING(c.batch FROM '[0-9]{4}')::int) * 4
@@ -466,7 +466,7 @@ function buildSemanticSortClause(sort: SearchParams["sort"]) {
   return "ORDER BY e.vector <=> @query_vector::vector(1536), c.top_company DESC, c.team_size DESC NULLS LAST, c.name ASC";
 }
 
-async function getOrCreateQueryEmbedding(searchQuery: string) {
+export async function getOrCreateQueryEmbedding(searchQuery: string) {
   const normalizedQuery = normalizeQueryEmbeddingInput(searchQuery);
   const queryHash = sha256(`${EMBEDDING_MODEL}:${normalizedQuery}`);
   const cached = await queryOne<{ vector: string }>(

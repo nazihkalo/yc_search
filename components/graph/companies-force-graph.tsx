@@ -251,6 +251,15 @@ export function CompaniesForceGraph({
     instance.d3Force("projection", createProjectionForce(data.meta.layout === "pca" ? 0.06 : 0));
   }, [data.meta.layout, preparedData]);
 
+  // The default camera distance assumes hundreds of nodes. A handful (a result set sent
+  // from the chat) lands outside the view, so frame those once the layout settles.
+  const framedFor = useRef<unknown>(null);
+  const frameSmallGraph = useCallback(() => {
+    if (preparedData.nodes.length > 60 || framedFor.current === preparedData) return;
+    framedFor.current = preparedData;
+    graphRef.current?.zoomToFit(400, 80);
+  }, [preparedData]);
+
   const buildFocusHalo = useCallback((node: RenderedNode): THREE.Object3D => {
     if (!node.__ring && !node.__highlighted) {
       return new THREE.Object3D();
@@ -452,6 +461,7 @@ export function CompaniesForceGraph({
         }}
         onNodeClick={handleClick}
         onNodeHover={handleHover}
+        onEngineStop={frameSmallGraph}
         cooldownTicks={80}
         warmupTicks={40}
         enableNodeDrag={false}

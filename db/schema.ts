@@ -496,6 +496,18 @@ CREATE INDEX IF NOT EXISTS idx_chat_threads_user_updated ON chat_threads(user_id
 
 DROP TABLE IF EXISTS chat_messages;
 
+CREATE TABLE IF NOT EXISTS chat_feedback (
+  thread_id UUID NOT NULL,
+  message_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  rating TEXT NOT NULL CHECK (rating IN ('up', 'down')),
+  comment TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (thread_id, message_id, user_id),
+  FOREIGN KEY (thread_id) REFERENCES chat_threads(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS anon_chat_calls (
   ip_hash TEXT PRIMARY KEY,
   call_count INTEGER NOT NULL DEFAULT 0,
