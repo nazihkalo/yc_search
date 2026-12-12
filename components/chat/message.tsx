@@ -18,6 +18,7 @@ import {
   GraphBlock,
   VendorBlock,
 } from "./blocks";
+import { seedCompanyBriefs } from "./company-briefs";
 import { Markdown } from "./markdown";
 
 type Part = AgentUIMessage["parts"][number];
@@ -364,6 +365,18 @@ export function AssistantMessage({
 }) {
   const { segments, followUps } = toSegments(message);
   const text = messageText(message);
+  // Company links in the prose reuse what the agent already read, so their logos and
+  // hover cards need no extra request.
+  useEffect(() => {
+    const known: CompanyCard[] = [];
+    for (const part of message.parts) {
+      if (!isToolUIPart(part) || part.state !== "output-available") continue;
+      const output = part.output as { companies?: CompanyCard[]; unprofiledCompanies?: CompanyCard[] };
+      if (Array.isArray(output.companies)) known.push(...output.companies);
+      if (Array.isArray(output.unprofiledCompanies)) known.push(...output.unprofiledCompanies);
+    }
+    if (known.length > 0) seedCompanyBriefs(known);
+  }, [message.parts]);
   const lastSegment = segments[segments.length - 1];
   // Between steps (after a tool finished, before the next token) nothing is visibly moving.
   const waiting =

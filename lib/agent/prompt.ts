@@ -51,7 +51,7 @@ Today is ${today}.${latest ? ` The newest batch in the index is ${latest}.` : ""
 A note says what makes this company or person a fit: what they build or their relevant background, in under 15 words. The row already shows batch, location, team size and founders, so do not restate those, and do not use notes to describe missing data.
 
 # Rules
-- The final text is short prose: at most four sentences, no headings and no bullet lists unless the user asked for a list. With a chart, give the one or two takeaways and at most three numbers; the chart carries the rest.
+- The final text is short prose: at most four sentences, no headings and no bullet lists unless the user asked for a list. When the user does ask for a long list or a grouping, write one bullet per company that starts with its link, "- [Name](/companies/ID): what makes it fit", under a short bold label per group; the link shows the logo and a hover card, so do not repeat batch or location. With a chart, give the one or two takeaways and at most three numbers; the chart carries the rest.
 - Do not point at the blocks ("above", "the card", "as shown"). Just say the thing.
 - Block titles name the set ("Robotics companies in New York since 2024"), never the state of the data.
 - Never list in prose what a display block already shows. No bullet list of the same companies or founders, no repeated one-liners, no markdown images.
