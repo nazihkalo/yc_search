@@ -251,6 +251,23 @@ export function CompaniesForceGraph({
     instance.d3Force("projection", createProjectionForce(data.meta.layout === "pca" ? 0.06 : 0));
   }, [data.meta.layout, preparedData]);
 
+  // The default camera distance assumes hundreds of nodes. A handful (a result set sent
+  // from the chat) lands outside the view, so frame those once the layout settles.
+  const framedFor = useRef<unknown>(null);
+  const frameSmallGraph = useCallback(() => {
+    if (preparedData.nodes.length > 60 || framedFor.current === preparedData) return;
+    framedFor.current = preparedData;
+    graphRef.current?.zoomToFit(400, 80);
+  }, [preparedData]);
+
+  // Nodes arrive with layout positions, so frame a small set right away as well; waiting
+  // for the simulation to stop leaves the view empty for several seconds.
+  useEffect(() => {
+    if (preparedData.nodes.length === 0 || preparedData.nodes.length > 60) return;
+    const timer = setTimeout(() => graphRef.current?.zoomToFit(0, 80), 350);
+    return () => clearTimeout(timer);
+  }, [preparedData]);
+
   const buildFocusHalo = useCallback((node: RenderedNode): THREE.Object3D => {
     if (!node.__ring && !node.__highlighted) {
       return new THREE.Object3D();
@@ -321,7 +338,7 @@ export function CompaniesForceGraph({
         ) : null}
       </div>
 
-      <div className="pointer-events-none absolute right-4 top-4 z-10 max-w-[220px] rounded-2xl border border-border/60 bg-background/80 p-3 text-xs backdrop-blur">
+      <div className="pointer-events-none absolute right-4 top-16 z-10 max-w-[220px] rounded-2xl sm:top-4 border border-border/60 bg-background/80 p-3 text-xs backdrop-blur">
         <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
           {COLOR_BY_LABEL[colorBy]}
         </p>
@@ -452,6 +469,7 @@ export function CompaniesForceGraph({
         }}
         onNodeClick={handleClick}
         onNodeHover={handleHover}
+        onEngineStop={frameSmallGraph}
         cooldownTicks={80}
         warmupTicks={40}
         enableNodeDrag={false}

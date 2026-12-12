@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source "../node_modules/streamdown/dist/*.js";
 
 /* Theme is driven by next-themes' .dark class, not the OS setting. */
 @custom-variant dark (&:where(.dark, .dark *));
@@ -115,102 +116,18 @@ a {
   color: inherit;
 }
 
-.copilotKitChat,
-.copilotKitWindow,
-.copilotKitSidebar {
-  --copilot-kit-primary-color: var(--primary);
-  --copilot-kit-contrast-color: var(--primary-foreground);
-  --copilot-kit-background-color: var(--background);
-  --copilot-kit-input-background-color: color-mix(in oklch, var(--card) 86%, var(--background));
-  --copilot-kit-secondary-color: var(--card);
-  --copilot-kit-secondary-contrast-color: var(--foreground);
-  --copilot-kit-separator-color: var(--border);
-  --copilot-kit-muted-color: var(--muted-foreground);
-  --copilot-kit-error-background: color-mix(in oklch, oklch(0.62 0.2 25) 10%, var(--background));
-  --copilot-kit-error-border: color-mix(in oklch, oklch(0.62 0.2 25) 35%, var(--border));
-  --copilot-kit-error-text: oklch(0.5 0.18 25);
-  --copilot-kit-shadow-sm: 0 1px 2px color-mix(in oklch, var(--foreground) 10%, transparent);
-  --copilot-kit-shadow-md: 0 10px 24px color-mix(in oklch, var(--foreground) 12%, transparent);
-  --copilot-kit-shadow-lg: 0 18px 48px color-mix(in oklch, var(--foreground) 16%, transparent);
+/* Assistant prose in the chat. Streamdown brings its own spacing utilities;
+   these set the reading size and tighten the first and last block. */
+.chat-prose {
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--foreground);
 }
-
-.dark .copilotKitChat,
-.dark .copilotKitWindow,
-.dark .copilotKitSidebar {
-  --copilot-kit-error-text: oklch(0.82 0.13 25);
+.chat-prose > :first-child {
+  margin-top: 0;
 }
-
-.copilotKitChat,
-.copilotKitMessages,
-.copilotKitInputContainer {
-  background: var(--copilot-kit-background-color);
-  color: var(--copilot-kit-secondary-contrast-color);
-}
-
-.copilotKitInput {
-  background-color: var(--copilot-kit-input-background-color);
-  border-color: var(--copilot-kit-separator-color);
-  box-shadow: inset 0 1px 0 color-mix(in oklch, var(--foreground) 4%, transparent);
-}
-
-.copilotKitInput > textarea::placeholder {
-  color: var(--muted-foreground);
-  opacity: 0.72;
-}
-
-.copilotKitInputControlButton {
-  color: var(--muted-foreground);
-}
-
-.copilotKitMessage.copilotKitUserMessage {
-  box-shadow: var(--copilot-kit-shadow-sm);
-}
-
-.copilotKitMessages footer h6 {
-  color: var(--muted-foreground);
-}
-
-.copilotKitMessages footer .suggestions .suggestion {
-  background: color-mix(in oklch, var(--card) 82%, var(--background));
-  border-color: var(--border);
-  box-shadow: var(--copilot-kit-shadow-sm);
-}
-
-/* CopilotKit's dev inspector (renamed to cpk-web-inspector in 1.56). */
-copilotkit-inspector,
-cpk-web-inspector {
-  display: none !important;
-}
-
-/* Fix CopilotKit chat height containment. The package ships with
-   height:100% commented out, causing the chat to grow to content height
-   and make the document taller than the viewport (window scroll bug). */
-.copilotKitChat {
-  height: 100%;
-  max-height: 100%;
-  min-height: 0;
-  overflow: hidden;
-}
-/* Prevent scroll chaining from the messages list to the window. */
-.copilotKitMessages {
-  min-height: 0;
-  overscroll-behavior: contain;
-}
-
-/* Chat-first layout: keep messages and input at a readable width in the
-   wide center column. */
-.chat-centered .copilotKitMessagesContainer,
-.chat-centered .copilotKitInput {
-  width: 100%;
-  max-width: 46rem;
-  margin-inline: auto;
-}
-.chat-centered .copilotKitInputContainer {
-  padding-inline: 1rem;
-}
-/* The welcome screen replaces the empty message list. */
-.chat-empty .copilotKitMessages {
-  visibility: hidden;
+.chat-prose > :last-child {
+  margin-bottom: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

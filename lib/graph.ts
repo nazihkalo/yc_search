@@ -228,6 +228,51 @@ export async function getGraphData(
   };
 }
 
+/** Graph for an explicit set of companies, e.g. a result set shown in the chat. */
+export async function getGraphDataForIds(ids: number[], options: GraphOptions = {}): Promise<GraphData> {
+  const unique = Array.from(new Set(ids.filter((id) => Number.isInteger(id)))).slice(0, 300);
+  const kNearest = Math.max(2, Math.min(options.kNearest ?? 5, 24));
+  const pgVector = await isPgVectorReady();
+  if (unique.length === 0) {
+    return {
+      nodes: [],
+      links: [],
+      meta: { nodeCount: 0, linkCount: 0, pgVector, truncated: false, layout: "force", edgeStrategy: "none" },
+    };
+  }
+
+  const rows = await query<CompanyNodeRow>(
+    `
+      SELECT id, name, slug, one_liner, batch, industry, stage, team_size, top_company, is_hiring,
+        small_logo_thumb_url, website, url, industries
+      FROM companies
+      WHERE id = ANY(@ids::int[])
+    `,
+    { ids: `{${unique.join(",")}}` },
+  );
+  const nodes = rows.map(hydrateNode);
+  const nodeIds = nodes.map((node) => node.id);
+  const [edgeRows, projection] = await Promise.all([
+    fetchEdgesAmongIds(nodeIds, kNearest),
+    fetchEmbeddingProjection(nodeIds),
+  ]);
+  applyProjection(nodes, projection);
+  const links = normalizeLinks(edgeRows);
+
+  return {
+    nodes,
+    links,
+    meta: {
+      nodeCount: nodes.length,
+      linkCount: links.length,
+      pgVector,
+      truncated: ids.length > unique.length,
+      layout: projection.size > 1 ? "pca" : "force",
+      edgeStrategy: links.length > 0 ? "semantic_knn" : "none",
+    },
+  };
+}
+
 export async function getFocusGraphData(
   focusId: number,
   options: GraphOptions = {},

@@ -2,6 +2,8 @@
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 
+import type { CanvasView } from "../../lib/agent/types";
+
 /** Filter setters exposed by SearchDashboard so the explore panel can drive it. */
 export type WorkspaceFilterApi = {
   setQuery: (q: string) => void;
@@ -29,6 +31,12 @@ type WorkspaceContextValue = {
   explore: (selection: ExploreSelection) => void;
   /** Label of the last thing picked in the explore panel, for highlighting. */
   activeSelection: string | null;
+  /** A result set or company sent from the chat. Null means the browse view is showing. */
+  canvas: CanvasView | null;
+  openCanvas: (view: CanvasView) => void;
+  /** Step back to the previous canvas view, or to browse when there is none. */
+  closeCanvas: () => void;
+  canvasDepth: number;
 };
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
@@ -58,6 +66,15 @@ export function WorkspaceProvider({
   const [drawerOpen, setDrawerOpen] = useState(initialDrawerOpen);
   const [activeSelection, setActiveSelection] = useState<string | null>(null);
   const apiRef = useRef<WorkspaceFilterApi | null>(null);
+  const [canvasStack, setCanvasStack] = useState<CanvasView[]>([]);
+  const canvas = canvasStack[canvasStack.length - 1] ?? null;
+
+  const openCanvas = useCallback((view: CanvasView) => {
+    // A company opens on top of the set it came from; a new set replaces everything.
+    setCanvasStack((stack) => (view.kind === "company" ? [...stack.filter((item) => item.kind !== "company"), view] : [view]));
+    setDrawerOpen(true);
+  }, []);
+  const closeCanvas = useCallback(() => setCanvasStack((stack) => stack.slice(0, -1)), []);
 
   const openDrawer = useCallback(() => setDrawerOpen(true), []);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
@@ -87,6 +104,7 @@ export function WorkspaceProvider({
         break;
     }
     api.showResults();
+    setCanvasStack([]);
     setActiveSelection(selectionKey(selection));
     setDrawerOpen(true);
   }, []);
@@ -100,8 +118,12 @@ export function WorkspaceProvider({
       registerFilterApi,
       explore,
       activeSelection,
+      canvas,
+      openCanvas,
+      closeCanvas,
+      canvasDepth: canvasStack.length,
     }),
-    [drawerOpen, openDrawer, closeDrawer, toggleDrawer, registerFilterApi, explore, activeSelection],
+    [drawerOpen, openDrawer, closeDrawer, toggleDrawer, registerFilterApi, explore, activeSelection, canvas, openCanvas, closeCanvas, canvasStack.length],
   );
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;

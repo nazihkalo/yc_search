@@ -38,27 +38,15 @@ export function ChatToolbar({ trailing }: { trailing?: React.ReactNode } = {}) {
     }
   }, []);
 
+  // Load once for the current title, then whenever the list is opened or a chat is saved.
   useEffect(() => {
-    if (historyOpen) void refresh();
+    void refresh();
   }, [historyOpen, refresh]);
 
   useEffect(() => {
-    function onTitle(event: Event) {
-      const detail = (event as CustomEvent).detail as { id: string; title: string } | undefined;
-      if (!detail) return;
-      setThreads((current) => {
-        const exists = current.some((t) => t.id === detail.id);
-        if (!exists) {
-          void refresh();
-          return current;
-        }
-        return current.map((t) =>
-          t.id === detail.id ? { ...t, title: detail.title, updatedAt: new Date().toISOString() } : t,
-        );
-      });
-    }
-    window.addEventListener("yc-thread-title", onTitle);
-    return () => window.removeEventListener("yc-thread-title", onTitle);
+    const onChanged = () => void refresh();
+    window.addEventListener("yc-threads-changed", onChanged);
+    return () => window.removeEventListener("yc-threads-changed", onChanged);
   }, [refresh]);
 
   // Close on outside click + Esc.
@@ -92,9 +80,6 @@ export function ChatToolbar({ trailing }: { trailing?: React.ReactNode } = {}) {
 
   function newThread() {
     go(null);
-    if (typeof window !== "undefined") {
-      window.location.reload();
-    }
   }
 
   async function remove(id: string, event: React.MouseEvent) {
@@ -128,7 +113,7 @@ export function ChatToolbar({ trailing }: { trailing?: React.ReactNode } = {}) {
           <History className="size-3.5" />
         </button>
         <span className="truncate text-xs text-muted-foreground">
-          {activeThread?.title ?? (activeId ? "Untitled" : "New conversation")}
+          {activeThread?.title ?? "New conversation"}
         </span>
       </div>
       <div className="flex items-center gap-1">
