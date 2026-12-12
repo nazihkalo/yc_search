@@ -552,7 +552,13 @@ export async function searchFounders(
     .filter((card): card is FounderCard => Boolean(card));
 
   const companiesWithFounders = new Set(rows.map((row) => Number(row.company_id)));
+  // Without a person filter, a matched company with no rows has no founder profiles at all.
+  const personFiltered = Boolean(founderQuery) || Boolean(options.hasGithub);
+  const unprofiledIds =
+    constrained && !personFiltered ? companyIds.filter((id) => !companiesWithFounders.has(id)).slice(0, 12) : [];
+  const unprofiledCompanies = unprofiledIds.length > 0 ? await hydrateCompanies(unprofiledIds) : [];
   return {
+    ...(unprofiledCompanies.length > 0 ? { unprofiledCompanies } : {}),
     totalFounders: rows.length,
     returned: founders.length,
     companiesMatched: constrained ? companyIds.length : companiesWithFounders.size,
@@ -629,6 +635,13 @@ export async function breakdownCompanies(
 
   const chronological = dimension === "batch" || dimension === "year";
   const limit = Math.min(40, Math.max(3, options.limit ?? (chronological ? 40 : 12)));
+  if (dimension === "year" && counts.size > 0) {
+    // A year with no companies is a zero, not a gap: without it the line jumps across it.
+    const years = [...counts.keys()].map(Number).filter(Number.isFinite);
+    for (let year = Math.min(...years); year <= Math.max(...years); year += 1) {
+      if (!counts.has(String(year))) counts.set(String(year), 0);
+    }
+  }
   let entries = [...counts.entries()];
   if (chronological) {
     entries.sort((a, b) => batchSortValue(a[0]) - batchSortValue(b[0]));

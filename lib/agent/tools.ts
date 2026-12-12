@@ -135,6 +135,15 @@ export const agentTools = {
         companiesWithoutFounders: output.companiesWithoutFounders,
         filters: output.filters,
         founders: output.founders.map(compactFounder),
+        ...(output.unprofiledCompanies
+          ? {
+              companiesMatchingButWithNoFounderProfiles: output.unprofiledCompanies.map(compactCompany),
+              coverageNote:
+                "These companies match the filters but have no founder profiles indexed. That is a gap in the data, " +
+                "not evidence that such founders do not exist. Show them with show_companies and say founder " +
+                "profiles are missing; never tell the user there are no such founders or companies.",
+            }
+          : {}),
         ...(output.relaxations ? { matchesIfYouDropOneFilter: output.relaxations } : {}),
       },
     }),

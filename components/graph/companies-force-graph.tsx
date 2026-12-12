@@ -260,6 +260,14 @@ export function CompaniesForceGraph({
     graphRef.current?.zoomToFit(400, 80);
   }, [preparedData]);
 
+  // Nodes arrive with layout positions, so frame a small set right away as well; waiting
+  // for the simulation to stop leaves the view empty for several seconds.
+  useEffect(() => {
+    if (preparedData.nodes.length === 0 || preparedData.nodes.length > 60) return;
+    const timer = setTimeout(() => graphRef.current?.zoomToFit(0, 80), 350);
+    return () => clearTimeout(timer);
+  }, [preparedData]);
+
   const buildFocusHalo = useCallback((node: RenderedNode): THREE.Object3D => {
     if (!node.__ring && !node.__highlighted) {
       return new THREE.Object3D();

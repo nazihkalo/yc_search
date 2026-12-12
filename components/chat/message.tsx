@@ -89,7 +89,12 @@ function traceStep(part: ToolPart): TraceStep {
   if (part.state === "output-available") {
     if (part.type === "tool-search_founders") {
       step.chips = filterChips(part.output.filters);
-      step.resultLabel = `${part.output.totalFounders.toLocaleString("en-US")} found`;
+      const missing = part.output.companiesWithoutFounders;
+      step.resultLabel =
+        `${part.output.totalFounders.toLocaleString("en-US")} found` +
+        (part.output.totalFounders === 0 && missing > 0
+          ? ` · ${missing.toLocaleString("en-US")} matching ${missing === 1 ? "company has" : "companies have"} no founder profiles`
+          : "");
       step.founders = part.output.founders;
     } else if (part.type === "tool-search_companies") {
       step.chips = filterChips(part.output.filters);

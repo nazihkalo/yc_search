@@ -102,6 +102,11 @@ export type FounderSearchOutput = {
   companiesWithoutFounders: number;
   filters: AppliedFilters & { founderQuery?: string; hasGithub?: boolean };
   founders: FounderCard[];
+  /**
+   * Matching companies that have no founder profiles indexed at all (best first, capped).
+   * A gap in the data, not evidence that such founders do not exist.
+   */
+  unprofiledCompanies?: CompanyCard[];
   /** Only when no company matched: how many companies match if one filter is dropped. */
   relaxations?: Relaxation[];
 };
