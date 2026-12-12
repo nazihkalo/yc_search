@@ -106,3 +106,38 @@ export async function persistList(url: string, content: string, list: ExtractedL
     return { inserted, linked, unresolved };
   });
 }
+
+const RETRYABLE_PG_CODES = new Set(["40P01", "40001"]); // deadlock_detected, serialization_failure
+
+/**
+ * Runs a transaction again when Postgres aborts it as a deadlock victim. List
+ * imports update the same company rows as the sync and vendor workers, so an
+ * occasional deadlock is expected and safe to retry: the whole transaction
+ * rolled back.
+ */
+export async function retryOnDeadlock<T>(run: () => Promise<T>, attempts = 4, baseDelayMs = 250): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try { return await run(); }
+    catch (error) {
+      const code = (error as { code?: unknown } | null)?.code;
+      if (attempt >= attempts || typeof code !== "string" || !RETRYABLE_PG_CODES.has(code)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, baseDelayMs * 2 ** (attempt - 1) * (1 + Math.random())));
+    }
+  }
+}
+
+/**
+ * Lists whose members have a resolved profile website that was never applied
+ * to their company, e.g. because an earlier run stopped before re-importing.
+ * Re-importing them applies the website; conflicts clear company_id, so a list
+ * leaves this set once it has been re-imported.
+ */
+export async function listsWithUnappliedWebsites(limit: number, client = getDb()) {
+  return (await client.query<{ source_url: string }>(`
+    SELECT DISTINCT m.source_url
+    FROM company_list_memberships m
+    JOIN company_profile_websites p ON p.profile_url = m.profile_url AND p.website IS NOT NULL
+    JOIN companies c ON c.id = m.company_id AND COALESCE(TRIM(c.website), '') = ''
+    ORDER BY m.source_url
+    LIMIT $1`, [limit])).rows.map((row) => row.source_url);
+}
