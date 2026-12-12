@@ -275,6 +275,8 @@ test("only article and ranking pages qualify as list sources", () => {
     "https://www.linkedin.com/hubs/top-startups/gb/2024",
     "https://www.linkedin.com/top-companies/2025",
     "https://www.fortune.com/ranking/ai-innovators/2024",
+    "https://www.forbes.com/lists/ai50/",
+    "https://www.forbes.com/lists/cloud100",
   ]) assert.ok(isSupportedListPath(url), url);
   for (const url of [
     "https://www.linkedin.com/learning/top-startups-negotiation",
@@ -282,6 +284,9 @@ test("only article and ranking pages qualify as list sources", () => {
     "https://www.linkedin.com/posts/linkedin-top-startups-2023-the-20-australian-activity-7112524879572193280-y6Pi",
     "https://www.linkedin.com/feed/update/top-startups",
     "https://www.cnbc.com/video/2022/05/17/here-are-the-top-five-companies-on-the-2022-disruptor-50-list.html",
+    "https://www.forbes.com/sites/kenrickcai/2024/04/11/how-forbes-compiled-the-2024-ai-50-list",
+    "https://www.forbes.com/companies/anthropic",
+    "https://www.forbes.com/pictures/6272f1a9d280e0fda2bb66d0/top-startups",
   ]) {
     assert.equal(isSupportedListPath(url), false, url);
     assert.equal(looksLikeList(url), false, url);

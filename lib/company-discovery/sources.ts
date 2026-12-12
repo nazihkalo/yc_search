@@ -51,12 +51,19 @@ export function canonicalListUrl(input: string): string | null {
 // jobs, feed reposts (/posts/), help and auth pages only mention or link to a
 // ranking, so fetching them burns the nightly page budget without a list.
 const LINKEDIN_LIST_PATH = /^\/(?:pulse|hubs|top-companies|top-startups)(?:\/|$)/i;
+// Forbes publishes its rankings under /lists/ (ai50, cloud100, ...). Its /sites/
+// articles are methodology, nomination and commentary pieces that also return
+// 403 to automated fetches; /companies/ pages are single-company profiles.
+const FORBES_LIST_PATH = /^\/lists\//i;
 export function isSupportedListPath(url: string) {
   const canonical = canonicalListUrl(url);
   if (!canonical) return false;
   const { pathname } = new URL(canonical);
   if (/\/video\//i.test(pathname)) return false;
-  return publisherOf(canonical) !== "linkedin" || LINKEDIN_LIST_PATH.test(pathname);
+  const publisher = publisherOf(canonical);
+  if (publisher === "linkedin") return LINKEDIN_LIST_PATH.test(pathname);
+  if (publisher === "forbes") return FORBES_LIST_PATH.test(pathname);
+  return true;
 }
 
 export function looksLikeList(url: string, label = "") {
