@@ -8,6 +8,7 @@ function integerArg(name: string, fallback: number) {
 }
 runCompanyDiscovery({
   profileLimit: integerArg("profiles", 5),
+  profileSearchLimit: integerArg("profile-searches", 100),
   pageLimit: integerArg("pages", 20), searchLimit: integerArg("searches", 8),
   year: integerArg("year", new Date().getUTCFullYear()), lookback: integerArg("lookback", 4),
   browser: process.argv.includes("--browser"),
