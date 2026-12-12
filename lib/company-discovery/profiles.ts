@@ -26,8 +26,8 @@ export async function resolveProfileWebsites(limit: number, fetchProfile = (url:
       const content = await fetchProfile(profile);
       const result = extractProfileWebsite(content);
       if (!result) throw new Error("No supported public Website field");
-      await db.query(`UPDATE company_profile_websites SET website=$2,evidence=$3,content_hash=$4,
-        checked_at=NOW(),last_error=NULL,next_check_at=NOW()+INTERVAL '180 days' WHERE profile_url=$1`,
+      await db.query(`UPDATE company_profile_websites SET website=$2,evidence=$3,content_hash=$4,resolved_via='linkedin_profile',
+        checked_at=NOW(),last_error=NULL,next_check_at=NOW()+INTERVAL '180 days' WHERE profile_url=$1 AND website IS NULL`,
       [profile, result.website, result.evidence, sha256(content)]);
       resolved++;
       const rows = (await db.query<{ source_url: string }>("SELECT DISTINCT source_url FROM company_list_memberships WHERE profile_url=$1", [profile])).rows;

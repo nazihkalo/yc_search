@@ -8,6 +8,7 @@ import { DISCOVERY_SEEDS, discoveryQueries, looksLikeList, canonicalListUrl, pub
 import { COMPANY_DISCOVERY_SCHEMA } from "./schema";
 import { EXTRACTION_VERSION, extractLinkedInRanking, extractCompanyList, parsePublisherHtml, isNotAListError, linkedInRankingTitle } from "./extract";
 import { resolveProfileWebsites } from "./profiles";
+import { resolveProfileWebsitesBySearch } from "./profile-search";
 import { enqueueSource, persistList } from "./store";
 
 export async function fetchPublisherPage(url: string) {
@@ -35,7 +36,7 @@ export async function fetchPublisherPage(url: string) {
   throw new Error("Too many publisher redirects");
 }
 
-export type DiscoveryOptions = { pageLimit: number; searchLimit: number; year: number; lookback: number; browser: boolean; profileLimit?: number };
+export type DiscoveryOptions = { pageLimit: number; searchLimit: number; year: number; lookback: number; browser: boolean; profileLimit?: number; profileSearchLimit?: number };
 export async function runCompanyDiscovery(options: DiscoveryOptions, dependencies: {
   fetchPage?: typeof fetchPublisherPage;
   extract?: typeof extractCompanyList;
@@ -52,6 +53,8 @@ export async function runCompanyDiscovery(options: DiscoveryOptions, dependencie
   }
   const profileLimit = options.profileLimit ?? 0;
   if (!Number.isInteger(profileLimit) || profileLimit < 0 || profileLimit > 100) throw new Error("Invalid profile limit");
+  const profileSearchLimit = options.profileSearchLimit ?? 0;
+  if (!Number.isInteger(profileSearchLimit) || profileSearchLimit < 0 || profileSearchLimit > 1000) throw new Error("Invalid profile search limit");
   const db = getDb();
   await db.query(COMPANY_DISCOVERY_SCHEMA);
   return withConnection(async (lock) => {
@@ -62,7 +65,7 @@ export async function runCompanyDiscovery(options: DiscoveryOptions, dependencie
       await db.query("UPDATE company_discovery_runs SET status='interrupted',finished_at=NOW() WHERE status='running'");
       runId = (await db.query("INSERT INTO company_discovery_runs DEFAULT VALUES RETURNING id")).rows[0].id;
       for (const seed of DISCOVERY_SEEDS) await enqueueSource(seed.url, seed.kind, "seed");
-      const summary = { searched: 0, searchErrors: 0, queued: 0, pages: 0, failed: 0, notLists: 0, rejected: 0, inserted: 0, linked: 0, unresolved: 0, profilesAttempted: 0, profilesResolved: 0, searchConfigured: Boolean(process.env.EXA_API_KEY) };
+      const summary = { searched: 0, searchErrors: 0, queued: 0, pages: 0, failed: 0, notLists: 0, rejected: 0, inserted: 0, linked: 0, unresolved: 0, profilesAttempted: 0, profilesResolved: 0, profileSearches: 0, profileSearchResolved: 0, profileSearchErrors: 0, searchConfigured: Boolean(process.env.EXA_API_KEY) };
       // Retire queued URLs that can never hold a list (courses, jobs, reposts...)
       // so they stop consuming the nightly page budget.
       const open = await db.query<{ url: string }>("SELECT url FROM company_list_sources WHERE kind='list' AND status IN ('pending','retry')");
@@ -174,16 +177,29 @@ export async function runCompanyDiscovery(options: DiscoveryOptions, dependencie
           [page.url, safe, error instanceof ScrapeRateLimitError ? Math.ceil(error.retryAfterMs / 1000) : 0]);
         }
       }
+      const resolvedSources = new Set<string>();
       if (options.browser && profileLimit) {
         const profiles = await resolveProfileWebsites(profileLimit);
         summary.profilesAttempted = profiles.attempted;
         summary.profilesResolved = profiles.resolved;
-        for (const url of profiles.sources) {
-          const latest = (await db.query("SELECT content,extracted FROM company_list_documents WHERE source_url=$1 ORDER BY id DESC LIMIT 1", [url])).rows[0];
-          if (latest) await persistList(url, latest.content, latest.extracted);
-        }
+        for (const url of profiles.sources) resolvedSources.add(url);
       }
-      await db.query("UPDATE company_discovery_runs SET status=$2,summary=$3::jsonb,finished_at=NOW() WHERE id=$1", [runId, summary.failed || summary.searchErrors || summary.profilesAttempted > summary.profilesResolved ? "partial" : "ok", JSON.stringify(summary)]);
+      if (summary.searchConfigured && profileSearchLimit) {
+        // LinkedIn usually withholds the profile Website field from automated
+        // browsers, so profiles it leaves unresolved fall back to web search.
+        const searched = await resolveProfileWebsitesBySearch(profileSearchLimit, search);
+        summary.profileSearches = searched.attempted;
+        summary.profileSearchResolved = searched.resolved;
+        summary.profileSearchErrors = searched.errors;
+        for (const url of searched.sources) resolvedSources.add(url);
+      }
+      // Re-importing the list applies resolved websites to their companies and
+      // requests website scraping and vendor enrichment for them.
+      for (const url of resolvedSources) {
+        const latest = (await db.query("SELECT content,extracted FROM company_list_documents WHERE source_url=$1 ORDER BY id DESC LIMIT 1", [url])).rows[0];
+        if (latest) await persistList(url, latest.content, latest.extracted);
+      }
+      await db.query("UPDATE company_discovery_runs SET status=$2,summary=$3::jsonb,finished_at=NOW() WHERE id=$1", [runId, summary.failed || summary.searchErrors || summary.profileSearchErrors || summary.profilesAttempted > summary.profilesResolved ? "partial" : "ok", JSON.stringify(summary)]);
       return summary;
     } catch (error) {
       if (runId) await db.query("UPDATE company_discovery_runs SET status='failed',error='Discovery job failed',finished_at=NOW() WHERE id=$1", [runId]);

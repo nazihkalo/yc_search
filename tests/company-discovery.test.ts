@@ -8,6 +8,7 @@ import { companyDomain, extractLinkedInRanking, parsePublisherHtml, validateExtr
 import { enqueueSource, persistList } from "../lib/company-discovery/store";
 import { extractProfileWebsite, resolveProfileWebsites } from "../lib/company-discovery/profiles";
 import { runCompanyDiscovery } from "../lib/company-discovery/job";
+import { domainMatchesName, linkedInEntryContext, pickCompanyWebsite, profileNameCandidates, profileSearchQuery, resolveProfileWebsitesBySearch } from "../lib/company-discovery/profile-search";
 import { keywordSearch, getFacets } from "../lib/search";
 
 const source = canonicalListUrl(DISCOVERY_SEEDS[0].url)!;
@@ -379,4 +380,79 @@ test("titled LinkedIn rankings the extractors cannot read keep retrying", async 
   assert.equal("failed" in summary && summary.failed, 1);
   const row = (await getDb().query("SELECT status, last_error FROM company_list_sources WHERE url=$1", [source])).rows[0];
   assert.equal(row.status, "retry"); assert.equal(row.last_error, "Unsupported LinkedIn ranking layout");
+});
+
+const hit = (url: string, title = "Home") => ({ url, title, publishedDate: null, author: null, text: null, score: null });
+
+test("search fallback accepts only domains that match the company name", () => {
+  for (const [name, domain] of [
+    ["FedEx", "fedex.com"], ["CaixaBank", "caixabank.es"], ["Unilever", "unilever.co.uk"], ["Acme Technologies Inc", "acme.com"],
+    ["Arab African International Bank", "aaib.com.eg"], ["Qube Research & Technologies", "qube-rt.com"], ["Acme", "getacme.io"], ["Acme", "acmehq.com"], ["Acme", "acme-ai.com"],
+    ["eDreams ODIGEO", "edreamsodigeo.com"], ["Instituto Tecnológico de Informática", "iti.es"], ["Livo Health", "livohealth.com"],
+  ] as const) assert.ok(domainMatchesName(name, domain), `${name} -> ${domain}`);
+  for (const [name, domain] of [
+    ["FedEx", "ups.com"], ["Koch", "kochava.com"], ["Paymob", "paymobile.com"], ["Acme", "ac.me"], ["Orbidi", "orbit.com"], ["Ocaso", "casa.com"], ["Genesy", "genesys.com"],
+  ] as const) assert.ok(!domainMatchesName(name, domain), `${name} -/-> ${domain}`);
+  assert.equal(pickCompanyWebsite("Acme", [hit("https://en.wikipedia.org/wiki/Acme"), hit("https://www.linkedin.com/company/acme"), hit("https://acme.wikipedia.org/")]), null);
+  assert.equal(pickCompanyWebsite("Acme", [hit("https://www.crunchbase.com/organization/acme"), hit("https://www.acme.dev/about?ref=x")])?.website, "https://www.acme.dev/");
+  assert.equal(pickCompanyWebsite("Worldline", [hit("https://rethink-transactions.worldline.com/x")])?.website, "https://worldline.com/");
+  assert.equal(pickCompanyWebsite("Caju Benefícios", [hit("https://alymente.com.br/"), hit("https://www.caju.com.br/")])?.website, "https://www.caju.com.br/");
+});
+
+test("search fallback uses the LinkedIn entry, profile slug and aliases", () => {
+  const evidence = "### 10. Oversonic [ ](https://linkedin.com/company/oversonic-robotics-group) ### [Oversonic IT Services and IT Consulting Carate Brianza, Lombardy ](https://linkedin.com/company/oversonic-robotics-group) [ Follow ]";
+  const context = linkedInEntryContext(evidence);
+  assert.equal(context, "Oversonic IT Services and IT Consulting Carate Brianza, Lombardy");
+  assert.equal(profileSearchQuery("Oversonic", null, context), "Oversonic IT Services and IT Consulting Carate Brianza, Lombardy official company website");
+  assert.equal(profileSearchQuery("Acme", "US"), "Acme (US) official company website");
+  const names = profileNameCandidates("Oversonic", "https://www.linkedin.com/company/oversonic-robotics-group", context);
+  // The same name belongs to an unrelated Brazilian site; the profile slug identifies the robotics company first.
+  assert.equal(pickCompanyWebsite(names, [hit("https://www.oversonicrobotics.com/"), hit("https://oversonic.com.br/")])?.domain, "oversonicrobotics.com");
+  assert.equal(pickCompanyWebsite(profileNameCandidates("League One Volleyball", "https://www.linkedin.com/company/league-one-volleyball", "League One Volleyball (LOVB) Spectator Sports"), [hit("https://lovb.com/")])?.domain, "lovb.com");
+  assert.equal(pickCompanyWebsite(profileNameCandidates("WIZ.AI", "https://www.linkedin.com/company/12345", null), [hit("https://www.wiz.ai/")])?.domain, "wiz.ai");
+});
+
+test("search fallback resolves a profile-only company and requests enrichment", async () => {
+  const profile = "https://www.linkedin.com/company/acme";
+  await enqueueSource(source, "list");
+  const list = { ...extracted(), members: [{ ...extracted().members[0], website: null, profile_url: profile }] };
+  await persistList(source, content, list);
+  assert.equal((await getDb().query("SELECT needs_vendor_enrichment FROM companies")).rows[0].needs_vendor_enrichment, 0);
+  const queries: string[] = [];
+  const summary = await runCompanyDiscovery({ ...options, pageLimit: 0, searchLimit: 0, browser: false, profileSearchLimit: 10 }, {
+    search: async (query) => { queries.push(query); return { results: [hit("https://www.glassdoor.com/acme"), hit("https://acme.dev/", "Acme | Developer tools")] }; },
+  });
+  // Search is skipped without EXA_API_KEY; enable it and run again.
+  assert.equal("profileSearches" in summary && summary.profileSearches, 0);
+  process.env.EXA_API_KEY = "test";
+  const searched = await runCompanyDiscovery({ ...options, pageLimit: 0, searchLimit: 0, browser: false, profileSearchLimit: 10 }, {
+    search: async (query) => { queries.push(query); return { results: [hit("https://www.glassdoor.com/acme"), hit("https://acme.dev/", "Acme | Developer tools")] }; },
+  });
+  assert.equal("profileSearchResolved" in searched && searched.profileSearchResolved, 1);
+  assert.deepEqual(queries, ["Acme (US) official company website"]);
+  const row = (await getDb().query("SELECT * FROM companies")).rows[0];
+  assert.equal(row.website, "https://acme.dev/"); assert.equal(row.needs_vendor_enrichment, 1); assert.equal(row.needs_website_scrape, 1);
+  const stored = (await getDb().query("SELECT * FROM company_profile_websites")).rows[0];
+  assert.equal(stored.resolved_via, "search"); assert.ok(stored.evidence.includes("acme.dev"));
+  assert.equal((await getDb().query("SELECT resolution FROM company_list_memberships")).rows[0].resolution, "domain");
+  // Resolved profiles are not searched again.
+  assert.equal((await resolveProfileWebsitesBySearch(10, async () => { throw new Error("Should not search"); })).attempted, 0);
+});
+
+test("search fallback backs off on misses and stops after repeated provider errors", async () => {
+  await enqueueSource(source, "list");
+  const members = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"].map((name, index) => ({
+    name, website: null, rank: index + 1, evidence: content, profile_url: `https://www.linkedin.com/company/${name.toLowerCase()}`,
+  }));
+  await persistList(source, content, { ...extracted(), members });
+  const miss = await resolveProfileWebsitesBySearch(1, async () => ({ results: [hit("https://unrelated.com/")] }));
+  assert.deepEqual([miss.attempted, miss.resolved], [1, 0]);
+  const missed = (await getDb().query("SELECT * FROM company_profile_websites WHERE search_checked_at IS NOT NULL")).rows[0];
+  assert.equal(missed.website, null);
+  assert.ok(new Date(missed.search_next_check_at).getTime() > Date.now() + 29 * 86_400_000);
+  let calls = 0;
+  const failing = await resolveProfileWebsitesBySearch(10, async () => { calls++; throw new Error("Exa search failed (402)"); });
+  assert.deepEqual([failing.attempted, failing.errors, calls], [3, 3, 3]);
+  const retry = (await getDb().query("SELECT search_next_check_at FROM company_profile_websites WHERE search_checked_at IS NOT NULL AND search_next_check_at < NOW()+INTERVAL '2 days'")).rows;
+  assert.equal(retry.length, 3);
 });

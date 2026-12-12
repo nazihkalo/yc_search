@@ -57,6 +57,9 @@ CREATE TABLE IF NOT EXISTS company_list_memberships (
   PRIMARY KEY(source_url, member_key)
 );
 ALTER TABLE company_list_memberships ADD COLUMN IF NOT EXISTS profile_url TEXT;
+ALTER TABLE company_profile_websites ADD COLUMN IF NOT EXISTS resolved_via TEXT;
+ALTER TABLE company_profile_websites ADD COLUMN IF NOT EXISTS search_checked_at TIMESTAMPTZ;
+ALTER TABLE company_profile_websites ADD COLUMN IF NOT EXISTS search_next_check_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 CREATE INDEX IF NOT EXISTS idx_company_list_member_company ON company_list_memberships(company_id);
 CREATE TABLE IF NOT EXISTS company_discovery_state (
   key TEXT PRIMARY KEY,
