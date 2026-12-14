@@ -80,13 +80,36 @@ function compactFounder(founder: FounderCard) {
   };
 }
 
+// Length limits on model-written text are advice in the description, not schema rules: a schema
+// rule rejects the whole tool call when the model runs a few characters over, and the user loses
+// the block. Over-long text is shortened here instead.
+const TITLE_MAX = 90;
+const NOTE_MAX = 160;
+const SUGGESTION_MAX = 110;
+
+export function clip(text: string, max: number): string {
+  const clean = text.trim().replace(/\s+/g, " ");
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max - 1);
+  const lastSpace = cut.lastIndexOf(" ");
+  let kept = lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut;
+  // Drop a bracket the cut left open, so a title does not end in "(Fall…".
+  const open = kept.lastIndexOf("(");
+  if (open > max * 0.6 && open > kept.lastIndexOf(")")) kept = kept.slice(0, open);
+  return `${kept.replace(/[\s,;:–—-]+$/, "")}…`;
+}
+
+const blockTitle = (example?: string) =>
+  z.string().describe(`Short title for the block, under 70 characters${example ? `, e.g. '${example}'` : ""}.`);
+
 const noted = z.object({
   id: z.number().int(),
   note: z
     .string()
-    .max(140)
     .optional()
-    .describe("Why this one answers the question, in a few words. Say something the row does not already show."),
+    .describe(
+      "Why this one answers the question, in a few words (under 120 characters). Say something the row does not already show.",
+    ),
 });
 
 export const agentTools = {
@@ -181,17 +204,17 @@ export const agentTools = {
       "Rows already display logo, name, one-liner, batch, location, team size and founders. Use layout 'table' for more " +
       "than 8 companies or when the user wants to compare.",
     inputSchema: z.object({
-      title: z.string().max(80).describe("What this set is, e.g. 'Robotics companies in New York since 2024'."),
+      title: blockTitle("Robotics companies in New York since 2024"),
       layout: z.enum(["list", "table"]).optional(),
-      companies: z.array(noted).min(1).max(40),
+      companies: z.array(noted).min(1).describe("At most 40."),
     }),
     execute: async ({ title, layout, companies }): Promise<CompanySetOutput> => {
-      const ids = companies.map((item) => item.id);
+      const ids = companies.slice(0, 40).map((item) => item.id);
       const cards = await hydrateCompanies(ids);
-      const notes = new Map(companies.map((item) => [item.id, item.note]));
+      const notes = new Map(companies.map((item) => [item.id, item.note ? clip(item.note, NOTE_MAX) : undefined]));
       const found = new Set(cards.map((card) => card.id));
       return {
-        title,
+        title: clip(title, TITLE_MAX),
         layout: layout ?? (cards.length > 8 ? "table" : "list"),
         companies: cards.map((card) => ({ ...card, note: notes.get(card.id) })),
         missingIds: ids.filter((id) => !found.has(id)),
@@ -208,16 +231,16 @@ export const agentTools = {
       "Show the user a set of founders as the answer. Pass founder ids from search_founders or get_company, best first, " +
       "each with a short note. Cards already display photo, name, title, company, batch, location and social links.",
     inputSchema: z.object({
-      title: z.string().max(80),
-      founders: z.array(noted).min(1).max(30),
+      title: blockTitle(),
+      founders: z.array(noted).min(1).describe("At most 30."),
     }),
     execute: async ({ title, founders }): Promise<FounderSetOutput> => {
-      const ids = founders.map((item) => item.id);
+      const ids = founders.slice(0, 30).map((item) => item.id);
       const cards = await hydrateFounders(ids);
-      const notes = new Map(founders.map((item) => [item.id, item.note]));
+      const notes = new Map(founders.map((item) => [item.id, item.note ? clip(item.note, NOTE_MAX) : undefined]));
       const found = new Set(cards.map((card) => card.id));
       return {
-        title,
+        title: clip(title, TITLE_MAX),
         founders: cards.map((card) => ({ ...card, note: notes.get(card.id) })),
         missingIds: ids.filter((id) => !found.has(id)),
       };
@@ -234,10 +257,10 @@ export const agentTools = {
       "'trend over time', 'which batches', 'where are they based', 'top tags'. batch and year give a time series.",
     inputSchema: companyFilters.extend({
       dimension: z.enum(["batch", "year", "industry", "tag", "location", "stage", "status"]),
-      title: z.string().max(80).describe("Chart title, e.g. 'Robotics companies per year'."),
+      title: blockTitle("Robotics companies per year"),
       limit: z.number().int().min(3).max(40).optional(),
     }),
-    execute: async ({ dimension, title, limit, ...filters }) => breakdownCompanies(filters, dimension, { title, limit }),
+    execute: async ({ dimension, title, limit, ...filters }) => breakdownCompanies(filters, dimension, { title: clip(title, TITLE_MAX), limit }),
   }),
 
   vendor_breakdown: tool({
@@ -290,13 +313,13 @@ export const agentTools = {
       "Open a similarity map of companies: each dot is a company, close dots do similar things. Pass explicit ids, or " +
       "filters to map everything that matches (up to 150). Use when the user asks to visualize, map or cluster a space.",
     inputSchema: companyFilters.extend({
-      title: z.string().max(80),
-      companyIds: z.array(z.number().int()).max(150).optional(),
+      title: blockTitle(),
+      companyIds: z.array(z.number().int()).optional().describe("At most 150."),
     }),
     execute: async ({ title, companyIds, ...filters }): Promise<GraphSetOutput> => {
-      const ids = companyIds?.length ? companyIds : (await matchingCompanyIds(filters, 150)).ids;
+      const ids = companyIds?.length ? companyIds.slice(0, 150) : (await matchingCompanyIds(filters, 150)).ids;
       const companies = await hydrateCompanies(ids);
-      return { title, companyIds: companies.map((company) => company.id), companies };
+      return { title: clip(title, TITLE_MAX), companyIds: companies.map((company) => company.id), companies };
     },
     toModelOutput: ({ output }) => ({ type: "json", value: { mapped: output.companyIds.length } }),
   }),
@@ -305,9 +328,14 @@ export const agentTools = {
     description:
       "Offer the user 2-3 natural next questions as buttons. Call this once per turn, in the same step as your display tool, before you write the final text.",
     inputSchema: z.object({
-      suggestions: z.array(z.string().max(90)).min(2).max(3).describe("Written as the user would ask them."),
+      suggestions: z
+        .array(z.string())
+        .min(1)
+        .describe("Two or three questions, each under 90 characters, written as the user would ask them."),
     }),
-    execute: async ({ suggestions }): Promise<FollowUpsOutput> => ({ suggestions }),
+    execute: async ({ suggestions }): Promise<FollowUpsOutput> => ({
+      suggestions: suggestions.slice(0, 3).map((item) => clip(item, SUGGESTION_MAX)),
+    }),
     toModelOutput: () => ({ type: "text", value: "ok" }),
   }),
 };
