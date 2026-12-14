@@ -140,6 +140,29 @@ npm run test:crawl4ai:sample
 # npm run test:crawl4ai:sample -- --limit=2
 ```
 
+### Founder profiles (YC pages only)
+
+Founder data comes only from Y Combinator's own company pages. No third-party people data is used.
+
+```bash
+# Headshots, YC user ids, former founders, primary partner, launches, company photos and
+# "Hear from the founders" answers. Polite by default: 2 pages in flight with a 750 ms pause.
+npm run sync:yc-extras -- --limit=500 [--company-id=123] [--stale-days=30]
+
+# Work history, education, current role and a short summary, extracted from the YC bio and
+# launch posts with OpenAI (FOUNDER_EXTRACTION_MODEL, default gpt-6-luna, ~$0.0004 per founder).
+# Incremental and capped: unchanged inputs are skipped; stops at --max-dollars.
+npm run sync:founders:backgrounds -- --limit=200 --max-dollars=1 [--dry-run]
+```
+
+YC serves images through signed S3 URLs that expire after an hour, so the extras sync downloads
+them right away, stores them as WebP in `stored_images` and serves them from `/api/images/...`.
+The YC page scrape job also saves extras whenever it re-scrapes a company. Every extracted
+experience keeps the verbatim quote that supports it (`founder_experiences.evidence_quote`), and
+each LLM call is logged with tokens and cost in `founder_extraction_runs`. The nightly job runs
+background extraction only when `SYNC_FOUNDER_BACKGROUND_LIMIT` is set (cap per run:
+`SYNC_FOUNDER_BACKGROUND_MAX_DOLLARS`, default $0.50).
+
 ### Incremental behavior
 
 - `sync:yc` upserts YC data and marks only changed/new companies for scrape/embed.

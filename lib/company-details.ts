@@ -2,6 +2,8 @@ import { unstable_cache } from "next/cache";
 
 import { isPgVectorReady, parseJsonArray, query, queryOne } from "./db";
 import { parseVectorString } from "./vector-utils";
+import { founderHeadshotUrl } from "./founder-profile";
+import { storedImageUrl } from "./stored-images";
 import { parseYcCompanyProfileSnapshotMarkdown } from "./yc-company-page";
 
 export type FounderGithubSummary = {
@@ -47,6 +49,10 @@ export type EnrichedFounder = {
   id: number;
   fullName: string;
   title: string | null;
+  currentPosition: string | null;
+  isActive: boolean;
+  /** Stored YC headshot, else explicit image URL, else GitHub avatar. */
+  headshotUrl: string | null;
   bio: string | null;
   linkedinUrl: string | null;
   twitterUrl: string | null;
@@ -76,6 +82,10 @@ type FounderJoinRow = {
   id: number;
   full_name: string;
   title: string | null;
+  current_position: string | null;
+  is_active: boolean;
+  headshot_key: string | null;
+  image_url: string | null;
   bio: string | null;
   linkedin_url: string | null;
   twitter_url: string | null;
@@ -158,6 +168,10 @@ export async function getEnrichedFounders(companyId: number): Promise<EnrichedFo
         f.id,
         f.full_name,
         f.title,
+        f.current_position,
+        f.is_active,
+        f.headshot_key,
+        f.image_url,
         f.bio,
         f.linkedin_url,
         f.twitter_url,
@@ -181,7 +195,7 @@ export async function getEnrichedFounders(companyId: number): Promise<EnrichedFo
       FROM founders f
       LEFT JOIN founder_github fg ON fg.founder_id = f.id
       WHERE f.company_id = @company_id
-      ORDER BY f.id ASC
+      ORDER BY f.is_active DESC, f.id ASC
     `, { company_id: companyId });
 
   if (founderRows.length === 0) {
@@ -256,6 +270,9 @@ export async function getEnrichedFounders(companyId: number): Promise<EnrichedFo
       id: row.id,
       fullName: row.full_name,
       title: row.title,
+      currentPosition: row.current_position,
+      isActive: row.is_active !== false,
+      headshotUrl: founderHeadshotUrl(row),
       bio: row.bio,
       linkedinUrl: row.linkedin_url,
       twitterUrl: row.twitter_url,
@@ -406,6 +423,59 @@ function cosineSimilarity(a: number[], b: number[]) {
   return dot / (Math.sqrt(normA) * Math.sqrt(normB));
 }
 
+export type YcCompanyExtras = {
+  partner: { id: number; name: string; headshotUrl: string | null } | null;
+  photos: Array<{ id: number; url: string; type: string | null }>;
+  answers: Array<{ question: string; answer: string }>;
+  launches: Array<{
+    title: string;
+    publishedAt: string | null;
+    url: string | null;
+    ycLaunchUrl: string | null;
+    tagline: string | null;
+    body: string | null;
+    voteCount: number | null;
+  }>;
+};
+
+export async function getYcCompanyExtras(companyId: number): Promise<YcCompanyExtras> {
+  const [partner, photos, answers, launches] = await Promise.all([
+    queryOne<{ id: number; full_name: string; headshot_key: string | null }>(
+      `SELECT p.id, p.full_name, p.headshot_key FROM companies c JOIN yc_partners p ON p.id = c.yc_partner_id WHERE c.id = @id`,
+      { id: companyId },
+    ),
+    query<{ id: number; image_key: string | null; photo_type: string | null }>(
+      `SELECT id, image_key, photo_type FROM company_photos WHERE company_id = @id AND image_key IS NOT NULL ORDER BY position`,
+      { id: companyId },
+    ),
+    query<{ question: string; answer: string }>(
+      `SELECT question, answer FROM company_founder_answers WHERE company_id = @id ORDER BY position`,
+      { id: companyId },
+    ),
+    query<{ title: string; published_at: string | null; url: string | null; yc_launch_url: string | null; tagline: string | null; body: string | null; vote_count: number | null }>(
+      `SELECT title, published_at, url, yc_launch_url, tagline, body, vote_count FROM company_launches
+       WHERE company_id = @id ORDER BY published_at DESC NULLS LAST`,
+      { id: companyId },
+    ),
+  ]);
+  return {
+    partner: partner ? { id: Number(partner.id), name: partner.full_name, headshotUrl: storedImageUrl(partner.headshot_key) } : null,
+    photos: photos
+      .map((photo) => ({ id: Number(photo.id), url: storedImageUrl(photo.image_key) ?? "", type: photo.photo_type }))
+      .filter((photo) => photo.url),
+    answers,
+    launches: launches.map((launch) => ({
+      title: launch.title,
+      publishedAt: launch.published_at ? new Date(launch.published_at).toISOString() : null,
+      url: launch.url,
+      ycLaunchUrl: launch.yc_launch_url,
+      tagline: launch.tagline,
+      body: launch.body,
+      voteCount: launch.vote_count,
+    })),
+  };
+}
+
 export async function getCompanyDetail(companyId: number) {
   const row = await queryOne<CompanyDetailRow>(`
       SELECT
@@ -478,7 +548,7 @@ export async function getCompanyDetail(companyId: number) {
     ? parseYcCompanyProfileSnapshotMarkdown(row.content_markdown_yc_profile)
     : { socials: [], founders: [], newsItems: [], launches: [] };
 
-  const [enrichedFounders, vendors, companyLists] = await Promise.all([
+  const [enrichedFounders, vendors, companyLists, ycExtras] = await Promise.all([
     getEnrichedFounders(companyId),
     getCompanyVendors(companyId),
     query<{ source_url: string; title: string; list_year: number | null; region: string | null; rank: number | null; evidence: string }>(`
@@ -486,6 +556,7 @@ export async function getCompanyDetail(companyId: number) {
       FROM company_list_memberships lm JOIN company_list_sources ls ON ls.url=lm.source_url
       WHERE lm.company_id=@id ORDER BY ls.list_year DESC NULLS LAST,ls.title
     `, { id: companyId }),
+    getYcCompanyExtras(companyId),
   ]);
 
   return {
@@ -507,7 +578,11 @@ export async function getCompanyDetail(companyId: number) {
     yc_profile_socials: ycProfile.socials,
     yc_profile_founders: ycProfile.founders,
     yc_profile_news_items: ycProfile.newsItems,
-    yc_profile_launches: ycProfile.launches,
+    // Launches synced from YC's JSON carry the body and vote count; fall back to the snapshot.
+    yc_profile_launches: ycExtras.launches.length > 0 ? ycExtras.launches : ycProfile.launches.map((launch) => ({ ...launch, body: launch.body, voteCount: null as number | null })),
+    yc_partner: ycExtras.partner,
+    yc_photos: ycExtras.photos,
+    yc_founder_answers: ycExtras.answers,
     enriched_founders: enrichedFounders,
     company_lists: companyLists,
     vendors,

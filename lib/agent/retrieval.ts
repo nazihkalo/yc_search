@@ -1,6 +1,7 @@
 import { buildCompanyLinks } from "../company-links";
 import { getCompanyDetail, getSimilarCompanies } from "../company-details";
 import { initializeDatabase, isPgVectorReady, parseJsonArray, query, queryOne } from "../db";
+import { founderHeadshotUrl } from "../founder-profile";
 import { BATCH_ORDER_EXPR, getOrCreateQueryEmbedding } from "../search";
 import { parseVectorString } from "../vector-utils";
 import type {
@@ -316,13 +317,6 @@ const COMPANY_COLUMNS = `
   c.tags, c.stage, c.status, c.team_size, c.is_hiring, c.top_company, c.website, c.url
 `;
 
-function githubAvatar(githubUrl: string | null) {
-  const match = githubUrl?.match(/github\.com\/([^/?#]+)/i);
-  const username = match?.[1]?.trim();
-  if (!username || username === "orgs") return null;
-  return `https://github.com/${username}.png?size=160`;
-}
-
 function toCompanyCard(row: CompanyRow, score?: number): CompanyCard {
   return {
     id: Number(row.id),
@@ -354,9 +348,9 @@ export async function hydrateCompanies(ids: number[], scores?: Map<number, numbe
   const idsLiteral = `{${unique.join(",")}}`;
   const [rows, founders] = await Promise.all([
     query<CompanyRow>(`SELECT ${COMPANY_COLUMNS} FROM companies c WHERE c.id = ANY(@ids::int[])`, { ids: idsLiteral }),
-    query<{ id: number; company_id: number; full_name: string; title: string | null; image_url: string | null; github_url: string | null }>(
-      `SELECT id, company_id, full_name, title, image_url, github_url
-       FROM founders WHERE company_id = ANY(@ids::int[]) ORDER BY id ASC`,
+    query<{ id: number; company_id: number; full_name: string; title: string | null; image_url: string | null; github_url: string | null; headshot_key: string | null }>(
+      `SELECT id, company_id, full_name, title, image_url, github_url, headshot_key
+       FROM founders WHERE company_id = ANY(@ids::int[]) AND is_active ORDER BY id ASC`,
       { ids: idsLiteral },
     ),
   ]);
@@ -368,7 +362,7 @@ export async function hydrateCompanies(ids: number[], scores?: Map<number, numbe
       id: Number(founder.id),
       name: founder.full_name,
       title: founder.title,
-      avatarUrl: founder.image_url || githubAvatar(founder.github_url),
+      avatarUrl: founderHeadshotUrl(founder),
     });
   }
   return unique.map((id) => byId.get(id)).filter((card): card is CompanyCard => Boolean(card));
@@ -435,6 +429,9 @@ type FounderRow = {
   github_url: string | null;
   personal_site_url: string | null;
   image_url: string | null;
+  headshot_key: string | null;
+  is_active: boolean;
+  current_position: string | null;
   background: unknown;
   followers: number | null;
   top_languages: unknown;
@@ -442,7 +439,7 @@ type FounderRow = {
 
 const FOUNDER_COLUMNS = `
   f.id, f.company_id, f.full_name, f.title, f.bio, f.linkedin_url, f.twitter_url, f.github_url,
-  f.personal_site_url, f.image_url, f.background, g.followers, g.top_languages
+  f.personal_site_url, f.image_url, f.headshot_key, f.is_active, f.current_position, f.background, g.followers, g.top_languages
 `;
 
 function namesFrom(value: unknown, key: string, limit: number) {
@@ -460,7 +457,9 @@ function toFounderCard(row: FounderRow, company: CompanyCard): FounderCard {
     name: row.full_name,
     title: row.title,
     bio: row.bio ? row.bio.slice(0, 420) : typeof background.summary === "string" ? background.summary.slice(0, 420) : null,
-    avatarUrl: row.image_url || githubAvatar(row.github_url),
+    avatarUrl: founderHeadshotUrl(row),
+    isActive: row.is_active !== false,
+    currentPosition: row.current_position,
     linkedinUrl: row.linkedin_url,
     twitterUrl: row.twitter_url,
     githubUrl: row.github_url,
@@ -488,7 +487,14 @@ function hasCompanyConstraint(filters: CompanyFilterInput) {
 
 export async function searchFounders(
   filters: CompanyFilterInput,
-  options: { founderQuery?: string; hasGithub?: boolean; limit?: number } = {},
+  options: {
+    founderQuery?: string;
+    formerEmployer?: string;
+    school?: string;
+    includeFormerFounders?: boolean;
+    hasGithub?: boolean;
+    limit?: number;
+  } = {},
 ): Promise<FounderSearchOutput> {
   await initializeDatabase();
   const limit = Math.min(40, Math.max(1, options.limit ?? 12));
@@ -517,6 +523,21 @@ export async function searchFounders(
     clauses.push("f.company_id = ANY(@ids::int[])");
   }
   if (options.hasGithub) clauses.push("COALESCE(f.github_url, '') <> ''");
+  if (!options.includeFormerFounders) clauses.push("f.is_active");
+  const experienceFilter = (kind: "work" | "education", value: string | undefined, key: string) => {
+    const term = value?.trim().toLowerCase();
+    if (!term) return;
+    params[key] = `%${escapeLike(term)}%`;
+    // Structured history first; the bio text catches founders not yet extracted.
+    clauses.push(
+      `(EXISTS (SELECT 1 FROM founder_experiences e WHERE e.founder_id = f.id AND e.kind = '${kind}'` +
+        (kind === "work" ? " AND NOT e.is_current" : "") +
+        ` AND LOWER(e.organization) LIKE @${key} ESCAPE '\\')` +
+        ` OR (NOT EXISTS (SELECT 1 FROM founder_experiences e WHERE e.founder_id = f.id) AND LOWER(COALESCE(f.bio, '')) LIKE @${key} ESCAPE '\\'))`,
+    );
+  };
+  experienceFilter("work", options.formerEmployer, "former_employer");
+  experienceFilter("education", options.school, "school");
   queryTerms(founderQuery).forEach((term, index) => {
     params[`fq_${index}`] = `%${escapeLike(term)}%`;
     clauses.push(`LOWER(CONCAT_WS(' ', f.full_name, f.title, f.bio, f.background::text, g.bio, g.company)) LIKE @fq_${index} ESCAPE '\\'`);
@@ -553,7 +574,7 @@ export async function searchFounders(
 
   const companiesWithFounders = new Set(rows.map((row) => Number(row.company_id)));
   // Without a person filter, a matched company with no rows has no founder profiles at all.
-  const personFiltered = Boolean(founderQuery) || Boolean(options.hasGithub);
+  const personFiltered = Boolean(founderQuery) || Boolean(options.hasGithub) || Boolean(options.formerEmployer) || Boolean(options.school);
   const unprofiledIds =
     constrained && !personFiltered ? companyIds.filter((id) => !companiesWithFounders.has(id)).slice(0, 12) : [];
   const unprofiledCompanies = unprofiledIds.length > 0 ? await hydrateCompanies(unprofiledIds) : [];
@@ -567,6 +588,8 @@ export async function searchFounders(
       ...appliedFilters(filters),
       ...(founderQuery ? { founderQuery } : {}),
       ...(options.hasGithub ? { hasGithub: true } : {}),
+      ...(options.formerEmployer ? { formerEmployer: options.formerEmployer } : {}),
+      ...(options.school ? { school: options.school } : {}),
     },
     founders,
   };
@@ -682,7 +705,7 @@ export async function getCompanyProfile(lookup: string | number): Promise<Compan
     hydrateCompanies([id]),
     query<FounderRow>(
       `SELECT ${FOUNDER_COLUMNS} FROM founders f LEFT JOIN founder_github g ON g.founder_id = f.id
-       WHERE f.company_id = @id ORDER BY f.id ASC LIMIT 8`,
+       WHERE f.company_id = @id ORDER BY f.is_active DESC, f.id ASC LIMIT 8`,
       { id },
     ),
     getSimilarCompanies(id).catch(() => []),

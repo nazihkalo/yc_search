@@ -9,6 +9,7 @@ const isPublicRoute = createRouteMatcher([
   "/api/sync(.*)",
   "/api/landing-chat(.*)",
   "/logos/(.*)",
+  "/api/images/(.*)",
   "/video/(.*)",
   "/favicon.ico",
 ]);

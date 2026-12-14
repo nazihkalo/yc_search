@@ -5,7 +5,7 @@ export function DetailAnalytics({
   kind,
   id,
 }: {
-  kind: "company" | "vendor";
+  kind: "company" | "vendor" | "founder";
   id: number;
 }) {
   const seen = useRef("");

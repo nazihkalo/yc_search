@@ -15,6 +15,7 @@ import {
 
 import { CompaniesForceGraphTab } from "../../../../components/graph/companies-force-graph-lazy";
 import { CompanyLinksRow } from "../../../../components/dashboard/company-links-row";
+import { FounderHeadshot } from "../../../../components/founders/founder-headshot";
 import { ThemeToggle } from "../../../../components/theme-toggle";
 import { Badge } from "../../../../components/ui/badge";
 import { Button } from "../../../../components/ui/button";
@@ -74,6 +75,9 @@ export default async function CompanyPage({
     || company.yc_profile_founders.length > 0
     || company.yc_profile_news_items.length > 0
     || company.yc_profile_launches.length > 0
+    || company.yc_founder_answers.length > 0
+    || company.yc_photos.length > 0
+    || Boolean(company.yc_partner)
     || Boolean(company.content_markdown_yc_profile);
 
   return (
@@ -116,6 +120,9 @@ export default async function CompanyPage({
               launches={company.yc_profile_launches}
               news={company.yc_profile_news_items}
               socials={company.yc_profile_socials}
+              partner={company.yc_partner}
+              photos={company.yc_photos}
+              answers={company.yc_founder_answers}
               fallbackMarkdown={company.content_markdown_yc_profile}
               profileUrl={company.website_url_yc_profile ?? company.url}
               scrapedAt={company.scraped_at_yc_profile}
@@ -630,6 +637,9 @@ function YcProfileSection({
   launches,
   news,
   socials,
+  partner,
+  photos,
+  answers,
   fallbackMarkdown,
   profileUrl,
   scrapedAt,
@@ -639,6 +649,9 @@ function YcProfileSection({
   launches: CompanyDetail["yc_profile_launches"];
   news: CompanyDetail["yc_profile_news_items"];
   socials: CompanyDetail["yc_profile_socials"];
+  partner: CompanyDetail["yc_partner"];
+  photos: CompanyDetail["yc_photos"];
+  answers: CompanyDetail["yc_founder_answers"];
   fallbackMarkdown: string | null;
   profileUrl: string | null;
   scrapedAt: string | null;
@@ -681,6 +694,16 @@ function YcProfileSection({
                 <ArrowUpRight className="size-3" />
               </a>
             ))}
+          </div>
+        ) : null}
+
+        {partner ? (
+          <div className="flex items-center gap-3">
+            <FounderHeadshot name={partner.name} src={partner.headshotUrl} size="sm" />
+            <div>
+              <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground/70">Primary YC partner</p>
+              <p className="text-sm font-medium text-foreground">{partner.name}</p>
+            </div>
           </div>
         ) : null}
 
@@ -738,6 +761,42 @@ function YcProfileSection({
           </section>
         ) : null}
 
+        {answers.length > 0 ? (
+          <section>
+            <h3 className="font-[family-name:var(--font-display)] text-2xl italic tracking-tight text-foreground">
+              Hear from the founders
+            </h3>
+            <div className="mt-4 space-y-4">
+              {answers.map((item) => (
+                <div key={item.question} className="rounded-2xl border border-border/50 bg-background/40 p-4">
+                  <p className="text-sm font-semibold text-foreground">{item.question}</p>
+                  <p className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{item.answer}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {photos.length > 0 ? (
+          <section>
+            <h3 className="font-[family-name:var(--font-display)] text-2xl italic tracking-tight text-foreground">
+              Photos
+            </h3>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {photos.map((photo) => (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  key={photo.id}
+                  src={photo.url}
+                  alt="Company photo from Y Combinator"
+                  loading="lazy"
+                  className="aspect-[4/3] w-full rounded-2xl border border-border/50 object-cover"
+                />
+              ))}
+            </div>
+          </section>
+        ) : null}
+
         {launches.length > 0 ? (
           <section>
             <h3 className="font-[family-name:var(--font-display)] text-2xl italic tracking-tight text-foreground">
@@ -757,9 +816,14 @@ function YcProfileSection({
                           {launch.tagline}
                         </p>
                       ) : null}
-                      {launch.publishedAt ? (
+                      {launch.publishedAt || launch.voteCount != null ? (
                         <p className="mt-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground/70">
-                          {new Date(launch.publishedAt).toLocaleDateString()}
+                          {[
+                            launch.publishedAt ? new Date(launch.publishedAt).toLocaleDateString() : null,
+                            launch.voteCount != null ? `${launch.voteCount} votes` : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
                         </p>
                       ) : null}
                     </div>
@@ -777,6 +841,16 @@ function YcProfileSection({
                       ) : null}
                     </div>
                   </div>
+                  {launch.body ? (
+                    <details className="mt-3">
+                      <summary className="cursor-pointer list-none text-xs font-medium text-muted-foreground hover:text-foreground">
+                        Read the launch post
+                      </summary>
+                      <p className="mt-2 max-h-[480px] overflow-auto whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
+                        {launch.body}
+                      </p>
+                    </details>
+                  ) : null}
                 </div>
               ))}
             </div>
@@ -852,12 +926,17 @@ function EnrichedFoundersSection({
             className="rounded-2xl border border-border/50 bg-background/40 p-4"
           >
             <div className="flex items-start gap-3">
-              <FounderAvatar founder={founder} />
+              <Link href={`/founders/${founder.id}`} aria-label={`${founder.fullName} profile`}>
+                <FounderAvatar founder={founder} />
+              </Link>
               <div className="flex min-w-0 flex-1 items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="font-semibold text-foreground">{founder.fullName}</p>
+                  <Link href={`/founders/${founder.id}`} className="font-semibold text-foreground hover:text-primary hover:underline">
+                    {founder.fullName}
+                  </Link>
                   <p className="mt-0.5 text-xs text-muted-foreground">
                     {founder.title ?? "Founder"}
+                    {founder.isActive ? "" : " · former founder"}
                   </p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {founder.linkedinUrl ? (
@@ -1055,9 +1134,8 @@ function FounderAvatar({
 }: {
   founder: CompanyDetail["enriched_founders"][number];
 }) {
-  const githubAvatar = founder.github?.username
-    ? `https://github.com/${founder.github.username}.png?size=160`
-    : null;
+  const githubAvatar = founder.headshotUrl
+    ?? (founder.github?.username ? `https://github.com/${founder.github.username}.png?size=160` : null);
 
   if (githubAvatar) {
     return (

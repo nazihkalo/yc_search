@@ -1,6 +1,7 @@
 import { tool, type InferUITools, type UIMessage } from "ai";
 import { z } from "zod";
 
+import { getFounderProfile } from "../founder-profile";
 import { getVendorAnalytics } from "../vendor-analytics";
 import {
   breakdownCompanies,
@@ -70,6 +71,8 @@ function compactFounder(founder: FounderCard) {
     id: founder.id,
     name: founder.name,
     title: founder.title,
+    currentPosition: founder.currentPosition,
+    ...(founder.isActive ? {} : { formerFounder: true }),
     company: { id: founder.company.id, name: founder.company.name, batch: founder.company.batch, location: founder.company.location },
     companyOneLiner: founder.company.oneLiner,
     bio: founder.bio?.slice(0, 220) ?? null,
@@ -120,12 +123,18 @@ export const agentTools = {
       "follow with show_founders. companiesWithoutFounders tells you how many matched companies have no founder profiles " +
       "indexed, so say when coverage is partial.",
     inputSchema: companyFilters.extend({
-      founderQuery: z.string().optional().describe("Words about the person, e.g. 'ex-Google', 'PhD', 'CTO', 'MIT'."),
+      founderQuery: z.string().optional().describe("Words about the person, e.g. 'PhD', 'CTO', 'robotics'. Matches name, title, bio and background text."),
+      formerEmployer: z
+        .string()
+        .optional()
+        .describe("A previous employer, e.g. 'Google', 'Stripe', 'McKinsey'. Matches extracted work history (not the current company)."),
+      school: z.string().optional().describe("A school or university, e.g. 'Stanford', 'MIT', 'IIT'. Matches extracted education."),
+      includeFormerFounders: z.boolean().optional().describe("Also return people YC lists as former founders. Default false."),
       hasGithub: z.boolean().optional(),
       limit: z.number().int().min(1).max(40).optional().describe("Default 12."),
     }),
-    execute: async ({ founderQuery, hasGithub, limit, ...filters }) =>
-      searchFounders(filters, { founderQuery, hasGithub, limit }),
+    execute: async ({ founderQuery, formerEmployer, school, includeFormerFounders, hasGithub, limit, ...filters }) =>
+      searchFounders(filters, { founderQuery, formerEmployer, school, includeFormerFounders, hasGithub, limit }),
     toModelOutput: ({ output }) => ({
       type: "json",
       value: {
@@ -147,6 +156,47 @@ export const agentTools = {
         ...(output.relaxations ? { matchesIfYouDropOneFilter: output.relaxations } : {}),
       },
     }),
+  }),
+
+  get_founder: tool({
+    description:
+      "Full background for one founder by numeric founder id: YC bio, extracted work history and education (each with " +
+      "the supporting quote), current role, co-founders, other YC companies and the company's YC partner. Use it to " +
+      "answer questions about a specific person's background. Not shown to the user; follow with show_founders to show " +
+      "their card, and link their page as [Name](/founders/ID).",
+    inputSchema: z.object({ founderId: z.number().int().describe("Founder id from search_founders or get_company.") }),
+    execute: async ({ founderId }) => ({ found: true as const, profile: await getFounderProfile(founderId) }),
+    toModelOutput: ({ output }) => {
+      const profile = output.profile;
+      if (!profile) return { type: "json", value: { found: false } };
+      return {
+        type: "json",
+        value: {
+          found: true,
+          id: profile.id,
+          name: profile.fullName,
+          title: profile.title,
+          currentPosition: profile.currentPosition,
+          formerFounder: !profile.isActive,
+          company: { id: profile.company.id, name: profile.company.name, batch: profile.company.batch, ycPartner: profile.company.partner?.name ?? null },
+          summary: profile.summary,
+          bio: profile.bio?.slice(0, 1200) ?? null,
+          experience: profile.experiences.map((entry) => ({
+            kind: entry.kind,
+            organization: entry.organization,
+            role: entry.role,
+            field: entry.field,
+            years: [entry.startYear, entry.isCurrent ? "present" : entry.endYear].filter(Boolean).join("-") || null,
+            current: entry.isCurrent,
+            evidence: entry.evidenceQuote,
+          })),
+          notable: profile.notable,
+          cofounders: profile.cofounders.map((cofounder) => ({ id: cofounder.id, name: cofounder.fullName, title: cofounder.title })),
+          otherYcCompanies: profile.otherCompanies.map((other) => ({ companyId: other.companyId, name: other.name, batch: other.batch })),
+          links: { linkedin: profile.linkedinUrl, x: profile.twitterUrl, github: profile.githubUrl, site: profile.personalSiteUrl },
+        },
+      };
+    },
   }),
 
   get_company: tool({

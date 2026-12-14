@@ -148,6 +148,18 @@ export function getSyncFounderSiteCrawlLimit() {
   return parsePositiveInt(process.env.SYNC_FOUNDER_SITE_CRAWL_LIMIT, 50);
 }
 
+/** Founders per nightly run for LLM background extraction; 0 (default) disables the step. */
+export function getSyncFounderBackgroundLimit() {
+  const parsed = Number(process.env.SYNC_FOUNDER_BACKGROUND_LIMIT ?? 0);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 0;
+}
+
+/** Spend cap in USD for one nightly founder background extraction run. */
+export function getSyncFounderBackgroundMaxDollars() {
+  const parsed = Number(process.env.SYNC_FOUNDER_BACKGROUND_MAX_DOLLARS ?? 0.5);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0.5;
+}
+
 export function getSyncExaLimit() {
   return parsePositiveInt(process.env.SYNC_EXA_LIMIT, 20);
 }

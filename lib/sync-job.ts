@@ -1,10 +1,17 @@
 import { advisoryUnlock, execute, initializeDatabase, query, queryOne, tryAdvisoryLock, withConnection } from "./db";
-import { getSyncEmbedLimit, getSyncRunTimeoutMs, getSyncScrapeLimit } from "./env";
+import {
+  getSyncEmbedLimit,
+  getSyncFounderBackgroundLimit,
+  getSyncFounderBackgroundMaxDollars,
+  getSyncRunTimeoutMs,
+  getSyncScrapeLimit,
+} from "./env";
 import { crawlFounderSites, type FounderSiteCrawlSummary } from "../scripts/crawl-founder-sites";
 import { embedCompanies, type EmbedSummary } from "../scripts/embed-companies";
 import { enrichCompanyVendors, type VendorEnrichmentSummary } from "../scripts/enrich-company-vendors";
 import { enrichFoundersExa, type ExaEnrichSummary } from "../scripts/enrich-founders-exa";
 import { enrichFoundersGithub, type GithubEnrichSummary } from "../scripts/enrich-founders-github";
+import { extractFounderBackgrounds, type FounderExtractionSummary } from "../scripts/extract-founder-backgrounds";
 import { extractFounders, type ExtractFoundersSummary } from "../scripts/extract-founders";
 import { scrapeCompanies, type ScrapeSummary } from "../scripts/scrape-companies";
 import { scrapeYcCompanyPages, type YcProfileScrapeSummary } from "../scripts/scrape-yc-company-pages";
@@ -109,6 +116,7 @@ export type SyncRunSummary =
       github: GithubEnrichSummary;
       founderSites: FounderSiteCrawlSummary;
       exa: ExaEnrichSummary;
+      founderBackgrounds: FounderExtractionSummary | null;
     }
   | {
       ok: false;
@@ -168,7 +176,7 @@ export async function runIncrementalSync(options?: {
       }
 
       try {
-        const { yc, forbesAi50, websiteScrape, ycProfileScrape, scrape, embed, founders, github, founderSites, exa, vendors } = await withTimeout(
+        const { yc, forbesAi50, websiteScrape, ycProfileScrape, scrape, embed, founders, github, founderSites, exa, founderBackgrounds, vendors } = await withTimeout(
           (async () => {
             const ycResult = await syncYcCompanies();
             const forbesAi50Result = await syncForbesAi50Companies();
@@ -179,6 +187,12 @@ export async function runIncrementalSync(options?: {
             const githubResult = await enrichFoundersGithub();
             const founderSitesResult = await crawlFounderSites();
             const exaResult = await enrichFoundersExa();
+            // LLM extraction of work history/education from YC bios and launch posts. Off unless
+            // SYNC_FOUNDER_BACKGROUND_LIMIT is set; incremental (unchanged inputs are skipped).
+            const founderBackgroundLimit = getSyncFounderBackgroundLimit();
+            const founderBackgroundsResult = founderBackgroundLimit > 0 && process.env.OPENAI_API_KEY?.trim()
+              ? await extractFounderBackgrounds({ limit: founderBackgroundLimit, maxDollars: getSyncFounderBackgroundMaxDollars() })
+              : null;
             const vendorsResult = process.env.VENDOR_DEDICATED_WORKER === "1"
               ? { requested: 0, successCount: 0, failureCount: 0, browserInfraFailureCount: 0, relationshipsUpserted: 0,
                   foundVendorsCount: 0, noPublicDisclosureCount: 0, noWebsiteCount: 0 }
@@ -195,6 +209,7 @@ export async function runIncrementalSync(options?: {
               github: githubResult,
               founderSites: founderSitesResult,
               exa: exaResult,
+              founderBackgrounds: founderBackgroundsResult,
               vendors: vendorsResult,
             };
           })(),
@@ -314,6 +329,7 @@ export async function runIncrementalSync(options?: {
           github,
           founderSites,
           exa,
+          founderBackgrounds,
           vendors,
         };
       } catch (error) {
