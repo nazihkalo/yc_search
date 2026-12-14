@@ -8,6 +8,7 @@ import { upsertFoundersForCompany } from "../lib/founders";
 import { sha256 } from "../lib/hash";
 import { YC_PROFILE_SNAPSHOT_SOURCE } from "../lib/snapshot-source";
 import { fetchYcCompanyProfileSnapshot } from "../lib/yc-company-page";
+import { saveYcProfileExtras } from "../lib/yc-profile-extras";
 
 type ScrapeCandidate = {
   id: number;
@@ -246,6 +247,16 @@ export async function scrapeYcCompanyPages(options?: { limit?: number }): Promis
               client,
             });
           });
+
+          // Headshots, partner, launches, photos and answers. Image URLs in the payload are
+          // signed for about an hour, so store them now; a failure here never fails the scrape.
+          if (snapshot.extras) {
+            try {
+              await saveYcProfileExtras(candidate.id, snapshot.extras);
+            } catch (error) {
+              console.warn(`YC extras failed for ${candidate.id}: ${error instanceof Error ? error.message : String(error)}`);
+            }
+          }
 
           successCount += 1;
           if (contentChanged) {

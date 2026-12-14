@@ -22,6 +22,8 @@ type EnrichedFounder = {
   id: number;
   fullName: string;
   title: string | null;
+  headshotUrl?: string | null;
+  isActive?: boolean;
   bio: string | null;
   linkedinUrl: string | null;
   twitterUrl: string | null;
@@ -353,7 +355,7 @@ function DetailContent({ company }: { company: CompanyDetailPayload }) {
 
 export function FounderProfileCard({ founder }: { founder: EnrichedFounder }) {
   const githubUsername = founder.github?.username ?? extractGithubUsername(founder.githubUrl);
-  const avatarUrl = githubUsername ? `https://github.com/${githubUsername}.png?size=160` : null;
+  const avatarUrl = founder.headshotUrl ?? (githubUsername ? `https://github.com/${githubUsername}.png?size=160` : null);
   const initials = founder.fullName
     .split(/\s+/)
     .map((part) => part.charAt(0))
@@ -383,9 +385,14 @@ export function FounderProfileCard({ founder }: { founder: EnrichedFounder }) {
           </div>
         )}
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold text-foreground">{founder.fullName}</div>
-          {founder.title ? (
-            <div className="truncate text-xs text-muted-foreground">{founder.title}</div>
+          <Link href={`/founders/${founder.id}`} className="block truncate text-sm font-semibold text-foreground hover:text-primary hover:underline">
+            {founder.fullName}
+          </Link>
+          {founder.title || founder.isActive === false ? (
+            <div className="truncate text-xs text-muted-foreground">
+              {founder.title}
+              {founder.isActive === false ? `${founder.title ? " · " : ""}former founder` : ""}
+            </div>
           ) : null}
           <div className="mt-1.5 flex items-center gap-1.5">
             {founder.linkedinUrl ? (

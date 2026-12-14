@@ -3,7 +3,7 @@ import { Pool, type PoolClient, type QueryResultRow } from "pg";
 import { SCHEMA_SQL } from "../db/schema";
 import { getEnv } from "./env";
 
-type QueryValue = string | number | boolean | null | Date;
+type QueryValue = string | number | boolean | null | Date | Buffer;
 type QueryParams = Record<string, QueryValue>;
 type Queryable = Pick<Pool, "query"> | Pick<PoolClient, "query">;
 

@@ -58,6 +58,10 @@ export type FounderCard = {
   title: string | null;
   bio: string | null;
   avatarUrl: string | null;
+  /** False for founders YC lists as no longer with the company. */
+  isActive: boolean;
+  /** Role at the current company, extracted from YC's bio and launch text. */
+  currentPosition: string | null;
   linkedinUrl: string | null;
   twitterUrl: string | null;
   githubUrl: string | null;
@@ -100,7 +104,7 @@ export type FounderSearchOutput = {
   companiesMatched: number;
   /** Matched companies that have no founder profiles indexed yet. */
   companiesWithoutFounders: number;
-  filters: AppliedFilters & { founderQuery?: string; hasGithub?: boolean };
+  filters: AppliedFilters & { founderQuery?: string; hasGithub?: boolean; formerEmployer?: string; school?: string };
   founders: FounderCard[];
   /**
    * Matching companies that have no founder profiles indexed at all (best first, capped).

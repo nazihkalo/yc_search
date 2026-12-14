@@ -27,6 +27,24 @@ const ycCompanySchema = z.object({
   cb_url: nullableString,
   ycdc_url: nullableString,
   founders: z.array(ycFounderSchema).default([]),
+  primary_group_partner: z
+    .object({ id: z.number(), full_name: z.string(), avatar_thumb_url: nullableString })
+    .nullable()
+    .optional(),
+  company_photos: z
+    .array(z.object({ id: z.number(), url: nullableString, photo_type: nullableString }))
+    .nullable()
+    .optional(),
+  free_response_question_answers: z
+    .array(
+      z.object({
+        id: z.union([z.string(), z.number()]).transform((value) => String(value)),
+        question: nullableString,
+        answer: nullableString,
+      }),
+    )
+    .nullable()
+    .optional(),
 });
 
 const ycNewsItemSchema = z.object({
@@ -43,6 +61,8 @@ const ycLaunchSchema = z.object({
   url: nullableString,
   ycdc_launch_url: nullableString,
   created_at: nullableString,
+  slug: nullableString,
+  total_vote_count: z.number().nullable().optional(),
 });
 
 const ycCompanyPageSchema = z.object({
@@ -64,6 +84,30 @@ export type YcProfileFounder = {
   linkedinUrl: string | null;
   twitterUrl: string | null;
   bio: string | null;
+  /** Present only when parsed from YC's JSON (not from the markdown snapshot). */
+  ycUserId?: number | null;
+  isActive?: boolean;
+  /** Signed bookface URL; expires about an hour after the page was fetched. Never store it. */
+  avatarUrl?: string | null;
+};
+
+export type YcProfileExtras = {
+  partner: { id: number; fullName: string; avatarUrl: string | null } | null;
+  photos: Array<{ id: number; url: string; photoType: string | null }>;
+  answers: Array<{ id: string; question: string; answer: string }>;
+  launches: Array<{
+    id: number;
+    title: string;
+    tagline: string | null;
+    body: string | null;
+    slug: string | null;
+    url: string | null;
+    ycLaunchUrl: string | null;
+    voteCount: number | null;
+    publishedAt: string | null;
+  }>;
+  /** Every founder on the page, current and former, with YC user ids and signed avatar URLs. */
+  founders: YcProfileFounder[];
 };
 
 export type YcProfileNewsItem = {
@@ -90,6 +134,8 @@ export type YcCompanyProfileSnapshot = {
   newsItems: YcProfileNewsItem[];
   launches: YcProfileLaunch[];
   markdown: string;
+  /** Structured extras from the same payload; not part of the markdown snapshot. */
+  extras?: YcProfileExtras;
 };
 
 function normalizeString(value: string | null | undefined) {
@@ -238,6 +284,11 @@ export async function fetchYcCompanyProfileSnapshot(
   }
 
   const html = await response.text();
+  return parseYcCompanyProfileHtml(html, profileUrl);
+}
+
+/** Parse the Inertia `data-page` payload of a YC company page. */
+export function parseYcCompanyProfileHtml(html: string, profileUrl: string): YcCompanyProfileSnapshot {
   const dataPageMatch = html.match(/data-page="([^"]+)"/);
   if (!dataPageMatch?.[1]) {
     throw new Error("Could not locate YC company page payload.");
@@ -264,6 +315,43 @@ export async function fetchYcCompanyProfileSnapshot(
       twitterUrl: normalizeUrl(founder.twitter_url),
       bio: founder.founder_bio,
     }));
+
+  const extras: YcProfileExtras = {
+    partner: company.primary_group_partner
+      ? {
+          id: company.primary_group_partner.id,
+          fullName: company.primary_group_partner.full_name,
+          avatarUrl: company.primary_group_partner.avatar_thumb_url,
+        }
+      : null,
+    photos: (company.company_photos ?? [])
+      .filter((photo): photo is { id: number; url: string; photo_type: string | null } => Boolean(photo.url))
+      .map((photo) => ({ id: photo.id, url: photo.url, photoType: photo.photo_type })),
+    answers: (company.free_response_question_answers ?? [])
+      .filter((item): item is { id: string; question: string; answer: string } => Boolean(item.question && item.answer))
+      .map((item) => ({ id: item.id, question: item.question, answer: item.answer.replace(/\r\n/g, "\n") })),
+    launches: launches.map((launch) => ({
+      id: launch.id,
+      title: launch.title,
+      tagline: launch.tagline,
+      body: launch.body,
+      slug: launch.slug,
+      url: normalizeUrl(launch.url),
+      ycLaunchUrl: normalizeUrl(launch.ycdc_launch_url),
+      voteCount: launch.total_vote_count ?? null,
+      publishedAt: launch.created_at,
+    })),
+    founders: company.founders.map<YcProfileFounder>((founder) => ({
+      fullName: founder.full_name,
+      title: founder.title,
+      linkedinUrl: normalizeUrl(founder.linkedin_url),
+      twitterUrl: normalizeUrl(founder.twitter_url),
+      bio: founder.founder_bio,
+      ycUserId: founder.user_id ?? null,
+      isActive: founder.is_active,
+      avatarUrl: founder.avatar_thumb_url,
+    })),
+  };
 
   const normalizedNewsItems = newsItems.map<YcProfileNewsItem>((item) => ({
     title: item.title,
@@ -300,6 +388,7 @@ export async function fetchYcCompanyProfileSnapshot(
     newsItems: normalizedNewsItems,
     launches: normalizedLaunches,
     markdown,
+    extras,
   };
 }
 

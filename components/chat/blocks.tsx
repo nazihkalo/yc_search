@@ -242,8 +242,19 @@ export function FounderTile({ founder }: { founder: FounderCard }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-foreground">{founder.name}</p>
-            {founder.title ? <p className="truncate text-xs text-muted-foreground">{founder.title}</p> : null}
+            <a
+              href={`/founders/${founder.id}`}
+              target="_blank"
+              rel="noreferrer"
+              className="block truncate text-sm font-semibold text-foreground hover:text-primary hover:underline"
+            >
+              {founder.name}
+            </a>
+            {founder.title || founder.isActive === false ? (
+              <p className="truncate text-xs text-muted-foreground">
+                {[founder.title, founder.isActive === false ? "former founder" : null].filter(Boolean).join(" · ")}
+              </p>
+            ) : null}
           </div>
           <div className="-mr-1.5 -mt-1 flex shrink-0">
             <SocialLink href={founder.linkedinUrl} label={`${founder.name} on LinkedIn`}><Linkedin className="size-3.5" /></SocialLink>

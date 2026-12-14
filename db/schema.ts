@@ -508,6 +508,115 @@ CREATE TABLE IF NOT EXISTS chat_feedback (
   FOREIGN KEY (thread_id) REFERENCES chat_threads(id) ON DELETE CASCADE
 );
 
+-- YC profile extras: founder headshots, partner, launches, photos, "Hear from the founders".
+-- Images are downloaded from YC's short-lived signed URLs and stored here, keyed by YC id.
+CREATE TABLE IF NOT EXISTS stored_images (
+  key TEXT PRIMARY KEY,
+  source TEXT NOT NULL,
+  source_path TEXT,
+  content_type TEXT NOT NULL,
+  width INTEGER,
+  height INTEGER,
+  byte_size INTEGER NOT NULL,
+  sha256 TEXT NOT NULL,
+  bytes BYTEA NOT NULL,
+  fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE founders ADD COLUMN IF NOT EXISTS yc_user_id BIGINT;
+ALTER TABLE founders ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE founders ADD COLUMN IF NOT EXISTS headshot_key TEXT;
+ALTER TABLE founders ADD COLUMN IF NOT EXISTS headshot_source_path TEXT;
+ALTER TABLE founders ADD COLUMN IF NOT EXISTS current_position TEXT;
+ALTER TABLE founders ADD COLUMN IF NOT EXISTS background_source TEXT;
+ALTER TABLE founders ADD COLUMN IF NOT EXISTS background_model TEXT;
+ALTER TABLE founders ADD COLUMN IF NOT EXISTS background_input_hash TEXT;
+
+CREATE TABLE IF NOT EXISTS founder_experiences (
+  id BIGSERIAL PRIMARY KEY,
+  founder_id BIGINT NOT NULL REFERENCES founders(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('work', 'education')),
+  organization TEXT NOT NULL,
+  role TEXT,
+  field TEXT,
+  start_year INTEGER,
+  end_year INTEGER,
+  is_current BOOLEAN NOT NULL DEFAULT FALSE,
+  evidence_source TEXT NOT NULL,
+  evidence_quote TEXT,
+  model TEXT,
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS founder_extraction_runs (
+  id BIGSERIAL PRIMARY KEY,
+  founder_id BIGINT NOT NULL REFERENCES founders(id) ON DELETE CASCADE,
+  model TEXT NOT NULL,
+  input_hash TEXT NOT NULL,
+  input_tokens INTEGER NOT NULL DEFAULT 0,
+  cached_input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  cost_dollars NUMERIC(12, 8) NOT NULL DEFAULT 0,
+  response JSONB,
+  error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS yc_partners (
+  id BIGINT PRIMARY KEY,
+  full_name TEXT NOT NULL,
+  headshot_key TEXT,
+  headshot_source_path TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS yc_partner_id BIGINT;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS yc_extras_fetched_at TIMESTAMPTZ;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS yc_extras_error TEXT;
+
+CREATE TABLE IF NOT EXISTS company_launches (
+  id BIGINT PRIMARY KEY,
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  tagline TEXT,
+  body TEXT,
+  slug TEXT,
+  url TEXT,
+  yc_launch_url TEXT,
+  vote_count INTEGER,
+  published_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS company_photos (
+  id BIGINT PRIMARY KEY,
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  image_key TEXT,
+  source_path TEXT,
+  photo_type TEXT,
+  position INTEGER NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS company_founder_answers (
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  question_id TEXT NOT NULL,
+  question TEXT NOT NULL,
+  answer TEXT NOT NULL,
+  position INTEGER NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (company_id, question_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_founders_yc_user_id ON founders(yc_user_id);
+CREATE INDEX IF NOT EXISTS idx_founder_experiences_founder_id ON founder_experiences(founder_id);
+CREATE INDEX IF NOT EXISTS idx_founder_experiences_org ON founder_experiences(LOWER(organization));
+CREATE INDEX IF NOT EXISTS idx_founder_extraction_runs_founder_id ON founder_extraction_runs(founder_id);
+CREATE INDEX IF NOT EXISTS idx_company_launches_company_id ON company_launches(company_id);
+CREATE INDEX IF NOT EXISTS idx_company_photos_company_id ON company_photos(company_id);
+
 CREATE TABLE IF NOT EXISTS anon_chat_calls (
   ip_hash TEXT PRIMARY KEY,
   call_count INTEGER NOT NULL DEFAULT 0,
