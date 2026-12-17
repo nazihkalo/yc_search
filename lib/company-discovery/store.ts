@@ -12,7 +12,7 @@ export async function enqueueSource(url: string, kind: "hub" | "list", discovere
   return Boolean(result.rowCount);
 }
 
-export async function persistList(url: string, content: string, list: ExtractedList) {
+export async function persistList(url: string, content: string, list: ExtractedList, publisher: string | null = publisherOf(url)) {
   return withTransaction(async (client: PoolClient) => {
     // All discovery imports serialize identity allocation/resolution. The cron
     // holds a separate session lock to prevent overlapping scheduled runs.
@@ -63,7 +63,7 @@ export async function persistList(url: string, content: string, list: ExtractedL
               (id,name,slug,website,source_kind,source_url,source_list_name,source_year,source_rank,
                search_text,company_hash,needs_scrape,needs_website_scrape,needs_yc_profile_scrape,needs_vendor_enrichment,needs_embed)
               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$12,0,$12,1) ON CONFLICT(id) DO NOTHING RETURNING id`,
-            [id, member.name, `discovered-${domain ?? sha256(profile!).slice(0, 16)}`, website, `${publisherOf(url)}_lists`, url, list.title, list.year, member.rank,
+            [id, member.name, `discovered-${domain ?? sha256(profile!).slice(0, 16)}`, website, `${publisher}_lists`, url, list.title, list.year, member.rank,
               `${member.name} ${domain ?? ""} ${list.title} ${list.year ?? ""} ${list.region ?? ""}`, sha256(`${member.name}:${domain ?? profile}`), domain ? 1 : 0]);
             if (result.rowCount) { allocated = id; break; }
           }

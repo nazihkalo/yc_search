@@ -2,7 +2,7 @@ import { readBoundedHtml } from "./vendor-discovery";
 import { withScrapeDomain, noteScrapeRateLimit, ScrapeRateLimitError } from "./scrape-policy";
 
 export async function fetchScrapeHtml(url: string, options: {
-  signal?: AbortSignal; timeoutMs?: number; maxBytes?: number; headers?: Record<string, string>; redirect?: RequestRedirect;
+  signal?: AbortSignal; timeoutMs?: number; maxBytes?: number; headers?: Record<string, string>; redirect?: RequestRedirect; acceptTypes?: RegExp;
 } = {}) {
   return withScrapeDomain(url, options.signal, async () => {
     const timeout = AbortSignal.timeout(options.timeoutMs ?? 15_000);
@@ -17,7 +17,7 @@ export async function fetchScrapeHtml(url: string, options: {
       throw new ScrapeRateLimitError(delay, response.status);
     }
     const contentType = response.headers.get("content-type") ?? "";
-    const html = /text\/html|text\/plain|application\/xhtml\+xml/.test(contentType) ? await readBoundedHtml(response, options.maxBytes ?? 512 * 1024) : "";
+    const html = (options.acceptTypes ?? /text\/html|text\/plain|application\/xhtml\+xml/).test(contentType) ? await readBoundedHtml(response, options.maxBytes ?? 512 * 1024) : "";
     if (!html) await response.body?.cancel();
     return { html, status: response.status, ok: response.ok, url: response.url, contentType, location: response.headers.get("location") };
   });

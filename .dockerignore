@@ -8,3 +8,4 @@ data
 .git
 .cursor
 .agents
+sites/*/.next

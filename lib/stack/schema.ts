@@ -1,0 +1,108 @@
+// Additive to the YC Search schema. Two evidence streams feed one graph:
+//   company_vendors          what a company discloses about its own vendors
+//   stack_customer_evidence  what a vendor publishes about its customers
+// stack_edges joins them. A customer that cannot be tied to an indexed company
+// stays in stack_customer_evidence with a resolution reason, and never becomes
+// an edge on a name alone.
+export const STACK_SCHEMA = `
+ALTER TABLE vendors ADD COLUMN IF NOT EXISTS stack_category TEXT;
+CREATE INDEX IF NOT EXISTS idx_vendors_stack_category ON vendors(stack_category);
+
+CREATE TABLE IF NOT EXISTS stack_provider_runs (
+  vendor_id BIGINT PRIMARY KEY REFERENCES vendors(id) ON DELETE CASCADE,
+  status TEXT NOT NULL,
+  case_studies INTEGER NOT NULL DEFAULT 0,
+  logos INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT,
+  checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  next_check_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS stack_customer_evidence (
+  id BIGSERIAL PRIMARY KEY,
+  vendor_id BIGINT NOT NULL REFERENCES vendors(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('case_study', 'logo')),
+  evidence_url TEXT NOT NULL,
+  customer_key TEXT NOT NULL,
+  customer_name TEXT NOT NULL,
+  customer_domain TEXT,
+  evidence_text TEXT NOT NULL,
+  company_id INTEGER REFERENCES companies(id) ON DELETE SET NULL,
+  resolution TEXT NOT NULL DEFAULT 'unmatched',
+  confidence NUMERIC(4, 3) NOT NULL DEFAULT 0,
+  detail_checked_at TIMESTAMPTZ,
+  first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (vendor_id, kind, evidence_url, customer_key)
+);
+CREATE INDEX IF NOT EXISTS idx_stack_evidence_company ON stack_customer_evidence(company_id);
+CREATE INDEX IF NOT EXISTS idx_stack_evidence_domain ON stack_customer_evidence(customer_domain);
+
+-- A logo taken off a customer page, or a story that now returns 404, stops counting
+-- but is kept: when a customer disappears is itself a signal.
+ALTER TABLE stack_customer_evidence ADD COLUMN IF NOT EXISTS gone_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS idx_stack_evidence_pending ON stack_customer_evidence(vendor_id) WHERE detail_checked_at IS NULL;
+
+-- The crawlable vendors. Seeded from lib/stack/providers.ts, then extended at
+-- run time by discovery and by the stack:vendors command, without a deploy.
+CREATE TABLE IF NOT EXISTS stack_providers (
+  vendor_id BIGINT PRIMARY KEY REFERENCES vendors(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  domain TEXT NOT NULL UNIQUE,
+  category TEXT,
+  customers_url TEXT,
+  case_prefix TEXT,
+  origin TEXT NOT NULL DEFAULT 'seed',
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'candidate', 'needs_review', 'paused')),
+  page_hash TEXT,
+  probed_at TIMESTAMPTZ,
+  probe_result JSONB,
+  repaired_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- One row per thing to crawl. A recurring job (interval_seconds set) returns to
+-- pending after each run; a one-off job ends as done or dead.
+CREATE TABLE IF NOT EXISTS stack_jobs (
+  id BIGSERIAL PRIMARY KEY,
+  kind TEXT NOT NULL,
+  key TEXT NOT NULL,
+  domain TEXT,
+  payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+  priority INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'running', 'done', 'dead')),
+  attempts INTEGER NOT NULL DEFAULT 0,
+  base_interval_seconds INTEGER,
+  interval_seconds INTEGER,
+  available_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  lease_token TEXT,
+  lease_expires_at TIMESTAMPTZ,
+  last_error TEXT,
+  last_result JSONB,
+  last_run_at TIMESTAMPTZ,
+  last_changed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (kind, key)
+);
+CREATE INDEX IF NOT EXISTS idx_stack_jobs_ready ON stack_jobs(priority DESC, available_at) WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS idx_stack_jobs_running ON stack_jobs(lease_expires_at) WHERE status = 'running';
+
+-- Shared politeness: every worker waits for the same per-site clock.
+CREATE TABLE IF NOT EXISTS stack_domains (
+  domain TEXT PRIMARY KEY,
+  next_allowed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  rate_limited INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE OR REPLACE VIEW stack_edges AS
+  SELECT cv.company_id, cv.vendor_id, cv.relationship_type AS kind, cv.confidence,
+    cv.evidence_url, cv.evidence_snippet AS evidence_text,
+    cv.created_at AS first_seen_at, cv.last_checked_at AS last_seen_at
+  FROM company_vendors cv
+  WHERE cv.relationship_type IN ('subprocessor', 'disclosed_vendor')
+  UNION ALL
+  SELECT e.company_id, e.vendor_id, e.kind, e.confidence,
+    e.evidence_url, e.evidence_text, e.first_seen_at, e.last_seen_at
+  FROM stack_customer_evidence e
+  WHERE e.company_id IS NOT NULL AND e.gone_at IS NULL;
+`;

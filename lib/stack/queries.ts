@@ -1,0 +1,160 @@
+import { query, queryOne } from "../db";
+import { PROVIDERS, STACK_CATEGORIES, type StackCategory } from "./providers";
+import { COMPANY_SOURCES } from "./portfolios";
+
+export type Cohort = { id: string; label: string; companies: number };
+export type VendorRow = { id: number; name: string; domain: string | null; category: StackCategory; companies: number };
+export type CompanyRef = { id: number; name: string; website: string | null };
+export type Evidence = { kind: EvidenceKind; url: string | null; text: string | null; confidence: number; seenAt: string };
+export type EvidenceKind = "subprocessor" | "disclosed_vendor" | "case_study" | "logo";
+
+export const EVIDENCE_LABEL: Record<EvidenceKind, string> = {
+  subprocessor: "Subprocessor list", disclosed_vendor: "Privacy or security page", case_study: "Customer story", logo: "Vendor customer page",
+};
+
+// Sources predating this site, plus rankings and portfolios it adds.
+const COHORT_LABEL: Record<string, string> = {
+  forbes_ai50: "Forbes AI 50", forbes_cloud100: "Forbes Cloud 100", linkedin: "LinkedIn Top Startups", cnbc: "CNBC Disruptor 50", fortune: "Fortune AI Innovators",
+  ...Object.fromEntries(COMPANY_SOURCES.filter((source) => source.kind === "portfolio").map((source) => [source.id, source.title.replace(" portfolio", "")])),
+};
+const COHORT_ORDER = Object.keys(COHORT_LABEL);
+
+// Cohort ids only ever reach SQL as bound parameters.
+const COHORT_FILTER = `(@cohort = 'all' OR (@cohort = 'yc' AND c.source_kind = 'yc') OR EXISTS (
+  SELECT 1 FROM company_list_memberships lm JOIN company_list_sources ls ON ls.url = lm.source_url
+  WHERE lm.company_id = c.id AND ls.publisher = @cohort))`;
+const PROMINENCE = "(SELECT COUNT(DISTINCT source_url) FROM company_list_memberships lm WHERE lm.company_id = c.id)";
+
+export function validCohort(value: string | string[] | undefined) {
+  return typeof value === "string" && (value === "yc" || value in COHORT_LABEL) ? value : "all";
+}
+export const categoryById = (id: string) => STACK_CATEGORIES.find((category) => category.id === id) ?? null;
+
+export async function getCohorts(): Promise<Cohort[]> {
+  const rows = await query<{ id: string; n: number }>(`
+    SELECT ls.publisher AS id, COUNT(DISTINCT e.company_id)::int AS n FROM stack_edges e
+    JOIN company_list_memberships lm ON lm.company_id = e.company_id JOIN company_list_sources ls ON ls.url = lm.source_url GROUP BY 1
+    UNION ALL SELECT 'yc', COUNT(DISTINCT e.company_id)::int FROM stack_edges e JOIN companies c ON c.id = e.company_id WHERE c.source_kind = 'yc'
+    UNION ALL SELECT 'all', COUNT(DISTINCT company_id)::int FROM stack_edges`);
+  const counts = new Map(rows.map((row) => [row.id, row.n]));
+  return [{ id: "all", label: "All companies" }, { id: "forbes_ai50", label: COHORT_LABEL.forbes_ai50 }, { id: "forbes_cloud100", label: COHORT_LABEL.forbes_cloud100 },
+    { id: "yc", label: "Y Combinator" }, ...COHORT_ORDER.filter((id) => !id.startsWith("forbes_")).map((id) => ({ id, label: COHORT_LABEL[id] }))]
+    .map((cohort) => ({ ...cohort, companies: counts.get(cohort.id) ?? 0 })).filter((cohort) => cohort.companies > 0);
+}
+
+/** Vendors ranked by distinct companies with public evidence. */
+export async function getVendors(cohort: string, category: string | null = null) {
+  const rows = await query<{ id: string; name: string; domain: string | null; category: StackCategory; companies: number }>(`
+    SELECT v.id, v.canonical_name AS name, v.domain, v.stack_category AS category, COUNT(DISTINCT e.company_id)::int AS companies
+    FROM stack_edges e JOIN vendors v ON v.id = e.vendor_id JOIN companies c ON c.id = e.company_id
+    WHERE v.stack_category IS NOT NULL AND (@category::text IS NULL OR v.stack_category = @category) AND ${COHORT_FILTER}
+    GROUP BY v.id ORDER BY companies DESC, v.canonical_name`, { cohort, category });
+  return rows.map((row): VendorRow => ({ ...row, id: Number(row.id) }));
+}
+
+/** The most widely listed companies behind each vendor, for the category page. */
+export async function getVendorExamples(cohort: string, category: string, perVendor: number) {
+  const rows = await query<{ vendor_id: string; id: number; name: string; website: string | null }>(`
+    SELECT vendor_id, id, name, website FROM (
+      SELECT x.vendor_id, c.id, c.name, c.website, ROW_NUMBER() OVER (PARTITION BY x.vendor_id ORDER BY ${PROMINENCE} DESC, x.confidence DESC, c.name) AS position
+      FROM (SELECT e.vendor_id, e.company_id, MAX(e.confidence) AS confidence FROM stack_edges e JOIN vendors v ON v.id = e.vendor_id
+            WHERE v.stack_category = @category GROUP BY 1, 2) x
+      JOIN companies c ON c.id = x.company_id WHERE ${COHORT_FILTER}) ranked
+    WHERE position <= @limit ORDER BY vendor_id, position`, { cohort, category, limit: perVendor });
+  const examples = new Map<number, CompanyRef[]>();
+  for (const row of rows) examples.set(Number(row.vendor_id), [...(examples.get(Number(row.vendor_id)) ?? []), { id: row.id, name: row.name, website: row.website }]);
+  return examples;
+}
+
+export async function getVendor(id: number) {
+  const vendor = await queryOne<{ id: string; name: string; domain: string | null; category: StackCategory | null; checked_at: Date | null }>(`
+    SELECT v.id, v.canonical_name AS name, v.domain, v.stack_category AS category, r.checked_at
+    FROM vendors v LEFT JOIN stack_provider_runs r ON r.vendor_id = v.id WHERE v.id = @id`, { id });
+  if (!vendor) return null;
+  const [edges, paired, unlinked] = await Promise.all([
+    query<{ id: number; name: string; website: string | null; one_liner: string | null; kind: EvidenceKind; confidence: string; evidence_url: string | null; evidence_text: string | null; last_seen_at: Date; prominence: number }>(`
+      SELECT c.id, c.name, c.website, c.one_liner, e.kind, e.confidence, e.evidence_url, e.evidence_text, e.last_seen_at, ${PROMINENCE}::int AS prominence
+      FROM stack_edges e JOIN companies c ON c.id = e.company_id WHERE e.vendor_id = @id
+      ORDER BY prominence DESC, c.name, e.confidence DESC`, { id }),
+    // Shared companies, not similarity: both counts are shown so the reader can judge.
+    query<{ id: string; name: string; domain: string | null; category: StackCategory; companies: number }>(`
+      SELECT v.id, v.canonical_name AS name, v.domain, v.stack_category AS category, COUNT(DISTINCT b.company_id)::int AS companies
+      FROM (SELECT DISTINCT company_id FROM stack_edges WHERE vendor_id = @id) a JOIN stack_edges b ON b.company_id = a.company_id AND b.vendor_id <> @id
+      JOIN vendors v ON v.id = b.vendor_id WHERE v.stack_category IS NOT NULL GROUP BY v.id HAVING COUNT(DISTINCT b.company_id) >= 2
+      ORDER BY companies DESC, v.canonical_name LIMIT 12`, { id }),
+    query<{ name: string; url: string }>(`SELECT MIN(customer_name) AS name, MIN(evidence_url) AS url FROM stack_customer_evidence
+      WHERE vendor_id = @id AND kind = 'case_study' AND company_id IS NULL AND resolution <> 'unidentified' GROUP BY LOWER(customer_name) ORDER BY 1`, { id }),
+  ]);
+  return { ...vendor, id, companies: groupEvidence(edges), paired: paired.map((row) => ({ ...row, id: Number(row.id) })), unlinked };
+}
+
+function groupEvidence<T extends { id: number; kind: EvidenceKind; confidence: string; evidence_url: string | null; evidence_text: string | null; last_seen_at: Date }>(rows: T[]) {
+  const grouped = new Map<number, Omit<T, "kind" | "confidence" | "evidence_url" | "evidence_text" | "last_seen_at"> & { evidence: Evidence[] }>();
+  for (const { kind, confidence, evidence_url, evidence_text, last_seen_at, ...rest } of rows) {
+    const entry = grouped.get(rest.id as number) ?? { ...rest, evidence: [] };
+    entry.evidence.push({ kind, url: evidence_url, text: evidence_text, confidence: Number(confidence), seenAt: last_seen_at.toISOString() });
+    grouped.set(rest.id as number, entry);
+  }
+  return [...grouped.values()];
+}
+
+export async function getStack(companyId: number) {
+  const rows = await query<{ id: number; name: string; domain: string | null; category: StackCategory | null; kind: EvidenceKind; confidence: string; evidence_url: string | null; evidence_text: string | null; last_seen_at: Date }>(`
+    SELECT v.id::int AS id, v.canonical_name AS name, v.domain, v.stack_category AS category, e.kind, e.confidence, e.evidence_url, e.evidence_text, e.last_seen_at
+    FROM stack_edges e JOIN vendors v ON v.id = e.vendor_id WHERE e.company_id = @companyId ORDER BY v.canonical_name, e.confidence DESC`, { companyId });
+  return groupEvidence(rows);
+}
+
+export async function getCompany(id: number) {
+  const company = await queryOne<CompanyRef & { one_liner: string | null; all_locations: string | null; batch: string | null; team_size: number | null }>(
+    "SELECT id, name, website, one_liner, all_locations, batch, team_size FROM companies WHERE id = @id", { id });
+  if (!company) return null;
+  const [stack, lists, asVendor, similar] = await Promise.all([
+    getStack(id),
+    query<{ title: string; url: string; rank: number | null }>(`SELECT DISTINCT ls.title, ls.url, lm.rank FROM company_list_memberships lm JOIN company_list_sources ls ON ls.url = lm.source_url
+      WHERE lm.company_id = @id AND ls.url LIKE 'http%' AND ls.title IS NOT NULL ORDER BY ls.title`, { id }),
+    company.website ? queryOne<{ id: number; companies: number }>(`SELECT v.id::int AS id, COUNT(DISTINCT e.company_id)::int AS companies FROM vendors v JOIN stack_edges e ON e.vendor_id = v.id
+      WHERE v.domain = regexp_replace(regexp_replace(LOWER(@website), '^https?://(www\\.)?', ''), '[/?#:].*$', '') GROUP BY v.id`, { website: company.website }) : null,
+    query<CompanyRef & { shared: number }>(`SELECT c.id, c.name, c.website, COUNT(DISTINCT b.vendor_id)::int AS shared FROM (SELECT DISTINCT vendor_id FROM stack_edges WHERE company_id = @id) a
+      JOIN stack_edges b ON b.vendor_id = a.vendor_id AND b.company_id <> @id JOIN companies c ON c.id = b.company_id
+      GROUP BY c.id HAVING COUNT(DISTINCT b.vendor_id) >= 2 ORDER BY shared DESC, c.name LIMIT 8`, { id }),
+  ]);
+  return { ...company, stack, lists, asVendor, similar };
+}
+
+export async function getMostDocumented(cohort: string, limit: number) {
+  return query<CompanyRef & { vendors: number }>(`SELECT c.id, c.name, c.website, COUNT(DISTINCT e.vendor_id)::int AS vendors FROM stack_edges e JOIN companies c ON c.id = e.company_id
+    JOIN vendors v ON v.id = e.vendor_id WHERE v.stack_category IS NOT NULL AND ${COHORT_FILTER} GROUP BY c.id ORDER BY vendors DESC, c.name LIMIT @limit`, { cohort, limit });
+}
+
+export async function getCompanies(ids: number[]) {
+  if (!ids.length) return [];
+  const rows = await query<CompanyRef>(`SELECT id, name, website FROM companies WHERE id IN (${ids.map((_, i) => `@id${i}`).join(", ")})`, Object.fromEntries(ids.map((id, i) => [`id${i}`, id])));
+  return ids.map((id) => rows.find((row) => row.id === id)).filter((row): row is CompanyRef => Boolean(row));
+}
+
+export type SearchHit = { type: "company" | "vendor"; id: number; name: string; domain: string | null; count: number };
+export async function searchGraph(text: string): Promise<SearchHit[]> {
+  const term = text.trim().toLowerCase().slice(0, 60);
+  if (!term) return [];
+  const like = `${term.replace(/[\\%_]/g, "\\$&")}%`;
+  return query<SearchHit>(`SELECT * FROM (
+      SELECT 'vendor' AS type, v.id::int AS id, v.canonical_name AS name, v.domain, COUNT(DISTINCT e.company_id)::int AS count FROM vendors v JOIN stack_edges e ON e.vendor_id = v.id
+        WHERE LOWER(v.canonical_name) LIKE @like OR LOWER(v.canonical_name) LIKE @inner GROUP BY v.id
+      UNION ALL SELECT 'company', c.id, c.name, c.website, COUNT(DISTINCT e.vendor_id)::int FROM companies c JOIN stack_edges e ON e.company_id = c.id
+        WHERE LOWER(c.name) LIKE @like OR LOWER(c.name) LIKE @inner GROUP BY c.id) hits
+    ORDER BY (LOWER(name) = @term) DESC, count DESC, name LIMIT 12`, { like, inner: `% ${like}`, term });
+}
+
+export async function getCoverage() {
+  const totals = await queryOne<{ companies: number; indexed: number; vendors: number; edges: number; latest: Date | null }>(`
+    SELECT COUNT(DISTINCT company_id)::int AS companies, (SELECT COUNT(*)::int FROM companies) AS indexed, COUNT(DISTINCT vendor_id)::int AS vendors,
+      COUNT(DISTINCT (company_id, vendor_id))::int AS edges, MAX(last_seen_at) AS latest FROM stack_edges`);
+  const [kinds, held, sources] = await Promise.all([
+    query<{ kind: EvidenceKind; edges: number }>("SELECT kind, COUNT(DISTINCT (company_id, vendor_id))::int AS edges FROM stack_edges GROUP BY 1 ORDER BY 2 DESC"),
+    query<{ resolution: string; n: number }>("SELECT resolution, COUNT(*)::int AS n FROM stack_customer_evidence WHERE company_id IS NULL GROUP BY 1 ORDER BY 2 DESC"),
+    query<{ title: string; url: string; companies: number }>(`SELECT ls.title, ls.url, COUNT(lm.company_id)::int AS companies FROM company_list_sources ls JOIN company_list_memberships lm ON lm.source_url = ls.url
+      WHERE ls.url LIKE 'http%' AND ls.title IS NOT NULL GROUP BY 1, 2 ORDER BY 3 DESC`),
+  ]);
+  return { totals: totals!, kinds, held, sources, crawled: PROVIDERS.filter((provider) => provider.customersUrl).length };
+}

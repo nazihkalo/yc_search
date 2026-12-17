@@ -1,0 +1,44 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+
+import { categoryById, getCohorts, getVendorExamples, getVendors, validCohort } from "../../../../../lib/stack/queries";
+import { Cohorts } from "../../../components/cohorts";
+import { Logo } from "../../../components/logo";
+import { companyHref, plural, vendorHref, withCohort } from "../../../links";
+
+export const dynamic = "force-dynamic";
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ cohort?: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const category = categoryById((await params).id);
+  return category ? { title: category.label, description: `${category.label} used by leading technology companies, ranked by public evidence.` } : {};
+}
+
+export default async function CategoryPage({ params, searchParams }: Props) {
+  const category = categoryById((await params).id);
+  if (!category) notFound();
+  const cohort = validCohort((await searchParams).cohort);
+  const [cohorts, vendors, examples] = await Promise.all([getCohorts(), getVendors(cohort, category.id), getVendorExamples(cohort, category.id, 8)]);
+  return (
+    <>
+      <section className="intro"><h1>{category.label}</h1><p>Ranked by the number of companies with public evidence of use.</p></section>
+      <Cohorts cohorts={cohorts} current={cohort} path={`/category/${category.id}`} />
+      {vendors.length ? (
+        <ol className="ranking">
+          {vendors.map((vendor) => {
+            const shown = examples.get(vendor.id) ?? [];
+            return (
+              <li key={vendor.id}>
+                <Link className="vendor" href={vendorHref(vendor)}><Logo domain={vendor.domain} size={28} /><span>{vendor.name}</span></Link>
+                <div className="measure"><span className="bar" style={{ width: `${(vendor.companies / vendors[0].companies) * 100}%` }} aria-hidden="true" /><strong>{plural(vendor.companies, "company", "companies")}</strong></div>
+                <p>{shown.map((company, index) => <span key={company.id}>{index ? ", " : ""}<Link href={companyHref(company)}>{company.name}</Link></span>)}
+                  {vendor.companies > shown.length ? <> and <Link href={vendorHref(vendor)}>{vendor.companies - shown.length} more</Link></> : null}</p>
+              </li>
+            );
+          })}
+        </ol>
+      ) : <p className="empty">No public evidence in this category for this group yet. <Link href={withCohort(`/category/${category.id}`, "all")}>Show all companies</Link></p>}
+    </>
+  );
+}
