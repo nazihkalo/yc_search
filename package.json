@@ -33,6 +33,7 @@
     "discover:companies": "tsx scripts/discover-companies.ts",
     "test:discovery": "tsx --test tests/company-discovery.test.ts",
     "stack:worker": "tsx scripts/stack-worker.ts",
+    "stack:work": "tsx scripts/stack-worker.ts --continuous",
     "stack:companies": "tsx scripts/stack-worker.ts --kinds=source,maintain",
     "stack:customers": "tsx scripts/stack-worker.ts --kinds=provider,story,probe,maintain",
     "stack:vendors": "tsx scripts/stack-vendors.ts",
