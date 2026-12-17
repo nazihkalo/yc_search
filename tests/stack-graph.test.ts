@@ -1,0 +1,323 @@
+import assert from "node:assert/strict";
+import { after, before, beforeEach, test } from "node:test";
+import { randomUUID } from "node:crypto";
+import { Pool } from "pg";
+
+import { closeDb, getDb, initializeDatabase } from "../lib/db";
+import { parseRobots } from "../lib/stack/crawl";
+import { caseSlug, cleanName, companyResolver, customerSiteFromStory, extractCustomers, nameFromSlug, nameKey } from "../lib/stack/extract";
+import { createServer, type Server } from "node:http";
+import { crawlProviderIndex, crawlStory, promoteCustomers, resolveEvidence, storedProvider, syncProviders } from "../lib/stack/ingest-customers";
+import { addVendor, crawlHealth, discoverVendors, forceDue, runJob, scheduleJobs } from "../lib/stack/jobs";
+import { scoreCustomerPage } from "../lib/stack/probe";
+import { claim, complete, enqueue, fail, renew } from "../lib/stack/queue";
+import { COMPANY_SOURCES, dedupeMembers, websiteFromDetail } from "../lib/stack/portfolios";
+import { getCompany, getVendors, searchGraph } from "../lib/stack/queries";
+
+const companies = [
+  { id: 1, name: "Notion", website: "https://www.notion.so" },
+  { id: 2, name: "Mercury", website: "https://mercury.com" },
+  { id: 3, name: "Mercury", website: "https://mercury.ai" },
+  { id: 4, name: "Meta", website: "https://getmeta.ai" },
+  { id: 5, name: "Pylon", website: "https://usepylon.com/?utm_source=x" },
+];
+
+test("a customer is linked only on a confirmed domain or an owned, unique name", () => {
+  const resolve = companyResolver(companies);
+  assert.deepEqual(resolve({ kind: "case_study", key: "anything", domain: "notion.so" }), { companyId: 1, resolution: "domain", confidence: 0.95 });
+  assert.equal(resolve({ kind: "logo", key: "notion", domain: null }).companyId, 1);
+  // Two companies share the name, so neither is chosen.
+  assert.equal(resolve({ kind: "logo", key: "mercury", domain: null }).resolution, "ambiguous_name");
+  // A startup called Meta at getmeta.ai must not absorb Meta's logo.
+  assert.deepEqual(resolve({ kind: "logo", key: "meta", domain: null }), { companyId: null, resolution: "unconfirmed_name", confidence: 0 });
+  assert.equal(resolve({ kind: "logo", key: "pylon", domain: null }).resolution, "unconfirmed_name");
+  assert.equal(resolve({ kind: "case_study", key: "pylon", domain: "usepylon.com" }).companyId, 5);
+  // A story that names another domain is never matched by name instead.
+  assert.equal(resolve({ kind: "case_study", key: "notion", domain: "notion.vc" }).resolution, "not_indexed");
+  assert.ok(resolve({ kind: "case_study", key: "notion", domain: null }).confidence > resolve({ kind: "logo", key: "notion", domain: null }).confidence);
+});
+
+test("customer pages yield stories and logos but not page chrome or the vendor itself", () => {
+  const html = `<html><body><header><img alt="Acme logo" src="/acme.svg"></header><nav><a href="/customers/navlink">Nav</a></nav><main>
+    <a href="/customers/notion"><img alt="Notion logo" src="/l/notion.svg">Notion ships search</a>
+    <a href="/customers/how-ramp-cut-costs">Read</a><a href="/customers/">All</a><a href="/customers/page/2">Next</a><a href="https://other.com/customers/zed">Zed</a>
+    <img alt="Linear" src="/logos/linear.svg"><img alt="" src="/img/customer-logos/open-ai-white.svg"><img alt="Acme" src="/acme.svg"><img alt="Quote" src="/q.svg">
+    <img alt="" src="/hero/6a3192c4bb7de877b006262a_photo.jpg"></main><footer><img alt="Globex logo"></footer></body></html>`;
+  const { stories, logos } = extractCustomers(html, "https://acme.dev/customers", "/customers/", "Acme");
+  assert.deepEqual(stories.map((story) => [story.slug, story.name]), [["notion", "Notion"], ["how-ramp-cut-costs", null]]);
+  assert.deepEqual(logos.map((logo) => logo.name).sort(), ["Linear", "Notion", "open ai"]);
+});
+
+test("names are cleaned and narrative slugs are not mistaken for company names", () => {
+  assert.equal(cleanName("Capital One Logo"), "Capital One");
+  assert.equal(cleanName("Weights &amp; Biases logo"), "Weights & Biases");
+  for (const junk of ["logo", "G2 Stars", "SOC 2 Type II certified", "x", "A very long sentence that describes a photograph of people"]) assert.equal(cleanName(junk), null);
+  assert.equal(nameFromSlug("ai21-labs"), "Ai21 Labs");
+  for (const slug of ["how-notion-uses-acme", "attentive-migrates-temporal-cloud", "vercel-relies-on-tinybird-to-power-analytics"]) assert.equal(nameFromSlug(slug), null);
+  assert.equal(caseSlug(new URL("https://a.dev/customers/category/ai"), "/customers/"), null);
+  assert.equal(caseSlug(new URL("https://a.dev/blog/x"), "/customers/"), null);
+  assert.equal(nameKey("Condé Nast"), "condenast");
+});
+
+test("a story's customer site must be named in its slug", () => {
+  const page = (links: string) => `<html><head><title>How Rippling went AI native | Acme</title></head><body>${links}</body></html>`;
+  const story = "https://acme.dev/blog/how-rippling-went-ai-native";
+  const found = customerSiteFromStory(page('<a href="https://www.rippling.com/">Rippling</a><a href="https://partner.io">Partner</a><a href="https://twitter.com/rippling">X</a>'), story, "how-rippling-went-ai-native");
+  assert.deepEqual(found, { domain: "rippling.com", title: "How Rippling went AI native | Acme" });
+  assert.equal(customerSiteFromStory(page('<a href="https://partner.io">Partner</a><a href="https://acme.dev/x">Us</a>'), story, "how-rippling-went-ai-native").domain, null);
+  // Prefixes such as "use" are ignored when matching, yet the real domain is kept.
+  assert.equal(customerSiteFromStory(page('<a href="https://usepylon.com">Pylon</a>'), "https://acme.dev/customers/pylon", "pylon").domain, "usepylon.com");
+  assert.equal(customerSiteFromStory(page('<a href="https://ai.com">x</a>'), "https://acme.dev/customers/openai", "openai").domain, null);
+});
+
+test("robots rules use the longest match and block when a path is disallowed", () => {
+  const rules = parseRobots("User-agent: *\nDisallow: /private\nAllow: /private/customers\nDisallow: /*.pdf$\nSitemap: https://a.dev/s.xml\n\nUser-agent: GPTBot\nDisallow: /");
+  assert.equal(rules.allowed("/customers/notion"), true);
+  assert.equal(rules.allowed("/private/x"), false);
+  assert.equal(rules.allowed("/private/customers/x"), true);
+  assert.equal(rules.allowed("/files/a.pdf"), false);
+  assert.deepEqual(rules.sitemaps, ["https://a.dev/s.xml"]);
+  assert.equal(parseRobots("User-agent: *\nDisallow: /").allowed("/customers"), false);
+  assert.equal(parseRobots("").allowed("/anything"), true);
+});
+
+test("portfolio parsers read names with websites and refuse a guessed website", () => {
+  const source = (id: string) => COMPANY_SOURCES.find((item) => item.id === id)!;
+  assert.deepEqual(source("khosla").parse('<a class="company-card-wrapper" href="https://www.cognition.ai/x"><div class="back-company-title">Cognition</div></a><a class="company-card-wrapper" href="https://www.linkedin.com/company/y"><div class="back-company-title">Y</div></a>', "https://www.khoslaventures.com/portfolio"),
+    [{ name: "Cognition", website: "https://www.cognition.ai", detailUrl: null, rank: null }, { name: "Y", website: null, detailUrl: null, rank: null }]);
+  assert.deepEqual(source("forbes_cloud100").parse('x"dataRows":[{"organizationName":"Open [AI]","webSite":"http://openai.com","rank":1,"n":{"a":["]"]}},{"organizationName":"Lambda","rank":2}],"y":1', ""),
+    [{ name: "Open [AI]", website: "http://openai.com", detailUrl: null, rank: 1 }, { name: "Lambda", website: null, detailUrl: null, rank: 2 }]);
+  assert.equal(source("usv").parse('<a href="/portfolio/company/mongodb"><img alt="MongoDB logo"></a><a href="/portfolio/">All</a><a href="https://x.com/portfolio/company/z">Z</a>', "https://www.usv.com/companies/")[0].detailUrl, "https://www.usv.com/portfolio/company/mongodb");
+  assert.equal(dedupeMembers([{ name: "Acme", website: null, rank: null, detailUrl: null }, { name: "ACME", website: "https://acme.dev", rank: null, detailUrl: null }])[0].website, "https://acme.dev");
+  const detail = '<a href="https://jobs.fund.com">Jobs</a><a href="https://twitter.com/abnormal">X</a><a href="https://abnormal.ai/">site</a>';
+  assert.equal(websiteFromDetail(detail, "https://fund.com/portfolio/abnormal-ai", "Abnormal AI"), "https://abnormal.ai");
+  assert.equal(websiteFromDetail('<a href="https://press.example.org/story">Press</a>', "https://fund.com/portfolio/acme", "Acme"), null);
+});
+
+const databaseUrl = process.env.STACK_TEST_DATABASE_URL;
+const dbTest = databaseUrl ? test : test.skip;
+const schema = `stack_test_${randomUUID().replace(/-/g, "")}`;
+let admin: Pool | undefined;
+before(async () => {
+  if (!databaseUrl) return;
+  admin = new Pool({ connectionString: databaseUrl });
+  await admin.query(`CREATE SCHEMA ${schema}`);
+  const url = new URL(databaseUrl); url.searchParams.set("options", `-c search_path=${schema}`);
+  process.env.DATABASE_URL = url.href;
+  await initializeDatabase();
+});
+beforeEach(async () => {
+  if (databaseUrl) await getDb().query("TRUNCATE companies, vendors, company_list_sources, company_list_documents, company_list_memberships, stack_jobs, stack_domains RESTART IDENTITY CASCADE");
+});
+after(async () => { if (!admin) return; await closeDb(); await admin.query(`DROP SCHEMA ${schema} CASCADE`); await admin.end(); });
+
+dbTest("both evidence streams form one graph, and well-evidenced customers join the index", async () => {
+  const db = getDb();
+  await db.query(`INSERT INTO companies (id, name, website, source_kind) VALUES (1, 'Notion', 'https://www.notion.so', 'yc'), (2, 'Pylon', 'https://usepylon.com', 'yc')`);
+  const ids = await syncProviders();
+  const [pinecone, modal, stripe] = ["Pinecone", "Modal", "Stripe"].map((name) => ids.get(name)!);
+  // A pre-existing vendor row from trust-page crawling is reused, not duplicated.
+  assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM vendors WHERE normalized_name = 'pinecone'")).rows[0].n, 1);
+  await db.query(`INSERT INTO company_vendors (company_id, vendor_id, raw_vendor_name, relationship_type, confidence, evidence_url, source_type, evidence_snippet)
+    VALUES (1, $1, 'Stripe', 'subprocessor', 0.9, 'https://notion.so/subprocessors', 'crawl4ai_trust', 'Stripe | payments'),
+           (1, $2, 'Modal', 'inferred_technology', 0.4, 'https://notion.so/blog', 'crawl4ai_trust', 'modal dialog')`, [stripe, modal]);
+  const evidence = (vendor: number, kind: string, name: string, domain: string | null, url: string) => db.query(
+    `INSERT INTO stack_customer_evidence (vendor_id, kind, evidence_url, customer_key, customer_name, customer_domain, evidence_text) VALUES ($1, $2, $3, $4, $5, $6, 'text')`,
+    [vendor, kind, url, nameKey(name), name, domain]);
+  await evidence(pinecone, "case_study", "Notion", "notion.so", "https://pinecone.io/customers/notion");
+  await evidence(pinecone, "logo", "Pylon", null, "https://pinecone.io/customers");
+  await evidence(pinecone, "case_study", "Zoominfo", "zoominfo.com", "https://pinecone.io/customers/zoominfo");
+  await evidence(modal, "logo", "ZoomInfo", null, "https://modal.com/customers");
+  await evidence(modal, "case_study", "Lonely", "lonely.dev", "https://modal.com/customers/lonely");
+
+  assert.deepEqual(await resolveEvidence(), { evidence: 5, changed: 5 });
+  assert.deepEqual(await promoteCustomers(2), { promoted: 1 });
+  await resolveEvidence();
+  const rows = (await db.query("SELECT customer_name, resolution, company_id FROM stack_customer_evidence ORDER BY id")).rows;
+  assert.deepEqual(rows.map((row) => row.resolution), ["domain", "unconfirmed_name", "domain", "name", "not_indexed"]);
+  assert.equal(rows[2].company_id, rows[3].company_id);
+  assert.ok(rows[2].company_id < 0);
+  // One vendor's word is not enough to create a company.
+  assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM companies WHERE website LIKE '%lonely%'")).rows[0].n, 0);
+
+  const notion = await getCompany(1);
+  assert.deepEqual(notion!.stack.map((tool) => [tool.name, tool.evidence.map((item) => item.kind)]), [["Pinecone", ["case_study"]], ["Stripe", ["subprocessor"]]]);
+  assert.deepEqual((await getVendors("all", "vector-databases")).map((vendor) => [vendor.name, vendor.companies]), [["Pinecone", 2]]);
+  assert.deepEqual((await getVendors("yc", "vector-databases")).map((vendor) => vendor.companies), [1]);
+  assert.deepEqual((await getVendors("vendor_stories")).map((vendor) => vendor.name).sort(), ["Modal", "Pinecone"]);
+  assert.deepEqual((await searchGraph("pine")).map((hit) => [hit.type, hit.name]), [["vendor", "Pinecone"]]);
+  assert.deepEqual(await searchGraph("100%_"), []);
+});
+
+test("a probe picks the page and prefix that hold a vendor's customer stories", () => {
+  const stories = ["notion", "ramp", "linear", "vercel"].map((slug) => `<a href="/customers/${slug}">${slug}</a>`).join("");
+  const page = `<html><body><main>${stories}<a href="/blog/customer-love">Blog</a><a href="/pricing">Pricing</a></main></body></html>`;
+  assert.deepEqual(scoreCustomerPage(page, "https://acme.dev/customers", "Acme"), { customersUrl: "https://acme.dev/customers", casePrefix: "/customers/", stories: 4, logos: 0 });
+  // An ordinary marketing page with a few images is not a customer list.
+  assert.equal(scoreCustomerPage('<main><img alt="Notion" src="/a.svg"><img alt="Ramp" src="/b.svg"><a href="/pricing">Pricing</a></main>', "https://acme.dev/about", "Acme"), null);
+  const wall = Array.from({ length: 9 }, (_, i) => `<img alt="Customer${"abcdefghi"[i]} Inc" src="/logos/${i}.svg">`).join("");
+  assert.deepEqual(scoreCustomerPage(`<main>${wall}</main>`, "https://acme.dev/customers", "Acme"), { customersUrl: "https://acme.dev/customers", casePrefix: null, stories: 0, logos: 9 });
+});
+
+const job = (key: string, extra: Partial<Parameters<typeof enqueue>[0]> = {}) => enqueue({ kind: "story", key, ...extra });
+const jobRow = async (key: string) => (await getDb().query("SELECT status, attempts, interval_seconds, available_at > NOW() AS waiting, last_error FROM stack_jobs WHERE key = $1", [key])).rows[0];
+
+dbTest("workers share a per-site clock and never hold the same job twice", async () => {
+  await job("https://a.dev/1", { domain: "a.dev" });
+  await job("https://a.dev/2", { domain: "a.dev", priority: 5 });
+  await job("https://b.dev/1", { domain: "b.dev" });
+  const [first, second, third] = [await claim(), await claim(), await claim()];
+  // The urgent job on a.dev goes first; its site is then held, so the next claim moves to b.dev.
+  assert.deepEqual([first?.key, second?.key, third], ["https://a.dev/2", "https://b.dev/1", null]);
+  await complete(first!);
+  assert.equal(await claim(), null, "a.dev still inside its gap after a job finishes");
+  await getDb().query("UPDATE stack_domains SET next_allowed_at = NOW() - INTERVAL '1 second'");
+  assert.equal((await claim())?.key, "https://a.dev/1");
+  // Enqueueing again must not disturb a running job or rerun a finished one.
+  await job("https://a.dev/1", { domain: "a.dev" });
+  await job("https://a.dev/2", { domain: "a.dev" });
+  assert.deepEqual([(await jobRow("https://a.dev/1")).status, (await jobRow("https://a.dev/2")).status], ["running", "done"]);
+});
+
+dbTest("a crashed worker's job is reclaimed, and its late result is ignored", async () => {
+  await job("orphan");
+  const lost = (await claim())!;
+  assert.equal(await claim(), null);
+  await getDb().query("UPDATE stack_jobs SET lease_expires_at = NOW() - INTERVAL '1 second'");
+  const taken = (await claim())!;
+  assert.deepEqual([taken.key, taken.attempts], ["orphan", 2]);
+  await complete(lost);
+  assert.equal((await jobRow("orphan")).status, "running");
+  assert.equal(await renew(lost), false);
+  assert.equal(await renew(taken), true);
+});
+
+dbTest("unchanged pages are checked less often, and failures back off without losing recurring jobs", async () => {
+  await enqueue({ kind: "provider", key: "1", intervalSeconds: 100 });
+  const intervals: number[] = [];
+  for (const changed of [false, false, false, false, false, true]) {
+    await getDb().query("UPDATE stack_jobs SET available_at = NOW()");
+    await complete((await claim())!, { changed });
+    intervals.push((await jobRow("1")).interval_seconds);
+  }
+  assert.deepEqual(intervals, [150, 225, 338, 400, 400, 100]);
+  assert.equal((await jobRow("1")).waiting, true);
+
+  await enqueue({ kind: "probe", key: "once" });
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    await getDb().query("UPDATE stack_jobs SET available_at = NOW()");
+    await fail((await claim(["probe"]))!, "boom");
+    await getDb().query("UPDATE stack_jobs SET available_at = NOW() WHERE kind = 'provider'");
+    await fail((await claim(["provider"]))!, "boom");
+  }
+  // A one-off job gives up; a recurring one keeps trying daily and is reported as failing.
+  assert.deepEqual([(await jobRow("once")).status, (await jobRow("1")).status, (await jobRow("1")).waiting], ["dead", "pending", true]);
+  assert.deepEqual((await crawlHealth()).failing.map((row) => [row.kind, row.attempts]), [["probe", 5], ["provider", 5]]);
+  // A site that asks us to slow down pauses every job on it.
+  await job("https://slow.dev/1", { domain: "slow.dev" });
+  await job("https://slow.dev/2", { domain: "slow.dev" });
+  await fail((await claim(["story"]))!, "429", 600);
+  await getDb().query("UPDATE stack_jobs SET available_at = NOW() WHERE kind = 'story'");
+  assert.equal(await claim(["story"]), null);
+  assert.equal((await crawlHealth()).rate_limited[0].domain, "slow.dev");
+});
+
+dbTest("the schedule covers every source and crawlable vendor, and vendors can be added without a deploy", async () => {
+  const db = getDb();
+  await scheduleJobs();
+  await scheduleJobs();
+  const counts = Object.fromEntries((await db.query("SELECT kind, COUNT(*)::int AS n FROM stack_jobs GROUP BY kind")).rows.map((row) => [row.kind, row.n]));
+  const crawlable = (await db.query("SELECT COUNT(*)::int AS n FROM stack_providers WHERE customers_url IS NOT NULL")).rows[0].n;
+  assert.deepEqual(counts, { source: COMPANY_SOURCES.length, provider: crawlable, maintain: 1, discover: 1 });
+
+  await db.query("UPDATE stack_jobs SET available_at = NOW() + INTERVAL '1 day'");
+  assert.equal(await forceDue(["provider"], ["pinecone"]), 1);
+  assert.equal((await claim(["provider"]))?.key, String((await db.query("SELECT vendor_id FROM stack_providers WHERE name = 'Pinecone'")).rows[0].vendor_id));
+
+  // Trust pages keep naming a vendor we do not crawl: it becomes a candidate with a probe queued.
+  await db.query(`INSERT INTO companies (id, name, website, source_kind) VALUES (1, 'A', 'https://a.dev', 'yc'), (2, 'B', 'https://b.dev', 'yc'), (3, 'C', 'https://c.dev', 'yc')`);
+  const vendor = (await db.query("INSERT INTO vendors (canonical_name, normalized_name, domain, category) VALUES ('Newco', 'newco', 'newco.io', 'observability'), ('Rare', 'rare', 'rare.io', 'other') RETURNING id")).rows;
+  for (const company of [1, 2, 3]) await db.query(`INSERT INTO company_vendors (company_id, vendor_id, raw_vendor_name, relationship_type, confidence, evidence_url, source_type, evidence_snippet)
+    VALUES ($1, $2, 'Newco', 'subprocessor', 0.9, 'https://x.dev/sub', 'crawl4ai_trust', 'Newco')`, [company, vendor[0].id]);
+  await db.query(`INSERT INTO company_vendors (company_id, vendor_id, raw_vendor_name, relationship_type, confidence, evidence_url, source_type, evidence_snippet)
+    VALUES (1, $1, 'Rare', 'subprocessor', 0.9, 'https://x.dev/sub', 'crawl4ai_trust', 'Rare')`, [vendor[1].id]);
+  assert.equal(await discoverVendors(), 1);
+  assert.equal(await discoverVendors(), 0);
+  assert.deepEqual((await db.query("SELECT name, category, status, origin FROM stack_providers WHERE domain = 'newco.io'")).rows, [{ name: "Newco", category: "observability", status: "candidate", origin: "trust_pages" }]);
+  assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM stack_jobs WHERE kind = 'probe' AND key = $1", [vendor[0].id])).rows[0].n, 1);
+
+  const id = await addVendor({ name: "Handmade", domain: "https://www.handmade.dev/about", category: "devops", origin: "manual", customersUrl: "https://handmade.dev/customers", casePrefix: "/customers/" });
+  assert.deepEqual((await db.query("SELECT domain, status FROM stack_providers WHERE vendor_id = $1", [id])).rows, [{ domain: "handmade.dev", status: "active" }]);
+  assert.equal((await db.query("SELECT stack_category FROM vendors WHERE id = $1", [id])).rows[0].stack_category, "devops");
+  await assert.rejects(addVendor({ name: "X", domain: "x.dev", category: "nope", origin: "manual" }), /Unknown category/);
+  // A later sync of the code registry leaves run-time vendors alone.
+  await syncProviders();
+  assert.equal((await db.query("SELECT stack_category FROM vendors WHERE id = $1", [id])).rows[0].stack_category, "devops");
+});
+
+dbTest("new companies claim held evidence on the next maintenance run, which then goes quiet", async () => {
+  const db = getDb();
+  const ids = await syncProviders();
+  await db.query(`INSERT INTO stack_customer_evidence (vendor_id, kind, evidence_url, customer_key, customer_name, customer_domain, evidence_text, resolution)
+    VALUES ($1, 'case_study', 'https://pinecone.io/customers/latecomer', 'latecomer', 'Latecomer', 'latecomer.dev', 't', 'not_indexed')`, [ids.get("Pinecone")]);
+  await enqueue({ kind: "maintain", key: "resolve", intervalSeconds: 900 });
+  assert.equal(((await runJob((await claim(["maintain"]))!)) as { changed?: boolean }).changed, false);
+  await db.query(`INSERT INTO companies (id, name, website, source_kind) VALUES (7, 'Latecomer', 'https://latecomer.dev', 'yc')`);
+  await db.query("UPDATE stack_jobs SET available_at = NOW()");
+  const run = await runJob((await claim(["maintain"]))!) as { changed: boolean; relinked?: number };
+  assert.deepEqual([run.changed, run.relinked], [true, 1]);
+  assert.equal((await db.query("SELECT company_id FROM stack_customer_evidence WHERE customer_key = 'latecomer'")).rows[0].company_id, 7);
+  await db.query("UPDATE stack_jobs SET available_at = NOW()");
+  assert.equal(((await runJob((await claim(["maintain"]))!)) as { changed?: boolean }).changed, false);
+});
+
+let site: Server | undefined;
+after(() => { site?.close(); });
+dbTest("a vendor page is re-read incrementally: new stories are queued, removed customers stop counting", async () => {
+  const db = getDb();
+  let logos = ["Notion", "Linear", "Vercel"], stories = ["notion", "how-we-scaled"], storyStatus = 200;
+  site = createServer((request, response) => {
+    const send = (status: number, body: string, type = "text/html") => { response.writeHead(status, { "content-type": type }); response.end(body); };
+    if (request.url === "/customers") return send(200, `<html><body><main>${stories.map((slug) => `<a href="/customers/${slug}">Read</a>`).join("")}${logos.map((name) => `<img alt="${name}" src="/logos/${name}.svg">`).join("")}</main></body></html>`);
+    if (request.url === "/customers/how-we-scaled") return send(storyStatus, `<html><head><title>How Scaled grew</title></head><body><a href="https://scaled.dev">Scaled</a></body></html>`);
+    if (request.url === "/customers/notion") return send(200, `<html><head><title>Notion</title></head><body><a href="https://www.notion.so">Notion</a></body></html>`);
+    return send(404, "missing", "text/plain");
+  }).listen(0, "127.0.0.1");
+  await new Promise((resolve) => site!.once("listening", resolve));
+  const origin = `http://127.0.0.1:${(site.address() as { port: number }).port}`;
+  await db.query(`INSERT INTO companies (id, name, website, source_kind) VALUES (1, 'Notion', 'https://www.notion.so', 'yc'), (2, 'Linear', 'https://linear.app', 'yc'), (3, 'Scaled', 'https://scaled.dev', 'yc')`);
+  const id = await addVendor({ name: "Acme", domain: "acme.dev", category: "devops", origin: "manual", customersUrl: `${origin}/customers`, casePrefix: "/customers/" });
+  const resolve = companyResolver((await db.query("SELECT id, name, website FROM companies")).rows);
+  const index = async () => crawlProviderIndex((await storedProvider(id))!, resolve);
+  const edges = async () => (await db.query("SELECT c.name, e.kind FROM stack_edges e JOIN companies c ON c.id = e.company_id WHERE e.vendor_id = $1 ORDER BY 1, 2", [id])).rows.map((row) => `${row.name}:${row.kind}`);
+
+  assert.deepEqual(await index(), { changed: true, stories: 2, logos: 3 });
+  assert.deepEqual(await edges(), ["Linear:logo", "Notion:case_study", "Notion:logo"]);
+  const queued = (await db.query("SELECT key, priority, payload FROM stack_jobs WHERE kind = 'story' ORDER BY priority DESC")).rows;
+  assert.deepEqual(queued.map((row) => [new URL(row.key).pathname, row.priority]), [["/customers/how-we-scaled", 2], ["/customers/notion", 0]]);
+  // Reading the unnamed story identifies its customer by the site it links to.
+  assert.equal((await crawlStory(queued[0].key, queued[0].payload, resolve)).result.resolution, "domain");
+  assert.deepEqual(await edges(), ["Linear:logo", "Notion:case_study", "Notion:logo", "Scaled:case_study"]);
+
+  // Nothing changed on the page: no writes, and the job is told so it can slow down.
+  await db.query("DELETE FROM stack_jobs");
+  assert.equal((await index()).changed, false);
+  assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM stack_jobs")).rows[0].n, 0);
+
+  // Linear's logo comes down and a new story appears; the story already read waits for its recheck.
+  logos = ["Notion", "Vercel"]; stories = [...stories, "ramp"];
+  assert.equal((await index()).changed, true);
+  assert.deepEqual(await edges(), ["Notion:case_study", "Notion:logo", "Scaled:case_study"]);
+  const again = (await db.query("SELECT key, available_at <= NOW() AS due FROM stack_jobs WHERE kind = 'story' ORDER BY key")).rows;
+  assert.deepEqual(again.map((row) => [new URL(row.key).pathname, row.due]), [["/customers/how-we-scaled", false], ["/customers/notion", true], ["/customers/ramp", true]]);
+  // A redesign that drops most logos at once is not read as lost customers.
+  logos = [];
+  await index();
+  assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM stack_customer_evidence WHERE vendor_id = $1 AND kind = 'logo' AND gone_at IS NULL", [id])).rows[0].n, 2);
+
+  // The story is taken down: it stops counting but the record is kept.
+  storyStatus = 404;
+  assert.deepEqual((await crawlStory(queued[0].key, queued[0].payload, resolve)).result, { gone: true });
+  assert.deepEqual(await edges(), ["Notion:case_study", "Notion:logo"]);
+  assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM stack_customer_evidence WHERE vendor_id = $1 AND gone_at IS NOT NULL", [id])).rows[0].n, 2);
+});

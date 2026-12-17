@@ -554,7 +554,7 @@ export async function getCompanyDetail(companyId: number) {
     query<{ source_url: string; title: string; list_year: number | null; region: string | null; rank: number | null; evidence: string }>(`
       SELECT ls.url AS source_url,ls.title,ls.list_year,ls.region,lm.rank,lm.evidence
       FROM company_list_memberships lm JOIN company_list_sources ls ON ls.url=lm.source_url
-      WHERE lm.company_id=@id ORDER BY ls.list_year DESC NULLS LAST,ls.title
+      WHERE lm.company_id=@id AND ls.url LIKE 'http%' ORDER BY ls.list_year DESC NULLS LAST,ls.title
     `, { id: companyId }),
     getYcCompanyExtras(companyId),
   ]);

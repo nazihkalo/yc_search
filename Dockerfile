@@ -34,6 +34,8 @@ ENV POSTHOG_PROJECT_KEY=$POSTHOG_PROJECT_KEY
 ENV POSTHOG_HOST=$POSTHOG_HOST
 
 RUN npm run build
+# The stack-intelligence site is a second Next app sharing this image.
+RUN npm run stack:build
 
 ENV NODE_ENV=production
 ENV PORT=3000

@@ -1,5 +1,6 @@
 import { SCRAPE_BUDGET_SCHEMA } from "../lib/scrape-schema";
 import { COMPANY_DISCOVERY_SCHEMA } from "../lib/company-discovery/schema";
+import { STACK_SCHEMA } from "../lib/stack/schema";
 
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS companies (
@@ -623,4 +624,6 @@ CREATE TABLE IF NOT EXISTS anon_chat_calls (
   window_start TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+${STACK_SCHEMA}
 `;

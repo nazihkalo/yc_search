@@ -1,0 +1,84 @@
+# Stack intelligence
+
+A second product on the YC Search database: which tools frontier companies use, each link backed by a public source. The site lives in `sites/stack` (working name "Partslist", set in `sites/stack/brand.ts`) and shares `lib/` and the database with YC Search.
+
+## Where the data comes from
+
+| Stream | Source | Stored in |
+| --- | --- | --- |
+| Company-disclosed | Trust and subprocessor pages (existing vendor pipeline) | `company_vendors` |
+| Vendor-published | Customer stories and logo walls on vendor sites | `stack_customer_evidence` |
+
+The view `stack_edges` joins both. Only `subprocessor` and `disclosed_vendor` rows count from the first stream; detected and inferred technologies are left out.
+
+Companies come from YC, the publisher lists already indexed, and the sources in `lib/stack/portfolios.ts` (Forbes AI 50, Cloud 100, and 17 venture portfolios). Vendors and their customer pages are listed in `lib/stack/providers.ts`.
+
+## How crawling runs
+
+Everything is a job in one Postgres queue (`stack_jobs`), worked by `npm run stack:worker`. Run one worker or ten; they coordinate through the database.
+
+| Job | What it does | How often |
+| --- | --- | --- |
+| `source` | Reads a portfolio or ranking page and adds new companies | 7 days |
+| `provider` | Reads a vendor's customer page and sitemap; stores logos, queues one `story` job per customer story | 3 days |
+| `story` | Reads one story to confirm whose it is, or records that it was taken down | once, then every 120 days |
+| `probe` | Finds where a vendor lists customers; reruns when a vendor page fails three times | on demand |
+| `discover` | Queues vendors that three or more companies disclose but we do not crawl | daily |
+| `maintain` | Re-matches held evidence and promotes customers when the company index has grown | 15 minutes, only if something changed |
+
+Rules the queue enforces:
+
+- **One clock per site.** `stack_domains` holds when each site may next be fetched, shared by every worker, so more workers never mean more load on one vendor (`STACK_DOMAIN_GAP_SECONDS`, default 3). A 429 pauses the whole site.
+- **Leases.** A job is held for `STACK_LEASE_SECONDS` (default 300) and renewed while it runs. If a worker dies, another picks the job up; a late result from the dead worker is ignored.
+- **Unchanged pages slow down.** A vendor page whose stories and logos are the same as last time is written nowhere and checked 1.5x less often each time, up to 4x its interval. Any change resets it.
+- **Failures back off.** Retries double from one minute. A one-off job is abandoned after `STACK_MAX_ATTEMPTS` (5); a recurring job keeps trying daily and is reported as failing.
+- **Removals are recorded.** A logo taken off a page or a story that returns 404 gets `gone_at` and stops counting, but the row is kept.
+
+New companies reach the graph without a manual step: a `source` run, YC sync or publisher-list discovery adds them, `maintain` attaches any evidence that was waiting for them, and the existing vendor worker crawls their trust pages.
+
+## Commands
+
+```bash
+npm run stack:worker -- --continuous --concurrency=8   # the long-running service
+npm run stack:worker                                   # run everything due, then exit
+npm run stack:worker -- --status                       # queue depth, lag, failures, rate-limited sites
+npm run stack:worker -- --force=Pinecone,a16z          # re-read named vendors or sources now
+npm run stack:companies                                # only company sources
+npm run stack:customers                                # only vendor pages and stories
+npm run stack:vendors -- add --name=Acme --domain=acme.dev --category=observability
+npm run stack:vendors -- list --pending                # vendors waiting on a category or a customer page
+npm run stack:vendors -- set --domain=acme.dev --category=devops
+npm run stack:dev                                      # site on http://localhost:3100
+npm run test:stack                                     # set STACK_TEST_DATABASE_URL to run the database tests
+```
+
+## Matching rules
+
+A customer named by a vendor is linked to a company only when:
+
+1. the story page links to the company's own domain, or
+2. the name matches exactly one indexed company and that company's domain is the same word (Notion at notion.so, not Meta at getmeta.ai).
+
+Everything else is stored with a reason (`not_indexed`, `unconfirmed_name`, `ambiguous_name`, `ambiguous_domain`, `unidentified`) and stays out of the graph. A customer confirmed by domain on two or more vendors is added to the company index.
+
+No model is used. Crawling honours robots.txt and the per-domain pacing in `lib/scrape-http.ts`.
+
+## Deploying
+
+Two Railway services from this repo, both with `DATABASE_URL`:
+
+- **Site**: config `railway.stack-site.json` (`npm run stack:start`, health check `/api/health`).
+- **Worker**: config `railway.stack-worker.json` (`npm run stack:worker -- --continuous --concurrency=8`). Scale by adding replicas or raising `--concurrency`; throughput is bounded by the per-site gap, not by worker count.
+
+No cron is needed: the worker schedules its own recurring jobs. The Dockerfile builds both Next apps. The worker logs a `stack_health` line every five minutes; alert on `failing` rising or `oldest_ready_seconds` growing past a day.
+
+## Adding vendors and sources
+
+- A vendor, without a deploy: `npm run stack:vendors -- add --name= --domain= --category=`. A probe finds its customer page and story prefix, then crawling starts. Pass `--url` and `--prefix` to skip the probe.
+- A vendor, in code: add a row to `PROVIDERS`. Code seeds the `stack_providers` table on every worker start; an address a probe repaired is kept over the one in code.
+- Discovered vendors start crawling as soon as a probe finds their customer page, but stay off the site until they have a category (`stack:vendors -- list --pending`).
+- A company list: add an entry to `COMPANY_SOURCES` with a parser and a `minimum`; a run that finds fewer members is rejected so a layout change cannot empty a list.
+
+## Categories
+
+The 49 categories in `STACK_CATEGORIES` start from Ramp's vendor directory (ramp.com/vendors), so a ranking here can be read beside Ramp's spend-based adoption for the same category; the `ramp` field holds the matching slug. Nine are ours, where Ramp has no equivalent: LLM evals, agent tooling, application databases, data pipelines, cloud platforms, workflow engines, payments and billing, compliance, and spend/payroll/HR. A category with no evidence is hidden on the site. Renaming a category id is safe: the next `stack:customers` run reassigns every vendor.

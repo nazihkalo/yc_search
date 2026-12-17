@@ -4,7 +4,7 @@ import { scrapeWebsiteMarkdown } from "../crawl4ai";
 import { fetchScrapeHtml } from "../scrape-http";
 import { ScrapeRateLimitError } from "../scrape-policy";
 import { sha256 } from "../hash";
-import { DISCOVERY_SEEDS, discoveryQueries, looksLikeList, canonicalListUrl, publisherOf, isSupportedListPath } from "./sources";
+import { PUBLISHERS, DISCOVERY_SEEDS, discoveryQueries, looksLikeList, canonicalListUrl, publisherOf, isSupportedListPath } from "./sources";
 import { COMPANY_DISCOVERY_SCHEMA } from "./schema";
 import { EXTRACTION_VERSION, extractLinkedInRanking, extractCompanyList, parsePublisherHtml, isNotAListError, linkedInRankingTitle } from "./extract";
 import { resolveProfileWebsites } from "./profiles";
@@ -96,8 +96,8 @@ export async function runCompanyDiscovery(options: DiscoveryOptions, dependencie
         }
       }
       const pages = (await db.query<{ url: string; kind: "list" | "hub"; content_hash: string | null }>(`
-        SELECT url,kind,content_hash FROM company_list_sources WHERE next_check_at<=NOW()
-        ORDER BY next_check_at,CASE WHEN kind='hub' THEN 0 ELSE 1 END,url LIMIT $1`, [options.pageLimit])).rows;
+        SELECT url,kind,content_hash FROM company_list_sources WHERE next_check_at<=NOW() AND publisher=ANY($2::text[])
+        ORDER BY next_check_at,CASE WHEN kind='hub' THEN 0 ELSE 1 END,url LIMIT $1`, [options.pageLimit, Object.keys(PUBLISHERS)])).rows;
       for (const page of pages) {
         summary.pages++;
         try {

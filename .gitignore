@@ -52,3 +52,4 @@ video/captures/yc-search/.cursorrules
 **/.DS_Store
 .DS_Store
 tmp/
+sites/*/next-env.d.ts
