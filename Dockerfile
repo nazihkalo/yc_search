@@ -55,4 +55,6 @@ EXPOSE 3000
 # begin with /usr/bin/tini -- (this ENTRYPOINT covers plain `docker run`).
 ENTRYPOINT ["/usr/bin/tini", "--"]
 
-CMD ["sh", "-c", "npm run db:migrate && npm run start"]
+# A service without its own start command picks one with START_SCRIPT (an npm
+# script name), so one image serves the app, the stack site and its worker.
+CMD ["sh", "-c", "if [ -n \"$START_SCRIPT\" ]; then exec npm run \"$START_SCRIPT\"; else npm run db:migrate && npm run start; fi"]
