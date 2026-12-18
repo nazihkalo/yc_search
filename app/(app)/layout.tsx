@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { UserButton } from "@clerk/nextjs";
+import { Show, SignUpButton, UserButton } from "@clerk/nextjs";
 
 import { ThemeToggle } from "../../components/theme-toggle";
 
@@ -17,13 +17,26 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </Link>
             <div className="flex items-center gap-3">
               <ThemeToggle />
-              <UserButton
-                appearance={{
-                  elements: {
-                    avatarBox: "size-8 ring-1 ring-border/60",
-                  },
-                }}
-              />
+              <Show when="signed-in">
+                <UserButton
+                  appearance={{
+                    elements: {
+                      avatarBox: "size-8 ring-1 ring-border/60",
+                    },
+                  }}
+                />
+              </Show>
+              {/* Profile pages are public, so visitors from search and AI answers need a way in. */}
+              <Show when="signed-out">
+                <SignUpButton mode="modal">
+                  <button
+                    type="button"
+                    className="h-8 rounded-md bg-foreground px-3 text-sm font-medium text-background transition hover:bg-primary"
+                  >
+                    Search every YC company
+                  </button>
+                </SignUpButton>
+              </Show>
             </div>
           </div>
         </header>

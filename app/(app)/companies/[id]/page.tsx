@@ -1,6 +1,8 @@
 import { DetailAnalytics } from "../../../../components/providers/detail-analytics";
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
+import { Show, SignUpButton } from "@clerk/nextjs";
 import { notFound } from "next/navigation";
 import {
   ArrowLeft,
@@ -24,6 +26,7 @@ import { badgeStyleFor, nodeColorFor } from "../../../../lib/colors";
 import { buildCompanyLinks } from "../../../../lib/company-links";
 import { sourceBadgeTone, sourceLabel } from "../../../../lib/company-source";
 import { getCompanyDetail } from "../../../../lib/company-details";
+import { absoluteUrl, jsonLd, metaDescription } from "../../../../lib/site";
 import {
   extractDescriptionFromMarkdown,
   extractImagesFromMarkdown,
@@ -33,6 +36,27 @@ import {
   SimilarCompaniesPanel,
   SimilarCompaniesSkeleton,
 } from "./similar-companies";
+
+// One database read shared by generateMetadata and the page.
+const loadCompany = cache(getCompanyDetail);
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const companyId = Number((await params).id);
+  const company = Number.isFinite(companyId) ? await loadCompany(companyId) : null;
+  if (!company) return { title: "Company not found | YC Search" };
+  const yc = company.batch ? ` (YC ${company.batch})` : "";
+  const summary = company.one_liner?.trim() || company.long_description?.trim() || "";
+  const description = metaDescription(
+    `${company.name}${yc}${summary ? `: ${summary}` : ""}. Founders, tech stack and similar companies on YC Search.`,
+  );
+  const canonical = `/companies/${companyId}`;
+  return {
+    title: `${company.name}${yc}${summary ? ` – ${metaDescription(summary, 70)}` : ""} | YC Search`,
+    description,
+    alternates: { canonical },
+    openGraph: { title: `${company.name}${yc}`, description, url: canonical, type: "website", siteName: "YC Search" },
+  };
+}
 
 export default async function CompanyPage({
   params,
@@ -50,7 +74,7 @@ export default async function CompanyPage({
 
   const safeReturnTo = returnTo && returnTo.startsWith("/") ? returnTo : "/dashboard";
 
-  const company = await getCompanyDetail(companyId);
+  const company = await loadCompany(companyId);
   if (!company) {
     notFound();
   }
@@ -83,6 +107,20 @@ export default async function CompanyPage({
   return (
     <div className="mx-auto min-h-screen w-full max-w-[1280px] space-y-8 px-4 py-6 sm:px-6 lg:px-8">
       <DetailAnalytics kind="company" id={companyId} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={jsonLd({
+          "@context": "https://schema.org",
+          "@type": "Organization",
+          name: company.name,
+          url: company.website ?? undefined,
+          description: company.one_liner ?? company.long_description ?? undefined,
+          logo: company.small_logo_thumb_url ?? undefined,
+          location: company.all_locations ?? undefined,
+          sameAs: company.url ? [company.url] : undefined,
+          mainEntityOfPage: absoluteUrl(`/companies/${companyId}`),
+        })}
+      />
       <div className="flex items-center justify-between gap-4">
         <Button
           asChild
@@ -142,10 +180,28 @@ export default async function CompanyPage({
             </CardHeader>
             <CardContent className="p-0">
               <div className="relative h-[540px] w-full border-t border-border/50">
-                <CompaniesForceGraphTab
-                  baseQueryString={`focusId=${companyId}&maxNodes=40&k=5`}
-                  returnToPath={`/companies/${companyId}`}
-                />
+                <Show when="signed-in">
+                  <CompaniesForceGraphTab
+                    baseQueryString={`focusId=${companyId}&maxNodes=40&k=5`}
+                    returnToPath={`/companies/${companyId}`}
+                  />
+                </Show>
+                {/* The graph API stays behind sign-in, so a visitor from search sees the way in instead. */}
+                <Show when="signed-out">
+                  <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
+                    <p className="max-w-sm text-sm text-muted-foreground">
+                      Sign up free to explore the map of companies like {company.name}.
+                    </p>
+                    <SignUpButton mode="modal">
+                      <button
+                        type="button"
+                        className="h-9 rounded-md bg-foreground px-4 text-sm font-medium text-background transition hover:bg-primary"
+                      >
+                        Explore the map
+                      </button>
+                    </SignUpButton>
+                  </div>
+                </Show>
               </div>
             </CardContent>
           </Card>

@@ -3,6 +3,14 @@ import { NextResponse } from "next/server";
 
 const isPublicRoute = createRouteMatcher([
   "/",
+  // Public profile pages and the files crawlers read, so AI engines and search can see and cite them.
+  "/companies/(.*)",
+  "/founders/(.*)",
+  "/vendors/(.*)",
+  "/robots.txt",
+  "/sitemap.xml",
+  "/sitemaps/(.*)",
+  "/llms.txt",
   "/sign-in(.*)",
   "/sign-up(.*)",
   "/api/webhooks/clerk(.*)",
