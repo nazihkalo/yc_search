@@ -144,6 +144,10 @@ ALTER TABLE companies ADD COLUMN IF NOT EXISTS source_year INTEGER;
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS source_list_name TEXT;
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS founded_year INTEGER;
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS funding TEXT;
+-- Free estimates from scripts/backfill-free-company-facts.ts; founded_year stays for sourced values.
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS founded_year_estimate INTEGER;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS founded_year_estimate_source TEXT;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS site_description_checked_at TIMESTAMPTZ;
 
 ALTER TABLE sync_runs ADD COLUMN IF NOT EXISTS website_scrape_requested INTEGER;
 ALTER TABLE sync_runs ADD COLUMN IF NOT EXISTS website_scrape_success INTEGER;
