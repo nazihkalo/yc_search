@@ -65,8 +65,8 @@ console.log(JSON.stringify({id:request.id,success:true,markdown:document,text:do
       for await (const chunk of req) body += chunk;
       const request = JSON.parse(body);
       validationModels.add(request.model);
-      // Like the real API: newer models refuse any temperature but the default.
-      if (!/^gpt-4/.test(request.model) && request.temperature !== undefined && request.temperature !== 1) {
+      // Like the real API for newer models: any temperature but the default is refused.
+      if (request.temperature !== undefined && request.temperature !== 1) {
         res.statusCode = 400;
         res.setHeader("content-type", "application/json");
         res.end(JSON.stringify({ error: { message: "Unsupported value: 'temperature' does not support 0 with this model. Only the default (1) value is supported.", type: "invalid_request_error", param: "temperature", code: "unsupported_value" } }));
