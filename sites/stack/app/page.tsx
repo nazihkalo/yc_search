@@ -5,6 +5,7 @@ import { STACK_CATEGORIES } from "../../../lib/stack/providers";
 import { getCohorts, getMostDocumented, getVendors, validCohort, type VendorRow } from "../../../lib/stack/queries";
 import { Cohorts } from "../components/cohorts";
 import { Logo } from "../components/logo";
+import { groupAnchor, Rail } from "../components/rail";
 import { BRAND } from "../brand";
 import { companyHref, hostOf, plural, vendorHref, withCohort } from "../links";
 
@@ -30,10 +31,16 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
         <p>{plural(total, "company", "companies")} and {plural(vendors.length, "tool")}. Sources are subprocessor lists, customer stories and vendors’ customer pages.</p>
       </section>
       <Cohorts cohorts={cohorts} current={cohort} path="/" />
+      <nav className="jump" aria-label="Category groups">
+        {groups.filter((group) => STACK_CATEGORIES.some((category) => category.group === group && byCategory.has(category.id))).map((group) => <a key={group} href={`#${groupAnchor(group)}`}>{group}</a>)}
+      </nav>
+      <div className="browse">
+      <Rail counts={new Map([...byCategory].map(([id, rows]) => [id, rows.length]))} cohort={cohort} />
+      <div>
       {groups.map((group) => {
         const categories = STACK_CATEGORIES.filter((category) => category.group === group && byCategory.has(category.id));
         return categories.length ? (
-          <section key={group} className="group">
+          <section key={group} className="group" id={groupAnchor(group)}>
             <h2>{group}</h2>
             <div className="sheet">
               {categories.map((category) => {
@@ -70,6 +77,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
           </ul>
         </section>
       ) : null}
+      </div>
+      </div>
     </>
   );
 }

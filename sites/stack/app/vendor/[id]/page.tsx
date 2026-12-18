@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 
-import { categoryById, getVendor, resolveAddress } from "../../../../../lib/stack/queries";
+import { categoryById, getCompanyTags, getVendor, resolveAddress } from "../../../../../lib/stack/queries";
+import { CompanyFilter } from "../../../components/company-filter";
 import { EvidenceLinks } from "../../../components/evidence";
 import { Logo } from "../../../components/logo";
 import { companyHref, hostOf, idFromToken, plural, vendorHref } from "../../../links";
@@ -25,6 +26,8 @@ export default async function VendorPage({ params }: Props) {
   const vendor = await load((await params).id);
   if (!vendor) notFound();
   const category = vendor.category ? categoryById(vendor.category) : null;
+  const { tags, byCompany } = await getCompanyTags(vendor.id);
+  const labels = new Map(tags.map((tag) => [tag.id, tag.label]));
   return (
     <>
       <section className="intro entity">
@@ -39,18 +42,16 @@ export default async function VendorPage({ params }: Props) {
         <section>
           <h2>Companies</h2>
           {vendor.companies.length ? (
-            <table className="ledger">
-              <thead><tr><th scope="col">Company</th><th scope="col">What it does</th><th scope="col">Evidence</th></tr></thead>
-              <tbody>
-                {vendor.companies.map((company) => (
-                  <tr key={company.id}>
-                    <th scope="row"><Link href={companyHref(company)}><Logo domain={hostOf(company.website)} />{company.name}</Link></th>
-                    <td>{company.one_liner}</td>
-                    <td><EvidenceLinks evidence={company.evidence} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <CompanyFilter noun={vendor.name} tags={tags}
+              meta={vendor.companies.map((company) => ({ name: company.name, tags: byCompany.get(company.id) ?? [] }))}
+              rows={vendor.companies.map((company) => (
+                <tr key={company.id}>
+                  <th scope="row"><Link href={companyHref(company)}><Logo domain={hostOf(company.website)} />{company.name}</Link></th>
+                  <td>{company.one_liner}
+                    <span className="tags">{(byCompany.get(company.id) ?? []).filter((tag) => tag.startsWith("sector:")).slice(0, 3).map((tag) => <span key={tag}>{labels.get(tag)}</span>)}</span></td>
+                  <td><EvidenceLinks evidence={company.evidence} /></td>
+                </tr>
+              ))} />
           ) : <p className="empty">No indexed company is linked to {vendor.name} yet.</p>}
         </section>
         <aside>

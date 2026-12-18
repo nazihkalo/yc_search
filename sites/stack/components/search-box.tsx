@@ -7,7 +7,7 @@ import type { SearchHit } from "../../../lib/stack/queries";
 import { companyHref, companyToken, hostOf, plural, vendorHref } from "../links";
 import { Logo } from "./logo";
 
-/** Site search, or a company picker when `compareWith` holds the current selection. */
+/** An inline search, used as the company picker on the compare page when `compareWith` holds the current selection. */
 export function SearchBox({ compareWith }: { compareWith?: string[] }) {
   const router = useRouter();
   const listId = useId();
@@ -24,14 +24,14 @@ export function SearchBox({ compareWith }: { compareWith?: string[] }) {
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const response = await fetch(`/api/search?q=${encodeURIComponent(term)}`, { signal: controller.signal });
+        const response = await fetch(`/api/search?q=${encodeURIComponent(term)}${picking ? "&type=company" : ""}`, { signal: controller.signal });
         if (!response.ok) throw new Error("Search failed");
         setResult({ term, hits: await response.json(), failed: false });
         setActive(0);
       } catch { if (!controller.signal.aborted) setResult({ term, hits: [], failed: true }); }
     }, 140);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [term]);
+  }, [term, picking]);
 
   const hits = (result?.hits ?? []).filter((hit) => !picking || hit.type === "company");
   const go = (hit: SearchHit | undefined) => {

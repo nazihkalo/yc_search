@@ -158,17 +158,21 @@ export async function getCompanies(ids: number[]) {
   return ids.map((id) => rows.find((row) => row.id === id)).filter((row): row is CompanyRef => Boolean(row));
 }
 
-export type SearchHit = { type: "company" | "vendor"; id: number; name: string; slug: string | null; domain: string | null; count: number };
-export async function searchGraph(text: string): Promise<SearchHit[]> {
+export type SearchHit = { type: "company" | "vendor"; id: number; name: string; slug: string | null; domain: string | null; count: number; category: string | null };
+/** Tools and companies whose name starts with the text, or has a word that does. `only` narrows to one kind. */
+export async function searchGraph(text: string, only: SearchHit["type"] | null = null): Promise<SearchHit[]> {
   const term = text.trim().toLowerCase().slice(0, 60);
   if (!term) return [];
   const like = `${term.replace(/[\\%_]/g, "\\$&")}%`;
-  return query<SearchHit>(`SELECT * FROM (
-      SELECT 'vendor' AS type, v.id::int AS id, v.canonical_name AS name, ${V_SLUG}, v.domain, COUNT(DISTINCT e.company_id)::int AS count FROM vendors v JOIN stack_edges e ON e.vendor_id = v.id
-        WHERE LOWER(v.canonical_name) LIKE @like OR LOWER(v.canonical_name) LIKE @inner GROUP BY v.id
-      UNION ALL SELECT 'company', c.id, c.name, ${slugOf("company", "c")}, c.website, COUNT(DISTINCT e.vendor_id)::int FROM companies c JOIN stack_edges e ON e.company_id = c.id
-        WHERE LOWER(c.name) LIKE @like OR LOWER(c.name) LIKE @inner GROUP BY c.id) hits
-    ORDER BY (LOWER(name) = @term) DESC, count DESC, name LIMIT 12`, { like, inner: `% ${like}`, term });
+  // Searching everything keeps the best few of each kind, so a common prefix cannot fill the list with one kind.
+  return query<SearchHit>(`SELECT type, id, name, slug, domain, count, category FROM (
+    SELECT hits.*, ROW_NUMBER() OVER (PARTITION BY type ORDER BY (LOWER(name) = @term) DESC, count DESC, name) AS position FROM (
+      SELECT 'vendor' AS type, v.id::int AS id, v.canonical_name AS name, ${V_SLUG}, v.domain, COUNT(DISTINCT e.company_id)::int AS count, v.stack_category AS category FROM vendors v JOIN stack_edges e ON e.vendor_id = v.id
+        WHERE (LOWER(v.canonical_name) LIKE @like OR LOWER(v.canonical_name) LIKE @inner) AND (@only::text IS NULL OR @only = 'vendor') GROUP BY v.id
+      UNION ALL SELECT 'company', c.id, c.name, ${slugOf("company", "c")}, c.website, COUNT(DISTINCT e.vendor_id)::int, NULL FROM companies c JOIN stack_edges e ON e.company_id = c.id
+        WHERE (LOWER(c.name) LIKE @like OR LOWER(c.name) LIKE @inner) AND (@only::text IS NULL OR @only = 'company') GROUP BY c.id) hits) ranked
+    WHERE position <= CASE WHEN @only::text IS NULL THEN 6 ELSE 12 END
+    ORDER BY (LOWER(name) = @term) DESC, count DESC, name`, { like, inner: `% ${like}`, term, only });
 }
 
 export async function getCoverage() {
@@ -243,4 +247,32 @@ export async function resolveAddress(kind: "company" | "vendor", token: string, 
   if (kind === "vendor") id = Number((await queryOne<{ id: string }>("SELECT COALESCE(stack_merged_into, id) AS id FROM vendors WHERE id = @id", { id }))?.id ?? id);
   const slug = (await queryOne<{ slug: string }>("SELECT slug FROM stack_slugs WHERE kind = @kind AND entity_id = @id AND current", { kind, id }))?.slug ?? null;
   return { id, redirect: slug && slug !== token ? slug : null };
+}
+
+/** How many tools each category holds, for the category menu. */
+export async function getCategoryCounts() {
+  const rows = await query<{ id: string; n: number }>(`SELECT v.stack_category AS id, COUNT(DISTINCT v.id)::int AS n FROM stack_edges e JOIN vendors v ON v.id = e.vendor_id
+    WHERE v.stack_category IS NOT NULL GROUP BY 1`);
+  return new Map(rows.map((row) => [row.id, row.n]));
+}
+
+export type CompanyTag = { id: string; label: string; kind: "sector" | "list"; companies: number };
+/** What the companies using one vendor are: their sectors and the lists they appear on, to filter that vendor's page. */
+export async function getCompanyTags(vendorId: number) {
+  const rows = await query<{ id: number; tag: string }>(`
+    WITH users AS (SELECT DISTINCT company_id AS id FROM stack_edges WHERE vendor_id = @vendorId)
+    SELECT u.id, 'sector:' || cs.sector AS tag FROM users u JOIN stack_company_sectors cs ON cs.company_id = u.id
+    UNION SELECT u.id, ls.publisher FROM users u JOIN company_list_memberships lm ON lm.company_id = u.id JOIN company_list_sources ls ON ls.url = lm.source_url
+    UNION SELECT u.id, 'yc' FROM users u JOIN companies c ON c.id = u.id WHERE c.source_kind = 'yc'`, { vendorId });
+  const label = (tag: string) => (tag.startsWith("sector:") ? sectorLabel(tag.slice(7)) : tag === "yc" ? "Y Combinator" : COHORT_LABEL[tag]) ?? null;
+  const byCompany = new Map<number, string[]>();
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    if (!label(row.tag)) continue;
+    byCompany.set(row.id, [...(byCompany.get(row.id) ?? []), row.tag]);
+    counts.set(row.tag, (counts.get(row.tag) ?? 0) + 1);
+  }
+  const tags = [...counts].map(([id, companies]): CompanyTag => ({ id, label: label(id)!, kind: id.startsWith("sector:") ? "sector" : "list", companies }))
+    .sort((a, b) => b.companies - a.companies || a.label.localeCompare(b.label));
+  return { tags, byCompany };
 }

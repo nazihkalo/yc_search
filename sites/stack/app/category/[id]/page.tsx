@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { categoryById, getCohorts, getVendorExamples, getVendors, validCohort } from "../../../../../lib/stack/queries";
+import { categoryById, getCategoryCounts, getCohorts, getVendorExamples, getVendors, validCohort } from "../../../../../lib/stack/queries";
 import { Cohorts } from "../../../components/cohorts";
 import { Logo } from "../../../components/logo";
+import { Rail } from "../../../components/rail";
 import { companyHref, plural, vendorHref, withCohort } from "../../../links";
 
 export const dynamic = "force-dynamic";
@@ -19,11 +20,13 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   const category = categoryById((await params).id);
   if (!category) notFound();
   const cohort = validCohort((await searchParams).cohort);
-  const [cohorts, vendors, examples] = await Promise.all([getCohorts(), getVendors(cohort, category.id), getVendorExamples(cohort, category.id, 8)]);
+  const [cohorts, vendors, examples, counts] = await Promise.all([getCohorts(), getVendors(cohort, category.id), getVendorExamples(cohort, category.id, 8), getCategoryCounts()]);
   return (
     <>
       <section className="intro"><h1>{category.label}</h1><p>Ranked by the number of companies with public evidence of use. <Link href={withCohort("/", `sector:tool:${category.id}`)}>See what these vendors use themselves</Link>.</p></section>
       <Cohorts cohorts={cohorts} current={cohort} path={`/category/${category.id}`} />
+      <div className="browse">
+      <Rail counts={counts} cohort={cohort} current={category.id} />
       {vendors.length ? (
         <ol className="ranking">
           {vendors.map((vendor) => {
@@ -39,6 +42,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
           })}
         </ol>
       ) : <p className="empty">No public evidence in this category for this group yet. <Link href={withCohort(`/category/${category.id}`, "all")}>Show all companies</Link></p>}
+      </div>
     </>
   );
 }
