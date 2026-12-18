@@ -12,7 +12,7 @@ type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ cohort?:
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const category = categoryById((await params).id);
-  return category ? { title: category.label, description: `${category.label} used by leading technology companies, ranked by public evidence.` } : {};
+  return category ? { title: `${category.label} used by leading companies`, description: `${category.label} used by leading technology companies, ranked by public evidence.`, alternates: { canonical: `/category/${category.id}` } } : {};
 }
 
 export default async function CategoryPage({ params, searchParams }: Props) {

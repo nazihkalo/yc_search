@@ -14,7 +14,7 @@ const load = cache(async (token: string) => { const id = idFromToken(token); ret
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const vendor = await load((await params).id);
-  return vendor ? { title: `Who uses ${vendor.name}`, description: `${plural(vendor.companies.length, "company", "companies")} with public evidence of using ${vendor.name}, and what they run beside it.` } : {};
+  return vendor ? { title: `Who uses ${vendor.name}`, description: `${plural(vendor.companies.length, "company", "companies")} with public evidence of using ${vendor.name}, and what they run beside it.`, alternates: { canonical: vendorHref(vendor) } } : {};
 }
 
 export default async function VendorPage({ params }: Props) {

@@ -3,12 +3,14 @@ import { Archivo } from "next/font/google";
 import Link from "next/link";
 
 import { SearchBox } from "../components/search-box";
-import { BRAND } from "../brand";
+import { BRAND, SITE_URL } from "../brand";
 import "./globals.css";
 
 const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-archivo" });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
+  openGraph: { siteName: BRAND.name, type: "website" },
   title: { default: `${BRAND.name}: ${BRAND.tagline.toLowerCase()}`, template: `%s | ${BRAND.name}` },
   description: "The databases, models, infrastructure and tools used by leading AI and technology companies, with a public source for every entry.",
 };

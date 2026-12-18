@@ -4,18 +4,36 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 
 import { STACK_CATEGORIES } from "../../../../../lib/stack/providers";
+import { ABSENCE_NOTE, companyFaq, stackSummary, topicQuestion } from "../../../../../lib/stack/article";
 import { getCompany } from "../../../../../lib/stack/queries";
+import { topicsForCategories } from "../../../../../lib/stack/topics";
+import { SITE_URL } from "../../../brand";
+import { JsonLd, breadcrumbData, faqData } from "../../../components/json-ld";
 import { EvidenceLinks } from "../../../components/evidence";
 import { Logo } from "../../../components/logo";
-import { companyHref, companyToken, hostOf, idFromToken, plural, vendorHref } from "../../../links";
+import { companyHref, companyToken, companyTopicHref, hostOf, idFromToken, plural, vendorHref } from "../../../links";
 
 export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ id: string }> };
-const load = cache(async (token: string) => { const id = idFromToken(token); return id ? getCompany(id) : null; });
+const load = cache(async (token: string) => {
+  const id = idFromToken(token);
+  const company = id ? await getCompany(id) : null;
+  if (!company) return null;
+  const categories = company.stack.map((tool) => tool.category).filter((category): category is NonNullable<typeof category> => Boolean(category));
+  const topics = topicsForCategories(categories).map((topic) => ({ topic, tools: company.stack.filter((tool) => tool.category && (topic.categories as string[]).includes(tool.category)) }));
+  const areas = [...new Set(STACK_CATEGORIES.map((category) => category.group))].map((group) => ({
+    label: group, tools: company.stack.filter((tool) => STACK_CATEGORIES.some((category) => category.group === group && category.id === tool.category)).map((tool) => tool.name),
+  })).filter((area) => area.tools.length);
+  return { ...company, topics, summary: stackSummary(company.name, company.stack.length, areas), faq: companyFaq(company.name, company.stack.length, topics) };
+});
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const company = await load((await params).id);
-  return company ? { title: `${company.name} tech stack`, description: `${plural(company.stack.length, "tool")} used by ${company.name}, with a public source for each.` } : {};
+  if (!company) return {};
+  const title = `What ${company.name} uses: tech stack and tools`;
+  // Thin pages stay reachable but out of the index until a source names a tool.
+  return { title, description: company.summary, alternates: { canonical: companyHref(company) }, openGraph: { title, description: company.summary, url: companyHref(company) },
+    robots: company.stack.length ? undefined : { index: false } };
 }
 
 export default async function CompanyPage({ params }: Props) {
@@ -26,11 +44,14 @@ export default async function CompanyPage({ params }: Props) {
     { id: "other", label: "Other vendors", tools: company.stack.filter((tool) => !tool.category) }].filter((section) => section.tools.length);
   return (
     <>
+      {company.faq.length ? <JsonLd data={faqData(company.faq)} /> : null}
+      <JsonLd data={breadcrumbData([{ name: "Home", url: SITE_URL }, { name: company.name, url: SITE_URL + companyHref(company) }])} />
       <section className="intro entity">
         <Logo domain={host} size={48} />
         <div>
-          <h1>{company.name}</h1>
+          <h1>What {company.name} uses</h1>
           <p>{company.one_liner ? `${company.one_liner.replace(/\.$/, "")}. ` : ""}{host ? <a href={`https://${host}`} target="_blank" rel="noopener noreferrer">{host}</a> : null}</p>
+          <p>{company.summary}{company.stack.length ? ` ${ABSENCE_NOTE(company.name)}` : ""}</p>
           {company.sectors.length ? <p className="sectors">{company.sectors.map((sector) => <Link key={sector.id} href={`/?cohort=${encodeURIComponent(`sector:${sector.id}`)}`} title={`What ${sector.label} companies use`}>{sector.label}</Link>)}</p> : null}
         </div>
         <Link className="button" href={`/compare?c=${companyToken(company)}`}>Compare stack</Link>
@@ -56,6 +77,14 @@ export default async function CompanyPage({ params }: Props) {
           ) : <p className="empty">No public evidence found for {company.name} yet.</p>}
         </section>
         <aside>
+          {company.topics.length ? (
+            <>
+              <h2>By topic</h2>
+              <ul className="lists">{company.topics.map(({ topic, tools }) => (
+                <li key={topic.slug}><Link href={companyTopicHref(company, topic)}>{topicQuestion(topic, company.name)}</Link> <span className="count">{tools.length}</span></li>
+              ))}</ul>
+            </>
+          ) : null}
           {company.asVendor ? <p className="note">{company.name} is also a tool in this index, <Link href={vendorHref({ id: company.asVendor.id, name: company.name })}>used by {plural(company.asVendor.companies, "company", "companies")}</Link>.</p> : null}
           {company.similar.length ? (
             <>

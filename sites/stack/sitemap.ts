@@ -1,0 +1,42 @@
+import { getSitemapRows } from "../../lib/stack/queries";
+import { STACK_CATEGORIES } from "../../lib/stack/providers";
+import { topicsForCategories } from "../../lib/stack/topics";
+import { SITE_URL } from "./brand";
+import { companyHref, companyTopicHref, vendorHref } from "./links";
+
+// The sitemap is read from the live graph on each request: a company that gains
+// a tool gains its topic pages here, with no build or deploy.
+
+/** Well under the protocol's 50,000 URLs per file, so a file stays fast to serve. */
+export const SITEMAP_PAGE = 10_000;
+
+type Entry = { path: string; updated?: Date };
+
+export async function sitemapEntries(): Promise<Entry[]> {
+  const { companies, vendors, categories } = await getSitemapRows();
+  const known = new Set<string>(STACK_CATEGORIES.map((category) => category.id));
+  return [
+    { path: "/" }, { path: "/method" },
+    ...categories.filter((category) => known.has(category.id)).map((category) => ({ path: `/category/${category.id}`, updated: category.updated })),
+    ...vendors.map((vendor) => ({ path: vendorHref(vendor), updated: vendor.updated })),
+    ...companies.flatMap((company) => [
+      { path: companyHref(company), updated: company.updated },
+      ...topicsForCategories(company.categories).map((topic) => ({ path: companyTopicHref(company, topic), updated: company.updated })),
+    ]),
+  ];
+}
+
+const escapeXml = (text: string) => text.replace(/[<>&'"]/g, (char) => `&#${char.charCodeAt(0)};`);
+const xml = (body: string) => new Response(`<?xml version="1.0" encoding="UTF-8"?>\n${body}`, {
+  headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" },
+});
+
+export function sitemapIndex(parts: number) {
+  const items = Array.from({ length: parts }, (_, part) => `<sitemap><loc>${SITE_URL}/sitemaps/${part}.xml</loc></sitemap>`).join("");
+  return xml(`<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${items}</sitemapindex>`);
+}
+
+export function sitemapPart(entries: Entry[]) {
+  const items = entries.map((entry) => `<url><loc>${escapeXml(SITE_URL + entry.path)}</loc>${entry.updated ? `<lastmod>${entry.updated.toISOString()}</lastmod>` : ""}</url>`).join("");
+  return xml(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${items}</urlset>`);
+}
