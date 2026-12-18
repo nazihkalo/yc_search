@@ -648,6 +648,10 @@ async function recordVendorCandidateRejection(
   }, client);
 }
 
+export function acceptsTemperature(model: string) {
+  return /^(gpt-4|gpt-3\.5)/.test(model);
+}
+
 async function validateVendorWithLlm(company: VendorCandidate, mention: VendorMention) {
   const model = getVendorValidationModel();
   const cacheKey = sha256(JSON.stringify({ version: 3, company: company.id, website: company.website,
@@ -683,7 +687,9 @@ async function validateVendorWithLlm(company: VendorCandidate, mention: VendorMe
         },
       },
     },
-    temperature: 0,
+    // gpt-4-era models take temperature 0 for steadier answers. Newer ones
+    // (gpt-5, gpt-6, o-series) refuse any value but the default, with a 400.
+    ...(acceptsTemperature(model) ? { temperature: 0 } : {}),
     messages: [
       {
         role: "system",
