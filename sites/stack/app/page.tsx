@@ -24,7 +24,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
     <>
       <section className="intro">
         <h1>{heading}</h1>
-        <p>{plural(total, "company", "companies")} and {plural(vendors.length, "tool")}, each link backed by a public source: a subprocessor list, a customer story or a vendor’s customer page.</p>
+        <p>{plural(total, "company", "companies")} and {plural(vendors.length, "tool")}. Sources are subprocessor lists, customer stories and vendors’ customer pages.</p>
       </section>
       <Cohorts cohorts={cohorts} current={cohort} path="/" />
       {groups.map((group) => {
