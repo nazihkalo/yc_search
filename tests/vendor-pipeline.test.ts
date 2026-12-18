@@ -10,7 +10,8 @@ import { closeScrapeBrowsers } from "../lib/scrape-browser";
 import { closeDb, execute, initializeDatabase, query, queryOne, withTransaction } from "../lib/db";
 import { claimVendorJob, completeVendorJob, enqueueVendorJobs, failVendorJob, lockVendorJob, renewVendorLease } from "../lib/vendor-jobs";
 import { createVendorPilot, getVendorPilotReport } from "../lib/vendor-pilot";
-import { enrichCompanyVendors } from "../scripts/enrich-company-vendors";
+import { enrichCompanyVendors, upsertVendor } from "../scripts/enrich-company-vendors";
+import { normalizeVendorName, type VendorMention } from "../lib/vendor-intelligence";
 
 const testUrl = process.env.VENDOR_TEST_DATABASE_URL;
 const schema = `vendor_test_${randomUUID().replaceAll("-", "")}`;
@@ -26,6 +27,8 @@ let validationCalls = 0;
 const validationModels = new Set<string>();
 let documentStatus = 200;
 let modelDelayMs = 0;
+// Names the validator gives instead of the proposed one, as gpt models do.
+let canonicalOverrides: Record<string, string> = {};
 
 before(async () => {
   if (!testUrl || !["127.0.0.1", "localhost", "[::1]"].includes(new URL(testUrl).hostname)) {
@@ -79,7 +82,7 @@ console.log(JSON.stringify({id:request.id,success:true,markdown:document,text:do
         is_vendor_entity: true,
         relationship_supported: validationMode === "accept" || (validationMode === "context" &&
           /sub-?processors?|service providers?/i.test(`${candidate.evidence_snippet} ${candidate.list_context?.list_introduction ?? ""}`)),
-        canonical_name: candidate.proposed_canonical_name, category: candidate.proposed_category,
+        canonical_name: canonicalOverrides[candidate.proposed_canonical_name] ?? candidate.proposed_canonical_name, category: candidate.proposed_category,
         confidence: 0.9, reason: "fixture evidence decision",
       }) } }], usage: { prompt_tokens: 12, completion_tokens: 5 } }));
       return;
@@ -105,6 +108,7 @@ beforeEach(async () => {
   await execute("TRUNCATE companies, vendors, vendor_validation_cache CASCADE");
   validationMode = "accept";
   modelDelayMs = 0;
+  canonicalOverrides = {};
   delete process.env.VENDOR_COMPANY_TIMEOUT_MS;
   delete process.env.VENDOR_FIXTURE_CRAWLER_FAIL;
   validationCalls = 0;
@@ -373,4 +377,54 @@ test("Retry-After survives job failure and delays the durable retry", async () =
   await failVendorJob(job, "Publisher rate limited", { retry_after_seconds: 120 });
   const row = await queryOne<{ delay: number }>("SELECT EXTRACT(EPOCH FROM available_at-NOW())::int AS delay FROM vendor_jobs");
   assert.ok(row && row.delay >= 119 && row.delay <= 120);
+});
+
+test("a vendor named like one row but holding another row's domain resolves to the domain's row", async () => {
+  // Production, 2026-12-18: "AWS" (no domain) and "Amazon Web Services"
+  // (aws.amazon.com) are separate rows. The validator renamed the seed
+  // "Amazon Web Services" to "AWS", the lookup took the name's row and gave
+  // it the domain, and idx_vendors_domain_unique failed the whole run.
+  await execute("INSERT INTO vendors (canonical_name, normalized_name, domain) VALUES ('AWS', 'aws', NULL)");
+  const owner = await queryOne<{ id: string }>(
+    "INSERT INTO vendors (canonical_name, normalized_name, domain) VALUES ('Amazon Web Services', 'amazon web services', 'aws.amazon.com') RETURNING id");
+  canonicalOverrides = { "Amazon Web Services": "AWS" };
+  await company(1);
+  const result = await enrichCompanyVendors({ limit: 1 });
+  assert.equal(result.failureCount, 0);
+  const linked = await query<{ vendor_id: string; canonical_name: string; domain: string | null }>(
+    "SELECT cv.vendor_id, v.canonical_name, v.domain FROM company_vendors cv JOIN vendors v ON v.id = cv.vendor_id WHERE cv.raw_vendor_name = 'Amazon Web Services'");
+  assert.equal(linked.length, 1);
+  assert.equal(linked[0].vendor_id, owner!.id);
+  assert.equal(linked[0].canonical_name, "Amazon Web Services", "a different name must not rename the domain's row");
+  assert.equal((await queryOne<{ domain: string | null }>("SELECT domain FROM vendors WHERE normalized_name = 'aws'"))?.domain, null);
+});
+
+test("two lanes adding the same new domain under different names share one vendor", async () => {
+  const mention = (name: string): VendorMention => ({
+    rawName: name, canonicalName: name, normalizedName: normalizeVendorName(name), domain: "racevendor.io",
+    category: "other", aliases: [], relationshipType: "subprocessor", confidence: 0.9,
+    evidenceUrl: `${origin}/subprocessors`, sourceType: "subprocessor_page", evidenceSnippet: name,
+  });
+  let markInserted!: () => void;
+  const inserted = new Promise<void>((resolve) => { markInserted = resolve; });
+  let releaseFirst!: () => void;
+  const firstHeld = new Promise<void>((resolve) => { releaseFirst = resolve; });
+  const first = withTransaction(async (client) => {
+    const id = await upsertVendor(mention("Race Vendor"), client);
+    markInserted();
+    await firstHeld;
+    return id;
+  });
+  await inserted;
+  // The second lane looks up before the first commits, so its insert waits on the index.
+  const second = withTransaction((client) => upsertVendor(mention("Race Vendor Platform"), client));
+  for (let i = 0; i < 100; i++) {
+    const waiting = await admin.query("SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()");
+    if (waiting.rowCount) break;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  releaseFirst();
+  const [a, b] = await Promise.all([first, second]);
+  assert.equal(b, a);
+  assert.equal((await query("SELECT * FROM vendors WHERE domain = 'racevendor.io'")).length, 1);
 });

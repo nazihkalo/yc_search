@@ -582,6 +582,9 @@ async function findExistingVendor(mention: VendorMention, client?: Parameters<ty
     FROM vendors
     WHERE normalized_name = @normalized_name
       OR (@domain::text IS NOT NULL AND domain = @domain::text)
+    -- Only one row may hold a domain (idx_vendors_domain_unique), so a row
+    -- that already holds it wins over another that only shares the name.
+    ORDER BY (domain = @domain::text) IS TRUE DESC, id
     LIMIT 1
   `, {
     normalized_name: mention.normalizedName,
@@ -802,7 +805,29 @@ async function vetVendorMentionForUpsert(company: VendorCandidate, mention: Vend
   }
 }
 
-async function upsertVendor(mention: VendorMention, client: Parameters<typeof queryOne>[2]) {
+function isUniqueViolation(error: unknown) {
+  return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "23505";
+}
+
+// Runs inside the company's transaction. Another worker lane can commit a
+// vendor with the same domain or name between our lookup and our write; the
+// write then fails on a unique index, so undo it to the savepoint and look
+// again, which finds that lane's row.
+export async function upsertVendor(mention: VendorMention, client: Parameters<typeof queryOne>[2]) {
+  for (let attempt = 1; ; attempt++) {
+    await execute("SAVEPOINT upsert_vendor", {}, client);
+    try {
+      const id = await writeVendor(mention, client);
+      await execute("RELEASE SAVEPOINT upsert_vendor", {}, client);
+      return id;
+    } catch (error) {
+      await execute("ROLLBACK TO SAVEPOINT upsert_vendor", {}, client);
+      if (attempt >= 2 || !isUniqueViolation(error)) throw error;
+    }
+  }
+}
+
+async function writeVendor(mention: VendorMention, client: Parameters<typeof queryOne>[2]) {
   const domain = mention.domain ? normalizeDomain(mention.domain) : null;
   const existing = await findExistingVendor(mention, client);
 
@@ -810,7 +835,8 @@ async function upsertVendor(mention: VendorMention, client: Parameters<typeof qu
     await execute(`
       UPDATE vendors
       SET
-        canonical_name = @canonical_name,
+        -- A row found by its domain under another name keeps its own name.
+        canonical_name = CASE WHEN normalized_name = @normalized_name THEN @canonical_name ELSE canonical_name END,
         domain = COALESCE(vendors.domain, @domain::text),
         category = @category,
         aliases = @aliases::jsonb,
@@ -819,6 +845,7 @@ async function upsertVendor(mention: VendorMention, client: Parameters<typeof qu
     `, {
       id: Number(existing.id),
       canonical_name: mention.canonicalName,
+      normalized_name: mention.normalizedName,
       domain,
       category: mention.category,
       aliases: JSON.stringify(mention.aliases),
