@@ -25,7 +25,7 @@ async function main() {
   const batchSize = args.includes("--continuous") ? Math.max(limit, getVendorEnrichmentConcurrency() * 25) : limit;
   let stopping = false;
   const stop = new AbortController();
-  // On a deploy Railway sends SIGTERM and waits drainingSeconds (railway.vendor-worker.json)
+  // On a deploy Railway sends SIGTERM and waits drainingSeconds (set in railway.json, the config file every service reads)
   // before killing the container. Claim nothing new and let companies in progress finish
   // (each is capped at VENDOR_COMPANY_TIMEOUT_MS), so their leases are not left to expire.
   const handleStop = () => {

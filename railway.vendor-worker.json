@@ -1,22 +1,11 @@
 {
   "$schema": "https://railway.com/railway.schema.json",
   "build": {
-    "builder": "DOCKERFILE",
-    "watchPatterns": [
-      "lib/**",
-      "db/**",
-      "scripts/**",
-      "Dockerfile",
-      "package.json",
-      "package-lock.json",
-      "requirements-crawl4ai.txt",
-      "railway.vendor-worker.json"
-    ]
+    "builder": "DOCKERFILE"
   },
   "deploy": {
     "startCommand": "/usr/bin/tini -- npm run vendor:worker -- --continuous --limit=25",
     "restartPolicyType": "ON_FAILURE",
-    "restartPolicyMaxRetries": 10,
-    "drainingSeconds": 210
+    "restartPolicyMaxRetries": 10
   }
 }
