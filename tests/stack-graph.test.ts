@@ -11,7 +11,7 @@ import { crawlProviderIndex, crawlStory, promoteCustomers, resolveEvidence, stor
 import { addVendor, crawlHealth, discoverVendors, expandGraph, forceDue, runJob, scheduleJobs } from "../lib/stack/jobs";
 import { classifyCompanies, classifySectors, descriptionFromHtml } from "../lib/stack/sectors";
 import { getCohorts, getStack, getVendor, validCohort } from "../lib/stack/queries";
-import { mergeDuplicateVendors, nameParts, planMerges, type MergeVendor } from "../lib/stack/merge";
+import { mergeDuplicateVendors, nameParts, overrideVendor, planMerges, type MergeVendor } from "../lib/stack/merge";
 import { scoreCustomerPage } from "../lib/stack/probe";
 import { claim, complete, enqueue, fail, renew } from "../lib/stack/queue";
 import { COMPANY_SOURCES, dedupeMembers, websiteFromDetail } from "../lib/stack/portfolios";
@@ -473,6 +473,24 @@ dbTest("merged spellings count once under the vendor they belong to, and can be 
   assert.equal((await getVendor(anthropic))!.companies.length, 3);
   assert.deepEqual((await getStack(1)).map((tool) => [tool.name, tool.evidence.length]), [["Anthropic", 2]]);
   assert.deepEqual(await mergeDuplicateVendors(), { merged: 1, changed: 0 });
+
+  // Why it was folded is on record, and the record is not rewritten when nothing moved.
+  const record = async () => (await db.query("SELECT vendor_id::int AS vendor, target_id::int AS target, relation, method FROM stack_entity_links ORDER BY vendor_id")).rows;
+  assert.deepEqual(await record(), [{ vendor: variant, target: anthropic, relation: "same", method: "name" }]);
+  // A person's decision wins: kept apart, the spelling counts on its own until it is handed back to the rules.
+  assert.deepEqual(await overrideVendor("Anthropic, PBC", null, "same", "testing"), { vendor: { id: variant, name: "Anthropic, PBC" }, merged: 0, changed: 1 });
+  assert.deepEqual(await count(), { Anthropic: 1 });
+  assert.deepEqual(await mergeDuplicateVendors(), { merged: 0, changed: 0 });
+  assert.deepEqual(await record(), [{ vendor: variant, target: null, relation: "same", method: "manual" }]);
+  // A vendor the rules would never fold can be folded by hand, by name or id, and recorded as what it is.
+  const cohere = ids.get("Cohere")!;
+  assert.equal((await overrideVendor(String(cohere), "Anthropic", "product_of")).merged, 1);
+  assert.deepEqual((await getVendor(cohere))!.name, "Anthropic");
+  await assert.rejects(overrideVendor("No Such Vendor", null), /No vendor is named/);
+  await assert.rejects(overrideVendor("Anthropic", "Anthropic"), /itself/);
+  assert.equal((await overrideVendor(String(cohere), "rules")).merged, 0);
+  assert.deepEqual(await overrideVendor("Anthropic, PBC", "rules"), { vendor: { id: variant, name: "Anthropic, PBC" }, merged: 1, changed: 1 });
+  assert.deepEqual(await record(), [{ vendor: variant, target: anthropic, relation: "same", method: "name" }]);
 
   // Nothing was rewritten: clearing the pointer restores the original picture.
   assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM company_vendors WHERE vendor_id = $1", [variant])).rows[0].n, 3);
