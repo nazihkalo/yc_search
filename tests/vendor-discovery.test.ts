@@ -81,3 +81,21 @@ test("a footer GitHub link and a URL-only brand are insufficient vendor disclosu
   assert.equal(getVendorEvidenceRejectionReason(github), "navigation_only_vendor_link");
   assert.equal(getVendorEvidenceRejectionReason(ironclad), "vendor_not_named_in_visible_evidence");
 });
+
+test("items of a subprocessor list carry the text that introduces the list", () => {
+  const url = "https://trust.example.com/subprocessors";
+  const page = `# Subprocessors\n\nThe table below lists the service providers we engage.\n\n| Subprocessor | Purpose |\n| --- | --- |\n${"| Filler Co | Internal tooling |\n".repeat(20)}| Zendesk | Help desk solution for support |\n\n${"Processing details. ".repeat(60)}`;
+  const zendesk = extractVendorMentionsFromMarkdown(page, url, "crawl4ai_trust").find((m) => m.canonicalName === "Zendesk");
+  assert(zendesk);
+  assert.equal(zendesk.relationshipType, "subprocessor");
+  assert.equal(zendesk.evidenceKind, "subprocessor_list_item");
+  assert.match(zendesk.evidenceSnippet, /Zendesk \| Help desk solution/);
+  assert.match(zendesk.listIntroduction ?? "", /service providers we engage\. \| Subprocessor \| Purpose \|/);
+
+  const prose = `# Privacy Policy\n\nWe use Zendesk to answer support requests. ${"Your data is protected. ".repeat(80)}`;
+  const proseMention = extractVendorMentionsFromMarkdown(prose, "https://example.com/privacy", "crawl4ai_trust")
+    .find((m) => m.canonicalName === "Zendesk");
+  assert(proseMention);
+  assert.equal(proseMention.evidenceKind, undefined);
+  assert.equal(proseMention.listIntroduction, undefined);
+});

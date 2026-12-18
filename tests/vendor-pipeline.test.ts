@@ -19,7 +19,9 @@ let server: Server;
 let origin: string;
 let directory: string;
 let markdownPath: string;
-let validationMode: "accept" | "reject" | "invalid" = "accept";
+// "context" mimics the production validator: it accepts only when the
+// evidence it is shown says the vendor is a subprocessor or service provider.
+let validationMode: "accept" | "reject" | "invalid" | "context" = "accept";
 let validationCalls = 0;
 let documentStatus = 200;
 let modelDelayMs = 0;
@@ -64,7 +66,9 @@ console.log(JSON.stringify({id:request.id,success:true,markdown:document,text:do
       if (modelDelayMs) await new Promise((resolve) => setTimeout(resolve, modelDelayMs));
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(validationMode === "invalid" ? {} : {
-        is_vendor_entity: true, relationship_supported: validationMode === "accept",
+        is_vendor_entity: true,
+        relationship_supported: validationMode === "accept" || (validationMode === "context" &&
+          /sub-?processors?|service providers?/i.test(`${candidate.evidence_snippet} ${candidate.list_context?.list_introduction ?? ""}`)),
         canonical_name: candidate.proposed_canonical_name, category: candidate.proposed_category,
         confidence: 0.9, reason: "fixture evidence decision",
       }) } }], usage: { prompt_tokens: 12, completion_tokens: 5 } }));
@@ -209,6 +213,27 @@ test("a real vendor mention without relationship evidence is rejected", async ()
   assert.equal(result.noPublicDisclosureCount, 1);
   assert.equal((await query("SELECT * FROM company_vendors")).length, 0);
   assert((await query("SELECT * FROM vendor_candidate_rejections")).length >= 3);
+});
+
+test("items of a subprocessor list far from its introduction are validated with that introduction", async () => {
+  // Shaped like trust.joinhandshake.com/subprocessors (2026-12-18): cards of
+  // "Vendor · Location", purpose, location, introduced once at the top.
+  validationMode = "context";
+  const card = (name: string, purpose: string) => `${name} · United States\n${purpose}\nUnited States`;
+  const filler = Array.from({ length: 15 }, (_, i) => card(`Filler Vendor ${i}`, `Internal tooling for team ${i}`)).join("\n");
+  await writeFile(markdownPath, `# Fixture Trust Portal\n\nReview compliance certifications, security policies and subprocessors.\n\nThe table below lists the Service Providers that Fixture engages to support the delivery of its products.\n${filler}\n${card("Looker", "In-app analytics and reports")}\n${card("Mapbox", "Location-based searches")}\n${card("Temporal", "Workflow orchestration engine")}\n${card("Twilio", "In-app video technology")}\n${card("Zendesk", "Help desk solution for support")}\n\nWe evaluated Stripe for billing in the past.\n`);
+  await company(1);
+  await enrichCompanyVendors({ limit: 1 });
+  const stored = (await query<{ canonical_name: string }>(
+    "SELECT v.canonical_name FROM company_vendors cv JOIN vendors v ON v.id = cv.vendor_id WHERE cv.relationship_type = 'subprocessor'"))
+    .map((row) => row.canonical_name);
+  for (const name of ["Looker", "Mapbox", "Temporal", "Twilio", "Zendesk"]) {
+    assert(stored.includes(name), `${name} should be stored; got ${stored.join(", ")}`);
+  }
+  assert(!stored.includes("Stripe"), "a mention outside the list gets no list context");
+  const rejected = (await query<{ raw_vendor_name: string }>("SELECT raw_vendor_name FROM vendor_candidate_rejections"))
+    .map((row) => row.raw_vendor_name);
+  assert(rejected.includes("Stripe"));
 });
 
 test("validator outages retry instead of being recorded as no disclosure", async () => {
