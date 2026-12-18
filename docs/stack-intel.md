@@ -148,6 +148,22 @@ npm run stack:entity -- split "Visly" --company
 
 Deploy the worker before the site: the worker creates the tables the site reads.
 
+## One entity across vendors, companies and addresses
+
+The pieces above feed each other:
+
+- **Customer matching** uses the company index as `indexedCompanies()` in `lib/stack/identity.ts` gives it: a company that counts as another is listed under that company, and a company whose site moved to an address that still carries its name ("thatch.ai" to "thatch.com") is listed under both. A company indexed twice no longer makes its own domain ambiguous, and a story about Visly is evidence about Figma.
+- **Vendor domains**: a brand with no known domain is looked for at the one indexed company of the same name before any guessed address. A domain whose pages print the brand's legal name is saved on the vendor.
+- **Names**: `vendors.stack_name` holds the name a vendor is shown under when the stored one carries a legal form ("Grammarly Inc." shows as Grammarly). A group nobody tracks takes its plainest spelling. Page addresses follow the shown name; old addresses keep redirecting.
+
+What the rules cannot decide goes to a person:
+
+```bash
+npm run stack:entity -- review --limit=40
+```
+
+It lists look-alike names a brand's site did not confirm, companies whose site lands elsewhere with no link made, different companies at one domain, and merges made on a single page's say-so, each with the command that settles it.
+
 ## Sectors
 
 `lib/stack/sectors.ts` gives each company up to three industry sectors (21 of them, such as Fintech or Developer Tools), from YC's industry and tags where they exist and otherwise from the company's description. Companies from portfolios arrive as a name and website, so `profile` reads the homepage's meta description first. A company that is itself a tracked vendor also gets `tool:<category>`, which is how the site answers "what do AI observability platforms use". The rules are regular expressions, not a model; raise `CLASSIFIER_VERSION` after changing them and everything is reclassified. On the site a sector is a cohort: `?cohort=sector:fintech` or `?cohort=sector:tool:llmops`.

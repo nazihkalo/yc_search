@@ -12,6 +12,8 @@ async function queryOne<T extends Record<string, unknown>>(text: string, params?
 const slugOf = (kind: "company" | "vendor", alias: string) => `(SELECT s.slug FROM stack_slugs s WHERE s.kind = '${kind}' AND s.entity_id = ${alias}.id AND s.current)`;
 const C_SLUG = `${slugOf("company", "c")} AS slug`;
 const V_SLUG = `${slugOf("vendor", "v")} AS slug`;
+// A vendor is shown under its plain name where the stored one carries a legal form.
+const V_NAME = "COALESCE(v.stack_name, v.canonical_name)";
 
 export type Cohort = { id: string; label: string; companies: number; kind: "list" | "sector" | "tool" };
 export type VendorRow = { id: number; name: string; slug: string | null; domain: string | null; category: StackCategory; companies: number };
@@ -64,10 +66,10 @@ export async function getCohorts(): Promise<Cohort[]> {
 /** Vendors ranked by distinct companies with public evidence. */
 export async function getVendors(cohort: string, category: string | null = null) {
   const rows = await query<{ id: string; name: string; slug: string | null; domain: string | null; category: StackCategory; companies: number }>(`
-    SELECT v.id, v.canonical_name AS name, ${V_SLUG}, v.domain, v.stack_category AS category, COUNT(DISTINCT e.company_id)::int AS companies
+    SELECT v.id, ${V_NAME} AS name, ${V_SLUG}, v.domain, v.stack_category AS category, COUNT(DISTINCT e.company_id)::int AS companies
     FROM stack_edges e JOIN vendors v ON v.id = e.vendor_id JOIN companies c ON c.id = e.company_id
     WHERE v.stack_category IS NOT NULL AND (@category::text IS NULL OR v.stack_category = @category) AND ${COHORT_FILTER}
-    GROUP BY v.id ORDER BY companies DESC, v.canonical_name`, { cohort, category });
+    GROUP BY v.id ORDER BY companies DESC, ${V_NAME}`, { cohort, category });
   return rows.map((row): VendorRow => ({ ...row, id: Number(row.id) }));
 }
 
@@ -89,7 +91,7 @@ export async function getVendor(requested: number) {
   // A merged spelling answers as the vendor it was folded into.
   const id = Number((await queryOne<{ id: string }>("SELECT COALESCE(stack_merged_into, id) AS id FROM vendors WHERE id = @requested", { requested }))?.id ?? requested);
   const vendor = await queryOne<{ id: string; name: string; slug: string | null; domain: string | null; category: StackCategory | null; checked_at: Date | null }>(`
-    SELECT v.id, v.canonical_name AS name, ${V_SLUG}, v.domain, v.stack_category AS category, r.checked_at
+    SELECT v.id, ${V_NAME} AS name, ${V_SLUG}, v.domain, v.stack_category AS category, r.checked_at
     FROM vendors v LEFT JOIN stack_provider_runs r ON r.vendor_id = v.id WHERE v.id = @id`, { id });
   if (!vendor) return null;
   const [edges, paired, unlinked] = await Promise.all([
@@ -99,10 +101,10 @@ export async function getVendor(requested: number) {
       ORDER BY prominence DESC, c.name, e.confidence DESC`, { id }),
     // Shared companies, not similarity: both counts are shown so the reader can judge.
     query<{ id: string; name: string; slug: string | null; domain: string | null; category: StackCategory; companies: number }>(`
-      SELECT v.id, v.canonical_name AS name, ${V_SLUG}, v.domain, v.stack_category AS category, COUNT(DISTINCT b.company_id)::int AS companies
+      SELECT v.id, ${V_NAME} AS name, ${V_SLUG}, v.domain, v.stack_category AS category, COUNT(DISTINCT b.company_id)::int AS companies
       FROM (SELECT DISTINCT company_id FROM stack_edges WHERE vendor_id = @id) a JOIN stack_edges b ON b.company_id = a.company_id AND b.vendor_id <> @id
       JOIN vendors v ON v.id = b.vendor_id WHERE v.stack_category IS NOT NULL GROUP BY v.id HAVING COUNT(DISTINCT b.company_id) >= 2
-      ORDER BY companies DESC, v.canonical_name LIMIT 12`, { id }),
+      ORDER BY companies DESC, ${V_NAME} LIMIT 12`, { id }),
     query<{ name: string; url: string }>(`SELECT MIN(customer_name) AS name, MIN(evidence_url) AS url FROM stack_customer_evidence
       WHERE vendor_id = @id AND kind = 'case_study' AND company_id IS NULL AND resolution <> 'unidentified' GROUP BY LOWER(customer_name) ORDER BY 1`, { id }),
   ]);
@@ -121,8 +123,8 @@ function groupEvidence<T extends { id: number; kind: EvidenceKind; confidence: s
 
 export async function getStack(companyId: number) {
   const rows = await query<{ id: number; name: string; slug: string | null; domain: string | null; category: StackCategory | null; kind: EvidenceKind; confidence: string; evidence_url: string | null; evidence_text: string | null; last_seen_at: Date }>(`
-    SELECT v.id::int AS id, v.canonical_name AS name, ${V_SLUG}, v.domain, v.stack_category AS category, e.kind, e.confidence, e.evidence_url, e.evidence_text, e.last_seen_at
-    FROM stack_edges e JOIN vendors v ON v.id = e.vendor_id WHERE e.company_id = @companyId ORDER BY v.canonical_name, e.confidence DESC`, { companyId });
+    SELECT v.id::int AS id, ${V_NAME} AS name, ${V_SLUG}, v.domain, v.stack_category AS category, e.kind, e.confidence, e.evidence_url, e.evidence_text, e.last_seen_at
+    FROM stack_edges e JOIN vendors v ON v.id = e.vendor_id WHERE e.company_id = @companyId ORDER BY ${V_NAME}, e.confidence DESC`, { companyId });
   return groupEvidence(rows);
 }
 
@@ -169,8 +171,8 @@ export async function searchGraph(text: string, only: SearchHit["type"] | null =
   // Searching everything keeps the best few of each kind, so a common prefix cannot fill the list with one kind.
   return query<SearchHit>(`SELECT type, id, name, slug, domain, count, category FROM (
     SELECT hits.*, ROW_NUMBER() OVER (PARTITION BY type ORDER BY (LOWER(name) = @term) DESC, count DESC, name) AS position FROM (
-      SELECT 'vendor' AS type, v.id::int AS id, v.canonical_name AS name, ${V_SLUG}, v.domain, COUNT(DISTINCT e.company_id)::int AS count, v.stack_category AS category FROM vendors v JOIN stack_edges e ON e.vendor_id = v.id
-        WHERE (LOWER(v.canonical_name) LIKE @like OR LOWER(v.canonical_name) LIKE @inner) AND (@only::text IS NULL OR @only = 'vendor') GROUP BY v.id
+      SELECT 'vendor' AS type, v.id::int AS id, ${V_NAME} AS name, ${V_SLUG}, v.domain, COUNT(DISTINCT e.company_id)::int AS count, v.stack_category AS category FROM vendors v JOIN stack_edges e ON e.vendor_id = v.id
+        WHERE (LOWER(${V_NAME}) LIKE @like OR LOWER(${V_NAME}) LIKE @inner OR LOWER(v.canonical_name) LIKE @like) AND (@only::text IS NULL OR @only = 'vendor') GROUP BY v.id
       UNION ALL SELECT 'company', c.id, c.name, ${slugOf("company", "c")}, c.website, COUNT(DISTINCT e.vendor_id)::int, NULL FROM companies c JOIN stack_edges e ON e.company_id = c.id
         WHERE (LOWER(c.name) LIKE @like OR LOWER(c.name) LIKE @inner) AND (@only::text IS NULL OR @only = 'company') GROUP BY c.id) hits) ranked
     WHERE position <= CASE WHEN @only::text IS NULL THEN 6 ELSE 12 END
@@ -229,7 +231,7 @@ export async function getSitemapRows() {
     query<{ id: number; name: string; slug: string | null; updated: Date; categories: string[] | null }>(`
       SELECT c.id, c.name, ${C_SLUG}, MAX(e.last_seen_at) AS updated, ARRAY_AGG(DISTINCT v.stack_category) FILTER (WHERE v.stack_category IS NOT NULL) AS categories
       FROM stack_edges e JOIN companies c ON c.id = e.company_id JOIN vendors v ON v.id = e.vendor_id GROUP BY c.id ORDER BY c.id`),
-    query<{ id: number; name: string; slug: string | null; updated: Date }>(`SELECT v.id::int AS id, v.canonical_name AS name, ${V_SLUG}, MAX(e.last_seen_at) AS updated
+    query<{ id: number; name: string; slug: string | null; updated: Date }>(`SELECT v.id::int AS id, ${V_NAME} AS name, ${V_SLUG}, MAX(e.last_seen_at) AS updated
       FROM stack_edges e JOIN vendors v ON v.id = e.vendor_id GROUP BY v.id ORDER BY v.id`),
     query<{ id: string; updated: Date }>(`SELECT v.stack_category AS id, MAX(e.last_seen_at) AS updated FROM stack_edges e JOIN vendors v ON v.id = e.vendor_id
       WHERE v.stack_category IS NOT NULL GROUP BY 1 ORDER BY 1`),

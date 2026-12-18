@@ -4,14 +4,14 @@ import { execute, query, queryOne } from "../db";
 import { ScrapeRateLimitError } from "../scrape-policy";
 import { normalizeVendorName } from "../vendor-intelligence";
 import { companyResolver } from "./extract";
-import { importSource, indexedCompanies, recordSourceFailure } from "./ingest-companies";
+import { importSource, recordSourceFailure } from "./ingest-companies";
 import { crawlProviderIndex, crawlStory, promoteCustomers, resolveEvidence, storedProvider, syncProviders } from "./ingest-customers";
 import { COMPANY_SOURCES } from "./portfolios";
 import { probeCustomerPages } from "./probe";
 import { LEGACY_CATEGORY, STACK_CATEGORIES } from "./providers";
 import { classifyCompanies, descriptionFromHtml } from "./sectors";
 import { mergeDuplicateVendors } from "./merge";
-import { checkBrandSite, checkCompanySite, queueIdentityChecks, resolveCompanies } from "./identity";
+import { checkBrandSite, checkCompanySite, indexedCompanies, queueIdentityChecks, resolveCompanies } from "./identity";
 import { assignSlugs } from "./slugs";
 import { fetchPage } from "./crawl";
 import { claim, complete, enqueue, fail, queueStatus, renew, queueSettings, type Job, type JobResult } from "./queue";
@@ -166,7 +166,7 @@ const handlers: Record<string, (job: Job) => Promise<JobResult>> = {
     const result = await mergeDuplicateVendors();
     const companies = await resolveCompanies();
     const queued = await queueIdentityChecks(setting("STACK_IDENTITY_PER_RUN", 300));
-    return { changed: result.changed + companies.changed > 0, result: { ...result, companies, queued } };
+    return { changed: result.changed + result.renamed + companies.changed > 0, result: { ...result, companies, queued } };
   },
   async identity(job) {
     return checkCompanySite(Number(job.key));

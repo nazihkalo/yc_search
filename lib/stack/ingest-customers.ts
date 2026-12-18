@@ -9,7 +9,7 @@ import { LEGACY_CATEGORY, PROVIDERS, STACK_CATEGORIES } from "./providers";
 import { enqueue } from "./queue";
 import { fetchPage, sitemapUrls } from "./crawl";
 import { companyResolver, customerSiteFromStory, extractCustomers, isStoryPrefix, nameKey, storyFromUrl, type Story } from "./extract";
-import { indexedCompanies } from "./ingest-companies";
+import { indexedCompanies } from "./identity";
 
 /** Registers the curated vendors and backfills categories for the rest. */
 export async function syncProviders() {

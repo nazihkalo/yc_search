@@ -128,6 +128,8 @@ CREATE INDEX IF NOT EXISTS idx_stack_company_sectors_sector ON stack_company_sec
 -- Spellings of one vendor ("Anthropic, PBC") point at the vendor that stands for
 -- them; see lib/stack/merge.ts. Every count reads through this.
 ALTER TABLE vendors ADD COLUMN IF NOT EXISTS stack_merged_into BIGINT REFERENCES vendors(id) ON DELETE SET NULL;
+-- The name a vendor is shown under when the stored one carries a legal form ("Grammarly Inc."); NULL shows the stored name.
+ALTER TABLE vendors ADD COLUMN IF NOT EXISTS stack_name TEXT;
 
 -- Why a vendor counts as another one. Rows with method 'manual' are a person's
 -- decision and are never rewritten; a NULL target keeps the vendor on its own.

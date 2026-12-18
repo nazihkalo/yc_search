@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { planCompanyLinks, printsLegalName, type CompanySite, type IdentityCompany } from "../lib/stack/identity";
-import { aliasesFor, planDecisions, planSiteChecks, type MergeVendor, type Override } from "../lib/stack/merge";
+import { companyResolver, nameKey } from "../lib/stack/extract";
+import { identityEntries, planCompanyLinks, printsLegalName, type CompanySite, type IdentityCompany } from "../lib/stack/identity";
+import { aliasesFor, displayName, planDecisions, planNames, planSiteChecks, type MergeVendor, type Override } from "../lib/stack/merge";
 
 type Fixture = { vendors: { id: number; name: string; links: number; domain?: string; registry?: boolean; pages?: number[] }[]; labels: Record<string, number | null> };
 const fixture: Fixture = JSON.parse(readFileSync(new URL("./fixtures/stack-entities.json", import.meta.url), "utf8"));
@@ -122,4 +123,43 @@ test("a company whose site now leads to another company counts as that company",
   const decided = planCompanyLinks(companies, sites, new Map([[2, { target: null, relation: "same" }], [1, { target: 12, relation: "acquired" }], [15, { target: 1, relation: "same" }]]));
   assert.equal(decided.has(2), false);
   assert.deepEqual([decided.get(1)!.target, decided.get(1)!.method, decided.get(15)!.target], [12, "manual", 12]);
+});
+
+test("vendors are shown under their plain name, and never under a name another vendor shows", () => {
+  assert.deepEqual(["Grammarly Inc.", "Kling AI Pte. Ltd.", "Fireworks AI, Inc.", "DeepL SE", "Google LLC", "X.AI LLC", "Bull GmbH", "AB Tasty", "Close", "Castle Global, Inc. (Hive)", "Parse", "Inc.", "Tease"].map(displayName),
+    ["Grammarly", "Kling AI", "Fireworks AI", "DeepL", "Google", "X.AI", "Bull", "AB Tasty", "Close", "Castle Global, Inc. (Hive)", "Parse", "Inc.", "Tease"]);
+  let next = 1;
+  const vendor = (name: string, extra: Partial<MergeVendor> = {}): MergeVendor => ({ id: next++, name, domain: null, links: 1, registry: false, ...extra });
+  const bird = vendor("MessageBird UK Limited", { links: 9 }), plainBird = vendor("MessageBird"), birdBv = vendor("MessageBird B.V");
+  const fireworks = vendor("Fireworks AI, Inc.", { domain: "fireworks.ai" }), short = vendor("Fireworks"), stripe = vendor("Stripe", { domain: "stripe.com", registry: true });
+  const meta = vendor("Meta", { links: 5 }), metaInc = vendor("Meta, Inc.", { domain: "meta.com" });
+  const all = [bird, plainBird, birdBv, fireworks, short, stripe, meta, metaInc];
+  const decisions = planDecisions(all);
+  assert.deepEqual([...planNames(all, decisions)].sort((a, b) => a[0] - b[0]), [
+    // A group nobody tracks takes its plainest spelling; a tracked vendor only loses its legal form.
+    [bird.id, "MessageBird"], [fireworks.id, "Fireworks AI"],
+    // The short spelling folded into "Meta, Inc.", so the name Meta is free for it.
+    [metaInc.id, "Meta"],
+  ]);
+  // Kept apart by a person, a vendor called Meta already stands, and the name is not taken twice.
+  assert.equal(decisions.get(meta.id)?.target, metaInc.id);
+  const apart = planNames(all, planDecisions(all, new Map([[meta.id, { target: null, relation: "same" }]])));
+  assert.equal(apart.has(metaInc.id), false);
+});
+
+test("the customer matcher sees one company where the index holds a duplicate, an old name or a new address", () => {
+  const companies = [{ id: 1, name: "Replit", website: "https://replit.com" }, { id: 2, name: "Replit", website: "https://replit.com" }, { id: 3, name: "Figma", website: "https://figma.com" },
+    { id: 4, name: "Visly", website: "https://visly.app" }, { id: 5, name: "Thatch Health", website: "https://thatch.ai" }, { id: 6, name: "Sold", website: "https://sold.io" }, { id: 7, name: "Deep", website: "https://deep.io" }];
+  const site = (url: string): CompanySite => ({ finalUrl: url, finalDomain: new URL(url).hostname.replace(/^www\./, "") });
+  const sites = new Map([[5, site("https://thatch.com/")], [6, site("https://stranger.com/")], [7, site("https://deeper.com/blog/deep")], [4, site("https://www.figma.com/")]]);
+  const plainIndex = companyResolver(companies), aware = companyResolver(identityEntries(companies, new Map([[2, 1], [4, 3]]), sites));
+  const at = (resolve: typeof aware, domain: string) => resolve({ kind: "logo", key: "", domain });
+  const named = (resolve: typeof aware, name: string) => resolve({ kind: "case_study", key: nameKey(name), domain: null });
+  // Indexed twice, Replit was nobody's; now it is one company.
+  assert.equal(at(plainIndex, "replit.com").resolution, "ambiguous_domain");
+  assert.deepEqual([at(aware, "replit.com").companyId, named(aware, "Replit").companyId], [1, 1]);
+  // A story about Visly, or its old address, is evidence about Figma.
+  assert.deepEqual([at(aware, "visly.app").companyId, named(aware, "Visly").companyId, at(aware, "figma.com").companyId], [3, 3, 3]);
+  // A move that keeps the name is the same company; a site sold to a stranger, or a deep link, is not.
+  assert.deepEqual([at(aware, "thatch.com").companyId, at(aware, "thatch.ai").companyId, at(aware, "stranger.com").companyId, at(aware, "deeper.com").companyId], [5, 5, null, null]);
 });

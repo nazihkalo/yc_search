@@ -4,7 +4,8 @@ import { getDomain } from "tldts";
 import { execute, query } from "../db";
 import { ScrapeRateLimitError } from "../scrape-policy";
 import { fetchPage } from "./crawl";
-import { loadMergeState, nameParts, namesLegalEntity, planSiteChecks, strict } from "./merge";
+import type { IndexedCompany } from "./extract";
+import { displayName, loadMergeState, nameParts, namesLegalEntity, planSiteChecks, strict } from "./merge";
 import { enqueue } from "./queue";
 
 // Identity that a name cannot settle is settled by a website.
@@ -92,6 +93,39 @@ async function loadCompanies() {
     overrides: new Map(stored.filter((link) => link.method === "manual").map((link): [number, CompanyOverride] => [link.company_id, { target: link.target_id, relation: link.relation }])),
     stored,
   };
+}
+
+/**
+ * The company index as the customer matcher should see it. A company that
+ * counts as another is listed under that company, so the same company indexed
+ * twice no longer looks like two claimants to one domain. A company whose
+ * site moved to an address that carries its own name ("thatch.ai" to
+ * "thatch.com") is also listed under the new address.
+ */
+export function identityEntries(companies: { id: number; name: string; website: string | null }[], links: Map<number, number>, sites: Map<number, CompanySite>): IndexedCompany[] {
+  const owned = new Set(companies.map((company) => domainOf(company.website)).filter(Boolean));
+  const entries: IndexedCompany[] = [];
+  for (const company of companies) {
+    const id = links.get(company.id) ?? company.id;
+    entries.push({ id, name: company.name, website: company.website });
+    const site = sites.get(company.id), own = domainOf(company.website);
+    if (!site?.finalDomain || !site.finalUrl || !own || site.finalDomain === own || PLATFORMS.test(site.finalDomain) || owned.has(site.finalDomain)) continue;
+    let root = false;
+    try { root = (new URL(site.finalUrl).pathname.replace(/\/+$/, "") || "/") === "/"; } catch { /* unusable address */ }
+    const [label, name] = [plain(site.finalDomain.split(".")[0]).replace(/ /g, ""), plain(company.name).replace(/ /g, "")];
+    // Only a move that keeps the name is the same company: a site sold to a stranger is not.
+    if (root && label.length >= 3 && (name.startsWith(label) || label.startsWith(name))) entries.push({ id, name: company.name, website: `https://${site.finalDomain}` });
+  }
+  return entries;
+}
+
+export async function indexedCompanies() {
+  const [companies, links, sites] = await Promise.all([
+    query<{ id: number; name: string; website: string | null }>("SELECT id, name, website FROM companies"),
+    query<{ company_id: number; target_id: number }>("SELECT company_id, target_id FROM stack_company_links WHERE target_id IS NOT NULL"),
+    query<{ company_id: number; final_domain: string | null; final_url: string | null }>("SELECT company_id, final_domain, final_url FROM stack_company_sites WHERE error IS NULL AND final_domain IS DISTINCT FROM domain"),
+  ]);
+  return identityEntries(companies, new Map(links.map((link) => [link.company_id, link.target_id])), new Map(sites.map((site): [number, CompanySite] => [site.company_id, { finalDomain: site.final_domain, finalUrl: site.final_url }])));
 }
 
 /** Recomputes which companies count as another; safe to run at any time. A person's rows are never touched. */
@@ -196,8 +230,12 @@ export async function checkBrandSite(brandId: number) {
   const candidates = (planSiteChecks(vendors, overrides, confirmed).get(brandId) ?? []).map((id) => vendors.find((vendor) => vendor.id === id)!);
   if (!brand || !candidates.length) return { changed: false, result: { skipped: "nothing to check" } };
   const label = strict(brand.name).replace(/ /g, "");
-  // A brand without a known domain is looked for where its name would be; the proof is still its legal name printed there.
-  const domains = brand.domain ? [brand.domain] : ["com", "io", "ai", "co", "dev", "app"].map((tld) => `${label}.${tld}`);
+  // A brand without a known domain is looked for at the one indexed company of its name, then where its name would be.
+  // Either way the proof is its legal name printed there.
+  const namesakes = brand.domain ? [] : await query<{ website: string }>("SELECT website FROM companies WHERE LOWER(name) = LOWER(@name) AND website IS NOT NULL AND website <> '' LIMIT 2", { name: displayName(brand.name) });
+  const namesake = namesakes.length === 1 ? domainOf(namesakes[0].website) : null;
+  const domains = brand.domain ? [brand.domain] : [...new Set([...(namesake && !PLATFORMS.test(namesake) ? [namesake] : []),
+    ...["com", "io", "ai", "co", "dev", "app"].map((tld) => `${label}.${tld}`), `${label}hq.com`, `with${label}.com`, `get${label}.com`, `use${label}.com`])];
   const found = new Map<number, { domain: string; url: string }>();
   let reached: string | null = null;
   for (const domain of domains) {
@@ -217,7 +255,10 @@ export async function checkBrandSite(brandId: number) {
       ON CONFLICT (vendor_id) DO UPDATE SET brand_id = EXCLUDED.brand_id, domain = EXCLUDED.domain, found = EXCLUDED.found, evidence_url = EXCLUDED.evidence_url, checked_at = NOW()`,
     { id: candidate.id, brand: brandId, domain: hit?.domain ?? reached, found: Boolean(hit), url: hit?.url ?? null });
   }
-  return { changed: found.size > 0, result: { brand: brand.name, checked: candidates.length, confirmed: found.size, domain: reached } };
+  // A site that prints the brand's legal name is the brand's site: keep it, unless another vendor already holds that address.
+  const proven = [...found.values()][0]?.domain;
+  if (proven && !brand.domain) await execute("UPDATE vendors SET domain = @domain WHERE id = @id AND COALESCE(domain, '') = '' AND NOT EXISTS (SELECT 1 FROM vendors WHERE domain = @domain)", { domain: proven, id: brandId });
+  return { changed: found.size > 0, result: { brand: brand.name, checked: candidates.length, confirmed: found.size, domain: proven ?? reached } };
 }
 
 /** Queues the website checks that are missing or stale: brand sites with unchecked look-alikes, and companies with a trust page. */
@@ -238,4 +279,51 @@ export async function queueIdentityChecks(perRun = 300) {
   let companies = 0;
   for (const row of due) { const domain = domainOf(row.website); if (domain) { await enqueue({ kind: "identity", key: String(row.id), domain, priority: 1 }, { reset: true }); companies++; } }
   return { brands, companies };
+}
+
+export type ReviewItem = { kind: "look_alike" | "moved_company" | "shared_domain" | "weak_merge"; subject: string; other: string | null; weight: number; evidence: string | null; accept: string; reject: string | null };
+
+/**
+ * What the rules could not decide, or decided on thin evidence, most used
+ * first. Each item carries the command that settles it either way.
+ *   look_alike     a name that starts with a brand's name, which the brand's site does not print as its legal entity
+ *   moved_company  a company whose site lands on another domain, with no link made
+ *   shared_domain  different companies indexed at one domain
+ *   weak_merge     a merge made on a single page's say-so
+ */
+export async function reviewQueue(limit = 40): Promise<ReviewItem[]> {
+  const quote = (value: string | number) => JSON.stringify(String(value));
+  const [lookAlikes, moved, companies, weak] = await Promise.all([
+    query<{ id: string; name: string; brand: string; brand_id: string; links: number; domain: string | null }>(`
+      SELECT v.id, v.canonical_name AS name, b.canonical_name AS brand, b.id AS brand_id, s.domain,
+        ((SELECT COUNT(DISTINCT cv.company_id) FROM company_vendors cv WHERE cv.vendor_id = v.id) + (SELECT COUNT(DISTINCT e.company_id) FROM stack_customer_evidence e WHERE e.vendor_id = v.id AND e.company_id IS NOT NULL))::int AS links
+      FROM stack_site_checks s JOIN vendors v ON v.id = s.vendor_id JOIN vendors b ON b.id = s.brand_id
+      WHERE NOT s.found AND v.stack_merged_into IS NULL AND b.stack_merged_into IS NULL AND NOT EXISTS (SELECT 1 FROM stack_entity_links l WHERE l.vendor_id = v.id AND l.method = 'manual')
+      ORDER BY links DESC, v.canonical_name LIMIT @limit`, { limit }),
+    query<{ id: number; name: string; domain: string; final_url: string; final_domain: string }>(`
+      SELECT c.id, c.name, s.domain, s.final_url, s.final_domain FROM stack_company_sites s JOIN companies c ON c.id = s.company_id
+      WHERE s.error IS NULL AND s.final_domain IS DISTINCT FROM s.domain AND s.final_domain IS NOT NULL AND NOT EXISTS (SELECT 1 FROM stack_company_links l WHERE l.company_id = c.id) ORDER BY c.name`),
+    query<{ id: number; name: string; website: string | null }>("SELECT c.id, c.name, c.website FROM companies c WHERE c.website IS NOT NULL AND c.website <> '' AND NOT EXISTS (SELECT 1 FROM stack_company_links l WHERE l.company_id = c.id)"),
+    query<{ name: string; target: string; method: string; links: number }>(`
+      SELECT v.canonical_name AS name, t.canonical_name AS target, l.method, (SELECT COUNT(DISTINCT cv.company_id) FROM company_vendors cv WHERE cv.vendor_id = v.id)::int AS links
+      FROM stack_entity_links l JOIN vendors v ON v.id = l.vendor_id JOIN vendors t ON t.id = l.target_id WHERE l.method IN ('same_page', 'legal_name', 'site') ORDER BY links DESC, v.canonical_name LIMIT @limit`, { limit }),
+  ]);
+  const byDomain = new Map<string, { id: number; name: string }[]>();
+  for (const company of companies) { const domain = domainOf(company.website); if (domain && !PLATFORMS.test(domain)) byDomain.set(domain, [...(byDomain.get(domain) ?? []), company]); }
+  const items: ReviewItem[] = [];
+  for (const row of lookAlikes) items.push({ kind: "look_alike", subject: row.name, other: row.brand, weight: row.links, evidence: row.domain ? `not printed on ${row.domain}` : "no site found for the brand",
+    accept: `merge ${quote(row.id)} ${quote(row.brand_id)}`, reject: `split ${quote(row.id)}` });
+  for (const row of moved) {
+    if (PLATFORMS.test(row.final_domain)) continue;
+    const owners = (byDomain.get(row.final_domain) ?? []).filter((owner) => owner.id !== row.id);
+    items.push({ kind: "moved_company", subject: row.name, other: owners.map((owner) => owner.name).join(", ") || null, weight: owners.length ? 2 : 1, evidence: row.final_url,
+      accept: owners.length === 1 ? `merge ${quote(row.id)} ${quote(owners[0].id)} --company --relation=acquired` : `(no indexed company owns ${row.final_domain})`, reject: `split ${quote(row.id)} --company` });
+  }
+  for (const [domain, owners] of byDomain) {
+    if (owners.length < 2) continue;
+    items.push({ kind: "shared_domain", subject: owners[0].name, other: owners.slice(1).map((owner) => owner.name).join(", "), weight: owners.length, evidence: domain,
+      accept: `merge ${quote(owners[1].id)} ${quote(owners[0].id)} --company`, reject: null });
+  }
+  for (const row of weak) items.push({ kind: "weak_merge", subject: row.name, other: row.target, weight: row.links, evidence: `merged by ${row.method}`, accept: "(already merged)", reject: `split ${quote(row.name)}` });
+  return items;
 }
