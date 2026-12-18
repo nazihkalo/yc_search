@@ -153,6 +153,14 @@ test("vendors are shown under their plain name, and never under a name another v
   assert.equal(decisions.get(meta.id)?.target, metaInc.id);
   const apart = planNames(all, planDecisions(all, new Map([[meta.id, { target: null, relation: "same" }]])));
   assert.equal(apart.has(metaInc.id), false);
+  // Members folded by hand count toward the shared name; a product folded into its maker does not.
+  const nord = vendor("Nordwind Pay UK", { links: 3 }), nordIreland = vendor("Nordwind Pay Eire"), reach = vendor("Farreach Media Canada", { links: 3 }), reachApp = vendor("Farreach Media Studio France");
+  const hand = [nord, nordIreland, reach, reachApp];
+  const byHand = planDecisions(hand, new Map<number, Override>([[nordIreland.id, { target: nord.id, relation: "subsidiary" }], [reachApp.id, { target: reach.id, relation: "product_of" }]]));
+  assert.deepEqual([...planNames(hand, byHand)], []);
+  const nordSpain = vendor("Nordwind Pay Spain");
+  const spain = [...hand, nordSpain];
+  assert.deepEqual([...planNames(spain, planDecisions(spain, new Map<number, Override>([[nordSpain.id, { target: nord.id, relation: "subsidiary" }], [nordIreland.id, { target: nord.id, relation: "subsidiary" }]])))], [[nord.id, "Nordwind Pay"]]);
 });
 
 test("the customer matcher sees one company where the index holds a duplicate, an old name or a new address", () => {

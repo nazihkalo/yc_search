@@ -205,8 +205,9 @@ function withoutPlace(name: string) {
  * standing vendor already shows is never taken.
  */
 export function planNames(vendors: MergeVendor[], decisions: Map<number, Decision>) {
+  // Members the rules folded by name, and ones a person folded as the same firm or a subsidiary. The name checks below still decide what may stand for the group.
   const members = new Map<number, MergeVendor[]>();
-  for (const vendor of vendors) { const decision = decisions.get(vendor.id); if (decision && (decision.method === "same_key" || decision.method === "name")) members.set(decision.target, [...(members.get(decision.target) ?? []), vendor]); }
+  for (const vendor of vendors) { const decision = decisions.get(vendor.id); if (decision && (decision.method === "same_key" || decision.method === "name" || (decision.method === "manual" && decision.relation !== "product_of"))) members.set(decision.target, [...(members.get(decision.target) ?? []), vendor]); }
   const standing = vendors.filter((vendor) => !decisions.has(vendor.id));
   const taken = new Set(standing.map((vendor) => vendor.name.toLowerCase()));
   const names = new Map<number, string>();
