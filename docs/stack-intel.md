@@ -28,6 +28,7 @@ Everything is a job in one Postgres queue (`stack_jobs`), worked by `npm run sta
 | `profile` | Reads a company homepage's own description | once |
 | `classify` | Assigns sectors to new or newly described companies | hourly, only if something changed |
 | `merge` | Folds spellings of one vendor together for counting | hourly |
+| `slugs` | Gives new companies and vendors a readable page address | 15 minutes |
 | `maintain` | Re-matches held evidence and promotes customers when the company index has grown | 15 minutes, only if something changed |
 
 Rules the queue enforces:
@@ -113,11 +114,13 @@ Every company with a known tool has an article page, and one page per topic it h
 
 | Address | Question it answers |
 | --- | --- |
-| `/company/<token>` | What does Cognition use? |
-| `/company/<token>/<topic>` | What database / LLM / cloud provider / AI tools does Cognition use? |
+| `/company/<slug>` | What does Cognition use? |
+| `/company/<slug>/<topic>` | What database / LLM / cloud provider / AI tools does Cognition use? |
 
 Topics are listed in `lib/stack/topics.ts`: one per category (keyed by category, so a new category does not compile without one) and a few broad ones (`ai`, `database`, `security`, ...) that gather several categories. A broad topic is offered only where it spans two of a company's categories, except `database`, which is always offered; where two addresses would show the same tools, the page names one canonical address. A topic with no tools for a company returns 404. Topic slugs are indexed addresses: add new ones freely, but do not rename a live one.
 
 Page text comes from `lib/stack/article.ts`: sentences built from the evidence kinds, the dates last seen, and each tool's reach and category rank. No model writes them, so every sentence is one the linked sources support.
+
+Addresses are readable slugs (`/company/cognition`, `/vendor/pinecone`), kept in `stack_slugs` and assigned by the worker's `slugs` job (`lib/stack/slugs.ts`). A slug is never given to anyone else once assigned, so an indexed address always means the same company. The first company with a name gets the bare name; a later namesake gets its domain (`mercury-ai`), then a number. A renamed company gets a new slug and its old one redirects. Until a company has a slug its page is served at the id-based address (`cognition-x638`); once it has one, that address, and any retired slug, answers with a 308 redirect. `/compare` keeps id-based tokens. To assign slugs at once after a deploy, run `npm run stack:worker -- --kinds=slugs --force`.
 
 Nothing is generated ahead of time. Pages and `/sitemap.xml` (an index of `/sitemaps/<n>.xml`, 10,000 addresses each) are read from `stack_edges` on each request, so a new link adds or extends its pages as soon as the worker writes it. Set `SITE_URL` if the site is served anywhere other than https://whatcompaniesuse.com; canonical links and the sitemap use it. After the first deploy, submit `https://whatcompaniesuse.com/sitemap.xml` in Google Search Console.

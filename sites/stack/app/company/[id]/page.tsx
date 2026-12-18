@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 
 import { STACK_CATEGORIES } from "../../../../../lib/stack/providers";
 import { ABSENCE_NOTE, companyFaq, stackSummary, topicQuestion } from "../../../../../lib/stack/article";
-import { getCompany } from "../../../../../lib/stack/queries";
+import { getCompany, resolveAddress } from "../../../../../lib/stack/queries";
 import { topicsForCategories } from "../../../../../lib/stack/topics";
 import { SITE_URL } from "../../../brand";
 import { JsonLd, breadcrumbData, faqData } from "../../../components/json-ld";
@@ -16,8 +16,9 @@ import { companyHref, companyToken, companyTopicHref, hostOf, idFromToken, plura
 export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ id: string }> };
 const load = cache(async (token: string) => {
-  const id = idFromToken(token);
-  const company = id ? await getCompany(id) : null;
+  const address = await resolveAddress("company", token, idFromToken);
+  if (address?.redirect) permanentRedirect(`/company/${address.redirect}`);
+  const company = address ? await getCompany(address.id) : null;
   if (!company) return null;
   const categories = company.stack.map((tool) => tool.category).filter((category): category is NonNullable<typeof category> => Boolean(category));
   const topics = topicsForCategories(categories).map((topic) => ({ topic, tools: company.stack.filter((tool) => tool.category && (topic.categories as string[]).includes(tool.category)) }));
@@ -85,7 +86,7 @@ export default async function CompanyPage({ params }: Props) {
               ))}</ul>
             </>
           ) : null}
-          {company.asVendor ? <p className="note">{company.name} is also a tool in this index, <Link href={vendorHref({ id: company.asVendor.id, name: company.name })}>used by {plural(company.asVendor.companies, "company", "companies")}</Link>.</p> : null}
+          {company.asVendor ? <p className="note">{company.name} is also a tool in this index, <Link href={vendorHref({ ...company.asVendor, name: company.name })}>used by {plural(company.asVendor.companies, "company", "companies")}</Link>.</p> : null}
           {company.similar.length ? (
             <>
               <h2>Closest stacks</h2>
