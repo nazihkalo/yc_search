@@ -11,6 +11,7 @@ import { crawlProviderIndex, crawlStory, promoteCustomers, resolveEvidence, stor
 import { addVendor, crawlHealth, discoverVendors, expandGraph, forceDue, runJob, scheduleJobs } from "../lib/stack/jobs";
 import { classifyCompanies, classifySectors, descriptionFromHtml } from "../lib/stack/sectors";
 import { getCohorts, getStack, getVendor, validCohort } from "../lib/stack/queries";
+import { overrideCompany, queueIdentityChecks, resolveCompanies } from "../lib/stack/identity";
 import { mergeDuplicateVendors, nameParts, overrideVendor, planMerges, type MergeVendor } from "../lib/stack/merge";
 import { scoreCustomerPage } from "../lib/stack/probe";
 import { claim, complete, enqueue, fail, renew } from "../lib/stack/queue";
@@ -496,4 +497,44 @@ dbTest("merged spellings count once under the vendor they belong to, and can be 
   assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM company_vendors WHERE vendor_id = $1", [variant])).rows[0].n, 3);
   await db.query("UPDATE vendors SET stack_merged_into = NULL");
   assert.deepEqual(await count(), { Anthropic: 1 });
+});
+
+dbTest("a bought company's evidence and page move to the buyer, and a person can undo it", async () => {
+  const db = getDb();
+  const ids = await syncProviders();
+  const [stripe, anthropic] = [ids.get("Stripe")!, ids.get("Anthropic")!];
+  await db.query(`INSERT INTO companies (id, name, website, source_kind, status) VALUES (1, 'Figma', 'https://figma.com', 'a16z_lists', NULL), (2, 'Visly', 'https://visly.app', 'yc', 'Acquired'), (3, 'Solo', 'https://solo.dev', 'yc', 'Active')`);
+  const link = (company: number, vendor: number) => db.query("INSERT INTO company_vendors (company_id, vendor_id, raw_vendor_name, source_type, relationship_type, confidence, evidence_url, evidence_snippet) VALUES ($1, $2, 'x', 'crawl4ai_trust', 'subprocessor', 0.9, 'https://visly.app/sub-processors', 'x')", [company, vendor]);
+  await link(2, stripe); await link(2, anthropic); await link(3, stripe);
+  await db.query("INSERT INTO stack_customer_evidence (vendor_id, company_id, kind, evidence_url, customer_key, customer_name, evidence_text, resolution) VALUES ($1, 1, 'case_study', 'https://stripe.com/customers/figma', 'figma', 'Figma', 'text', 'domain')", [stripe]);
+  await assignSlugs();
+  const tools = async (id: number) => (await getStack(id)).map((tool) => tool.name).sort();
+  assert.deepEqual(await tools(2), ["Anthropic", "Stripe"]);
+
+  // Every company with a trust page gets its website followed, once.
+  assert.deepEqual((await queueIdentityChecks()).companies, 2);
+  assert.deepEqual((await db.query("SELECT key, domain FROM stack_jobs WHERE kind = 'identity' ORDER BY key")).rows, [{ key: "2", domain: "visly.app" }, { key: "3", domain: "solo.dev" }]);
+  await db.query("INSERT INTO stack_company_sites (company_id, domain, final_url, final_domain) VALUES (2, 'visly.app', 'https://www.figma.com/', 'figma.com'), (3, 'solo.dev', 'https://solo.dev/', 'solo.dev')");
+  assert.equal((await queueIdentityChecks()).companies, 0);
+  assert.deepEqual(await resolveCompanies(), { linked: 1, changed: 1 });
+  assert.deepEqual(await resolveCompanies(), { linked: 1, changed: 0 });
+
+  // What was read on Visly's address is Figma's, and counts once per tool.
+  assert.deepEqual(await tools(1), ["Anthropic", "Stripe"]);
+  assert.deepEqual(await tools(2), []);
+  const stripeUsers = (await getVendor(stripe))!.companies.map((company) => company.name).sort();
+  assert.deepEqual(stripeUsers, ["Figma", "Solo"]);
+  // Visly's address answers as Figma, which says whose evidence it carries.
+  assert.deepEqual(await resolveAddress("company", "visly", () => null), { id: 1, redirect: "figma" });
+  assert.deepEqual((await getCompany(1))!.includes, [{ name: "Visly", website: "https://visly.app" }]);
+
+  // A person can keep it apart, and the job does not undo that.
+  assert.deepEqual(await overrideCompany("visly", null, "same", "testing"), { company: { id: 2, name: "Visly" }, linked: 0, changed: 0 });
+  assert.deepEqual(await tools(2), ["Anthropic", "Stripe"]);
+  assert.deepEqual(await resolveAddress("company", "visly", () => null), { id: 2, redirect: null });
+  await assert.rejects(overrideCompany("Nobody", null), /No company matches/);
+  assert.equal((await overrideCompany("Solo", "Figma", "acquired")).linked, 1);
+  assert.deepEqual(await tools(1), ["Stripe"]);
+  assert.deepEqual((await overrideCompany("2", "rules")).linked, 2);
+  assert.deepEqual(await tools(1), ["Anthropic", "Stripe"]);
 });

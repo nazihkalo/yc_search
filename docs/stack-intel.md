@@ -27,7 +27,9 @@ Everything is a job in one Postgres queue (`stack_jobs`), worked by `npm run sta
 | `expand` | Recursion: queues the companies with the most known tools as vendors to probe, and queues a `profile` job for companies with no description | hourly |
 | `profile` | Reads a company homepage's own description | once |
 | `classify` | Assigns sectors to new or newly described companies | hourly, only if something changed |
-| `merge` | Folds spellings of one vendor together for counting | hourly |
+| `merge` | Folds spellings of one vendor, and renamed or duplicate companies, together for counting; queues the two checks below | hourly |
+| `identity` | Follows one company's website to see where it lands today | when queued, again after 30 days |
+| `anchor` | Reads one brand's website for the legal names that look like it | when queued, again after 30 days |
 | `slugs` | Gives new companies and vendors a readable page address | 15 minutes |
 | `maintain` | Re-matches held evidence and promotes customers when the company index has grown | 15 minutes, only if something changed |
 
@@ -121,6 +123,30 @@ npm run stack:entity -- list
 ```
 
 Accuracy is measured, not assumed: `tests/fixtures/stack-entities.json` holds vendor names from production with reviewed labels, and `tests/stack-entities.test.ts` fails if precision on them drops below 99% or recall below 88%. Run it with `STACK_ENTITY_REPORT=1` to print both figures and the duplicates still missed. Most of those need a domain to settle, which a name alone cannot give.
+
+## Identity settled by a website
+
+Some questions a name cannot answer. `lib/stack/identity.ts` answers them from the websites themselves, with two queued checks. Neither uses a model.
+
+**Companies (`identity`).** A company's website that now lands on another indexed company's site was renamed or bought: `visly.app` leads to `figma.com`, so the trust page the crawler read "on Visly" is Figma's. The check follows the website of every company with a trust page and stores where it lands in `stack_company_sites`. The hourly job then writes `stack_company_links`:
+
+| Method | What links | Example |
+|---|---|---|
+| `domain` | Two rows with one name and one domain: the same company indexed twice | Replit from two lists |
+| `redirect` | The website lands on another company's front page, or anywhere on it for a company marked as acquired | Visly into Figma |
+
+`stack_edges` reads through the link, so the evidence counts for the target and the old address redirects to it. The target's page says whose evidence it includes. Landing on a platform (a LinkedIn profile, an app store page, a parked domain) links nothing.
+
+**Vendors (`anchor`).** "Hetzner Online GmbH" may or may not be the vendor "Hetzner"; "Uber Freight" is certainly not Uber. For every name that starts with another vendor's whole name, the check reads the brand's front page and the legal pages it links to, and records in `stack_site_checks` whether the site prints that name as its legal entity: the name with its legal form, or a bare name next to a legal form or a copyright mark. A confirmed name folds with method `site`. A brand without a known domain is looked for at its name under the common endings; the proof is still the legal name printed there.
+
+Overrides work for companies as for vendors:
+
+```bash
+npm run stack:entity -- merge "Visly" "Figma" --company --relation=acquired
+npm run stack:entity -- split "Visly" --company
+```
+
+Deploy the worker before the site: the worker creates the tables the site reads.
 
 ## Sectors
 
