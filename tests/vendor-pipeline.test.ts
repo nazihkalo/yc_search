@@ -133,6 +133,40 @@ test("parallel claims are exclusive; crash recovery fences the old worker", asyn
   assert.equal(await renewVendorLease(replacement), true);
 });
 
+test("never-crawled companies come first, best known first", async () => {
+  for (const id of [1, 2, 3, 4]) await company(id);
+  // Company 1 was crawled already and is due a refresh: it waits behind new companies.
+  await execute("INSERT INTO vendor_jobs (company_id, status, refresh_at) VALUES (1, 'succeeded', NOW() - interval '1 day')");
+  await execute("UPDATE companies SET needs_vendor_enrichment = 0 WHERE id = 1");
+  await execute(`INSERT INTO company_list_sources (url, publisher, kind) VALUES ('https://lists.test/a', 'a', 'list'), ('https://lists.test/b', 'b', 'list') ON CONFLICT DO NOTHING`);
+  const document = await queryOne<{ id: string }>(`INSERT INTO company_list_documents (source_url, content_hash, content, extractor_version, extracted)
+    VALUES ('https://lists.test/a', @hash, '', 'test', '[]') RETURNING id`, { hash: String(Math.random()) });
+  // Company 4 is on two lists, company 3 on one, company 2 on none.
+  for (const [url, id] of [["https://lists.test/a", 4], ["https://lists.test/b", 4], ["https://lists.test/a", 3]] as const) {
+    await execute(`INSERT INTO company_list_memberships (source_url, member_key, company_id, company_name, evidence, document_id, resolution)
+      VALUES (@url, @key, @id, 'x', 'x', @document, 'matched')`, { url, key: `${url}#${id}`, id, document: Number(document!.id) });
+  }
+  assert.equal(await enqueueVendorJobs(2), 2);
+  const claimed: number[] = [];
+  for (let job = await claimVendorJob(); job; job = await claimVendorJob()) claimed.push(job.company_id);
+  assert.deepEqual(claimed.sort(), [3, 4]);
+  assert.equal(await enqueueVendorJobs(1), 1);
+  assert.equal((await claimVendorJob())?.company_id, 2);
+  assert.equal(await enqueueVendorJobs(1), 1);
+  assert.equal((await claimVendorJob())?.company_id, 1);
+});
+
+test("a batch of one takes the best-known company", async () => {
+  for (const id of [1, 2]) await company(id);
+  await execute(`INSERT INTO company_list_sources (url, publisher, kind) VALUES ('https://lists.test/a', 'a', 'list') ON CONFLICT DO NOTHING`);
+  const document = await queryOne<{ id: string }>(`INSERT INTO company_list_documents (source_url, content_hash, content, extractor_version, extracted)
+    VALUES ('https://lists.test/a', @hash, '', 'test', '[]') RETURNING id`, { hash: String(Math.random()) });
+  await execute(`INSERT INTO company_list_memberships (source_url, member_key, company_id, company_name, evidence, document_id, resolution)
+    VALUES ('https://lists.test/a', 'k2', 2, 'x', 'x', @document, 'matched')`, { document: Number(document!.id) });
+  assert.equal(await enqueueVendorJobs(1), 1);
+  assert.equal((await claimVendorJob())?.company_id, 2);
+});
+
 test("failures back off, exhaust retries, and only explicit requests restart dead jobs", async () => {
   await company(1);
   await enqueueVendorJobs(1);
