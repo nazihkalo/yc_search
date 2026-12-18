@@ -27,10 +27,18 @@ Before expanding, review a sample of accepted relationships against their source
 2. Create a Railway service from the same repository and Dockerfile. Set the service's start command to the value recorded in `railway.vendor-worker.json`:
 
    ```bash
-   npm run vendor:worker -- --continuous --limit=25
+   /usr/bin/tini -- node_modules/.bin/tsx scripts/vendor-worker.ts --continuous --limit=25
    ```
 
-   The worker initializes its schema before claiming jobs. Use one replica and restart on failure. Keep the start command to one process: chaining commands with `&&` in Railway service settings can run only the first command. New Railway services may reject legacy config-file paths; in that case configure these values directly in service settings.
+   Do not start it with `npm run vendor:worker`. On a deploy, npm exits as soon as it receives SIGTERM, without waiting for the worker, so the container stops while companies are mid-crawl and their leases expire. Started directly under tini, the worker receives SIGTERM, claims nothing new, and finishes the companies in progress. It logs `vendor_worker_stopping`, then `vendor_worker_drained`.
+
+   Railway reads only the root `railway.json`, and does not apply its `drainingSeconds`. Set these in the service's settings instead:
+
+   - **Deploy → Teardown:** turn on Teardown and set Draining to 210 seconds, longer than the 180-second per-company limit. Leave Overlap at 0.
+   - **Build → Watch Paths:** `lib/**`, `db/**`, `scripts/**`, `Dockerfile`, `package.json`, `package-lock.json`, `requirements-crawl4ai.txt`. Without them, every merge to main redeploys the worker, including changes to the site alone.
+   - **Restart policy:** on failure.
+
+   The worker initializes its schema before claiming jobs. Replicas can start together: the schema is applied once per change, under a lock (see `applySchema` in `lib/db.ts`). Keep the start command to one process: chaining commands with `&&` in Railway service settings can run only the first command.
 
 3. Give it the same `DATABASE_URL`, `OPENAI_API_KEY`, `CRAWL4AI_PYTHON_BIN`, and optional `EXA_API_KEY` and `OPENAI_BASE_URL` as the app. Set `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` for the shared Dockerfile's Next.js build. The Dockerfile already installs Chromium and Crawl4AI.
 4. Set `VENDOR_DEDICATED_WORKER=1` on the incremental sync service so vendor crawls no longer wait behind founder enrichment. Keep the flag unset until the dedicated worker is running. Deploy all existing sync services to this version before adding replicas; older versions do not participate in job leasing.

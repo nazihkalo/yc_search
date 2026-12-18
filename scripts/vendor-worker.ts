@@ -25,9 +25,12 @@ async function main() {
   const batchSize = args.includes("--continuous") ? Math.max(limit, getVendorEnrichmentConcurrency() * 25) : limit;
   let stopping = false;
   const stop = new AbortController();
-  // On a deploy Railway sends SIGTERM and waits drainingSeconds (set in railway.json, the config file every service reads)
-  // before killing the container. Claim nothing new and let companies in progress finish
-  // (each is capped at VENDOR_COMPANY_TIMEOUT_MS), so their leases are not left to expire.
+  // On a deploy Railway sends SIGTERM and waits the service's Draining time (210 s, set in
+  // the service's Teardown settings; railway.json's drainingSeconds is not applied) before
+  // killing the container. Claim nothing new and let companies in progress finish (each is
+  // capped at VENDOR_COMPANY_TIMEOUT_MS), so their leases are not left to expire. The start
+  // command must run tsx directly under tini: npm exits on SIGTERM without waiting for this
+  // process, which ends the container before the handler below can drain.
   const handleStop = () => {
     if (!stopping) console.log(JSON.stringify({ event: "vendor_worker_stopping" }));
     stopping = true; stop.abort();
