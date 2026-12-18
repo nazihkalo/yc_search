@@ -140,7 +140,8 @@ export function planDecisions(vendors: MergeVendor[], overrides: Map<number, Ove
     if (target) decide(vendor, target.vendor.id, target.method); else orphans.push(vendor);
   }
   const groups = new Map<string, MergeVendor[]>();
-  for (const orphan of orphans) { const key = loose(nameParts(orphan.name)[0] ?? orphan.name); if (key) groups.set(key, [...(groups.get(key) ?? []), orphan]); }
+  // A key of one letter is not a name: "X" and "X.AI LLC" share nothing but an initial.
+  for (const orphan of orphans) { const key = loose(nameParts(orphan.name)[0] ?? orphan.name); if (key.length >= 2) groups.set(key, [...(groups.get(key) ?? []), orphan]); }
   for (const group of groups.values()) {
     const [lead, ...rest] = group.sort((a, b) => b.links - a.links || a.name.length - b.name.length || a.id - b.id);
     for (const other of rest) decide(other, lead.id, "same_key");
@@ -201,7 +202,9 @@ export function planNames(vendors: MergeVendor[], decisions: Map<number, Decisio
   for (const vendor of [...standing].sort((a, b) => b.links - a.links || a.id - b.id)) {
     const own = displayName(vendor.name);
     // A tracked vendor keeps its own name; a group nobody tracks is named by its plainest spelling.
-    const spellings = vendor.registry || vendor.domain ? [] : (members.get(vendor.id) ?? []).map((member) => displayName(member.name)).filter((spelling) => !/[()\/]/.test(spelling) && strict(spelling) === strict(own) && spelling.length < own.length);
+    const spellings = vendor.registry || vendor.domain ? [] : (members.get(vendor.id) ?? []).map((member) => displayName(member.name))
+      // Only the start of the vendor's own name may stand for it: "MessageBird" for "MessageBird UK", never a sibling's "… Italy" for "… France".
+      .filter((spelling) => !/[()\/]/.test(spelling) && spelling.length >= 2 && spelling.length < own.length && strict(spelling) === strict(own) && own.toLowerCase().startsWith(`${spelling.toLowerCase()} `));
     const best = [own, ...spellings].sort((a, b) => a.length - b.length || a.localeCompare(b))[0];
     if (best === vendor.name || taken.has(best.toLowerCase())) continue;
     taken.add(best.toLowerCase());

@@ -133,14 +133,19 @@ test("vendors are shown under their plain name, and never under a name another v
   const bird = vendor("MessageBird UK Limited", { links: 9 }), plainBird = vendor("MessageBird"), birdBv = vendor("MessageBird B.V");
   const fireworks = vendor("Fireworks AI, Inc.", { domain: "fireworks.ai" }), short = vendor("Fireworks"), stripe = vendor("Stripe", { domain: "stripe.com", registry: true });
   const meta = vendor("Meta", { links: 5 }), metaInc = vendor("Meta, Inc.", { domain: "meta.com" });
-  const all = [bird, plainBird, birdBv, fireworks, short, stripe, meta, metaInc];
+  const zf = vendor("ZF Digital Solutions France SARL", { links: 4 }), zfItaly = vendor("ZF Digital Solutions Italy S.R.L"), xai = vendor("X.AI LLC", { links: 3 }), x = vendor("X");
+  const all = [bird, plainBird, birdBv, fireworks, short, stripe, meta, metaInc, zf, zfItaly, xai, x];
   const decisions = planDecisions(all);
   assert.deepEqual([...planNames(all, decisions)].sort((a, b) => a[0] - b[0]), [
     // A group nobody tracks takes its plainest spelling; a tracked vendor only loses its legal form.
     [bird.id, "MessageBird"], [fireworks.id, "Fireworks AI"],
     // The short spelling folded into "Meta, Inc.", so the name Meta is free for it.
     [metaInc.id, "Meta"],
+    // A sibling's country never replaces the vendor's own, and one shared letter does not make "X" and "X.AI" one vendor.
+    [zf.id, "ZF Digital Solutions France"], [xai.id, "X.AI"],
   ]);
+  assert.equal(decisions.get(zfItaly.id)?.target, zf.id);
+  assert.equal(decisions.has(x.id), false);
   // Kept apart by a person, a vendor called Meta already stands, and the name is not taken twice.
   assert.equal(decisions.get(meta.id)?.target, metaInc.id);
   const apart = planNames(all, planDecisions(all, new Map([[meta.id, { target: null, relation: "same" }]])));
