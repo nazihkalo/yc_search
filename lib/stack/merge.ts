@@ -18,7 +18,10 @@ const LEGAL_END = /[\s,]+(?:sp\.? ?z\.? ?o\.? ?o|s\.?a|s\.?l\.?u?|s\.?r\.?l|s\.?
 // Some languages put the legal form first: "Limited Liability Company “Grammarly Ukraine”".
 const LEGAL_START = /^(?:limited liability company|public joint stock company|joint stock company|llc|ooo|tov|jsc|the)\s+/i;
 // A place names a branch, never the brand, so it only counts after the first word: "Grammarly Poland", but not "China Mobile" or "Bank of Ireland".
-const PLACES = /(?<=\S[\s,(]+)(?<!\bof\s+)(usa|america|u\.s\.a?|united states|us|uk|united kingdom|ireland|emea|europe|eu|japan|singapore|australia|india|canada|france|germany|deutschland|netherlands|nederland|israel|brazil|brasil|korea|apac|americas|north america|latin america|latam|asia pacific|poland|polska|ukraine|spain|españa|italy|italia|sweden|switzerland|mexico|china|hong kong|taiwan|uae|portugal|denmark|norway|finland|belgium|austria|czech republic|romania|hungary|greece|luxembourg|estonia|lithuania|latvia|bulgaria|serbia|croatia|turkey|philippines|indonesia|malaysia|thailand|vietnam|argentina|colombia|chile|peru|new zealand|south africa|costa rica|saudi arabia|arabia|qatar|slovakia|slovenia|asiapac)\b\.?/gi;
+const PLACE_WORDS = String.raw`usa|america|u\.s\.a?|united states|us|uk|united kingdom|ireland|emea|europe|eu|japan|singapore|australia|india|canada|france|germany|deutschland|netherlands|nederland|israel|brazil|brasil|korea|apac|americas|north america|latin america|latam|asia pacific|poland|polska|ukraine|spain|españa|italy|italia|sweden|switzerland|mexico|china|hong kong|taiwan|uae|portugal|denmark|norway|finland|belgium|austria|czech republic|romania|hungary|greece|luxembourg|estonia|lithuania|latvia|bulgaria|serbia|croatia|turkey|philippines|indonesia|malaysia|thailand|vietnam|argentina|colombia|chile|peru|new zealand|south africa|costa rica|saudi arabia|arabia|qatar|slovakia|slovenia|asiapac`;
+const PLACES = new RegExp(String.raw`(?<=\S[\s,(]+)(?<!\bof\s+)(${PLACE_WORDS})\b\.?`, "gi");
+// A country or region written last: "ZF Digital Solutions France".
+const PLACE_END = new RegExp(String.raw`[\s,]+(?:${PLACE_WORDS})\.?$`, "i");
 // Words a vendor's own name may or may not carry: "Modal" and "Modal Labs", "Exa" and "Exa AI".
 const OPTIONAL = /\b(labs?|technologies|technology|tech|ai|hq|software|systems|r and d)\b/gi;
 // Words that mark a variant of a known vendor's main product, never a vendor of their own.
@@ -186,11 +189,19 @@ export function displayName(name: string) {
   return out;
 }
 
+/** A name with the country or region at its end taken off, when what is left is still the same name. */
+function withoutPlace(name: string) {
+  if (/[()\/]/.test(name)) return name;
+  const out = name.replace(PLACE_END, "").replace(/[\s,]+$/, "");
+  return out.length >= 2 && out !== name && strict(out) && strict(out) === strict(name) ? out : name;
+}
+
 /**
  * The name each standing vendor is shown under, where it differs from the one
  * stored. A vendor that stands for a group of spellings takes the shortest
  * clean spelling of the same name in the group ("MessageBird UK Limited",
- * "MessageBird B.V" and "MessageBird" show as MessageBird). A name another
+ * "MessageBird B.V" and "MessageBird" show as MessageBird), and a group of
+ * country entities takes the name they share ("ZF Digital Solutions"). A name another
  * standing vendor already shows is never taken.
  */
 export function planNames(vendors: MergeVendor[], decisions: Map<number, Decision>) {
@@ -205,6 +216,9 @@ export function planNames(vendors: MergeVendor[], decisions: Map<number, Decisio
     const spellings = vendor.registry || vendor.domain ? [] : (members.get(vendor.id) ?? []).map((member) => displayName(member.name))
       // Only the start of the vendor's own name may stand for it: "MessageBird" for "MessageBird UK", never a sibling's "… Italy" for "… France".
       .filter((spelling) => !/[()\/]/.test(spelling) && spelling.length >= 2 && spelling.length < own.length && strict(spelling) === strict(own) && own.toLowerCase().startsWith(`${spelling.toLowerCase()} `));
+    // Country entities of one firm ("… France SARL", "… Germany GmbH") show under the name they share, not under one country.
+    const shared = withoutPlace(own);
+    if (!vendor.registry && !vendor.domain && shared !== own && (members.get(vendor.id) ?? []).some((member) => { const other = displayName(member.name); return other.toLowerCase() !== own.toLowerCase() && withoutPlace(other).toLowerCase() === shared.toLowerCase(); })) spellings.push(shared);
     const best = [own, ...spellings].sort((a, b) => a.length - b.length || a.localeCompare(b))[0];
     if (best === vendor.name || taken.has(best.toLowerCase())) continue;
     taken.add(best.toLowerCase());
