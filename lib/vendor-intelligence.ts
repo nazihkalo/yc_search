@@ -47,6 +47,12 @@ export type VendorMention = {
   evidenceUrl: string;
   sourceType: string;
   evidenceSnippet: string;
+  // Set when the structured-list parser found the vendor as an item (table
+  // row, card, bullet) of a page classified as a subprocessor list. An item
+  // rarely repeats the word "subprocessor"; the text introducing the list
+  // does, so the validator gets that text alongside the item's snippet.
+  evidenceKind?: "subprocessor_list_item";
+  listIntroduction?: string;
 };
 
 const LEGAL_SUFFIX_PATTERN = /\b(incorporated|inc|llc|ltd|limited|corp|corporation|co|company|gmbh|sa|sas|plc|bv|ag|pte)\b\.?/gi;
@@ -618,14 +624,26 @@ function addMention(
   evidenceUrl: string,
   sourceType: string,
   confidence: number,
+  listItemLine?: string,
 ) {
   const entity = resolveVendorEntity(rawName);
   const normalizedName = normalizeVendorName(entity.canonicalName);
-  if (!normalizedName || normalizedName.length < 2) return;
+  if (!normalizedName || normalizedName.length < 2) return false;
 
   const relationshipType = relationshipTypeFor(markdown, evidenceUrl);
   const key = `${normalizedName}:${relationshipType}:${evidenceUrl}`;
-  if (mentions.has(key)) return;
+  const evidenceKind = listItemLine && relationshipType === "subprocessor" ? "subprocessor_list_item" as const : undefined;
+  const existing = mentions.get(key);
+  if (existing) {
+    // A well-known vendor is first found by its alias anywhere on the page.
+    // If it is also an item of the subprocessor list, cite that item.
+    if (evidenceKind && !existing.evidenceKind) {
+      existing.evidenceKind = evidenceKind;
+      existing.evidenceSnippet = snippetAround(markdown, listItemLine!);
+      return true;
+    }
+    return false;
+  }
 
   mentions.set(key, {
     rawName,
@@ -641,7 +659,21 @@ function addMention(
     evidenceSnippet: snippetAround(markdown,
       new RegExp(`(^|[^a-zA-Z0-9])${escapeRegExp(rawName)}([^a-zA-Z0-9]|$)`, "i").test(markdown)
         ? rawName : entity.domain ?? rawName),
+    ...(evidenceKind ? { evidenceKind } : {}),
   });
+  return Boolean(evidenceKind);
+}
+
+// The text just above the first list item: a heading, a table header row or
+// a sentence such as "The table below lists the Service Providers that ...".
+function listIntroduction(lines: string[], firstItemIndex: number) {
+  return lines.slice(Math.max(0, firstItemIndex - 12), firstItemIndex)
+    .join(" ")
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, " ")
+    .replace(/\[([^\]]*)\]\([^)]+\)/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(-600);
 }
 
 export function getVendorEvidenceRejectionReason(mention: VendorMention) {
@@ -686,30 +718,40 @@ export function extractVendorMentionsFromMarkdown(markdown: string, evidenceUrl:
 
   if (structuredVendorListPage) {
     const lines = text.split(/\r?\n/);
+    let firstItemIndex = -1;
+    const item = (marked: boolean, index: number) => {
+      if (marked && firstItemIndex < 0) firstItemIndex = index;
+    };
     for (const [index, line] of lines.entries()) {
       const trimmed = line.trim();
       if (!trimmed || trimmed.length > 500) continue;
       const tableCandidate = trimmed.includes("|") ? candidateNameFromTableLine(trimmed) : null;
       if (tableCandidate) {
-        addMention(mentions, tableCandidate, text, evidenceUrl, sourceType, 0.72);
+        item(addMention(mentions, tableCandidate, text, evidenceUrl, sourceType, 0.72, trimmed), index);
         continue;
       }
       // Hosted trust centers often flatten cards to "Vendor • Service" rather
       // than markdown tables. Keep the vendor name separate from its purpose.
       const inlineName = trimmed.match(/^([A-Z0-9][^•·]{1,79}?)\s*[•·]\s*\S/)?.[1]?.trim();
       if (inlineName && !isRejectedVendorCandidate(inlineName)) {
-        addMention(mentions, inlineName, text, evidenceUrl, sourceType, 0.72);
+        item(addMention(mentions, inlineName, text, evidenceUrl, sourceType, 0.72, trimmed), index);
         continue;
       }
       if (/^[-*+\d.]\s+/.test(trimmed)) {
         const bulletCandidate = candidateNameFromBullet(trimmed);
         if (bulletCandidate) {
-          addMention(mentions, bulletCandidate, text, evidenceUrl, sourceType, 0.62);
+          item(addMention(mentions, bulletCandidate, text, evidenceUrl, sourceType, 0.62, trimmed), index);
         }
       }
       const standaloneCandidate = candidateNameFromStandaloneLine(lines, index);
       if (standaloneCandidate) {
-        addMention(mentions, standaloneCandidate, text, evidenceUrl, sourceType, 0.66);
+        item(addMention(mentions, standaloneCandidate, text, evidenceUrl, sourceType, 0.66, trimmed), index);
+      }
+    }
+    if (firstItemIndex >= 0) {
+      const introduction = listIntroduction(lines, firstItemIndex);
+      for (const mention of mentions.values()) {
+        if (mention.evidenceKind) mention.listIntroduction = introduction;
       }
     }
   }
