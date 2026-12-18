@@ -27,6 +27,7 @@ Everything is a job in one Postgres queue (`stack_jobs`), worked by `npm run sta
 | `expand` | Recursion: queues the companies with the most known tools as vendors to probe, and queues a `profile` job for companies with no description | hourly |
 | `profile` | Reads a company homepage's own description | once |
 | `classify` | Assigns sectors to new or newly described companies | hourly, only if something changed |
+| `merge` | Folds spellings of one vendor together for counting | hourly |
 | `maintain` | Re-matches held evidence and promotes customers when the company index has grown | 15 minutes, only if something changed |
 
 Rules the queue enforces:
@@ -91,6 +92,12 @@ Any company in the graph may itself sell to other companies. Each hour `expand` 
 The trust-page side of the loop is the existing vendor worker: every company added to the index is flagged for it, and `discover` turns any vendor that three companies disclose into a vendor to crawl.
 
 A vendor found by recursion has no tool category. It is counted on company and vendor pages and in search, but appears in category rankings only after `npm run stack:vendors -- set "<name>" category=<id>`.
+
+## Duplicate vendors
+
+Trust pages spell a vendor many ways ("Anthropic, PBC", "OpenAI OpCo, LLC", "Functional Software, Inc. (Sentry)") and the vendor pipeline stores each as its own vendor. `lib/stack/merge.ts` points each spelling at the vendor it belongs to through `vendors.stack_merged_into`, and `stack_edges` reads through that pointer, so every count and page sees one vendor. No vendor or evidence row is rewritten: `UPDATE vendors SET stack_merged_into = NULL` undoes everything, and the hourly `merge` job recomputes it.
+
+A spelling folds into a vendor in the registry (or one with its own domain) when, without legal and place words, it is that vendor's name or alias. A broader or different product is left alone ("Google Workspace", "Amazon Bedrock"), as is a product listed on its own by three or more companies ("Heroku (Salesforce)" stays Heroku). To merge a spelling the rules miss, add it to the vendor's aliases in `PROVIDERS`.
 
 ## Sectors
 

@@ -110,15 +110,19 @@ CREATE TABLE IF NOT EXISTS stack_company_sectors (
 );
 CREATE INDEX IF NOT EXISTS idx_stack_company_sectors_sector ON stack_company_sectors(sector);
 
+-- Spellings of one vendor ("Anthropic, PBC") point at the vendor that stands for
+-- them; see lib/stack/merge.ts. Every count reads through this.
+ALTER TABLE vendors ADD COLUMN IF NOT EXISTS stack_merged_into BIGINT REFERENCES vendors(id) ON DELETE SET NULL;
+
 CREATE OR REPLACE VIEW stack_edges AS
-  SELECT cv.company_id, cv.vendor_id, cv.relationship_type AS kind, cv.confidence,
+  SELECT cv.company_id, COALESCE(v.stack_merged_into, cv.vendor_id) AS vendor_id, cv.relationship_type AS kind, cv.confidence,
     cv.evidence_url, cv.evidence_snippet AS evidence_text,
     cv.created_at AS first_seen_at, cv.last_checked_at AS last_seen_at
-  FROM company_vendors cv
+  FROM company_vendors cv JOIN vendors v ON v.id = cv.vendor_id
   WHERE cv.relationship_type IN ('subprocessor', 'disclosed_vendor')
   UNION ALL
-  SELECT e.company_id, e.vendor_id, e.kind, e.confidence,
+  SELECT e.company_id, COALESCE(v.stack_merged_into, e.vendor_id) AS vendor_id, e.kind, e.confidence,
     e.evidence_url, e.evidence_text, e.first_seen_at, e.last_seen_at
-  FROM stack_customer_evidence e
+  FROM stack_customer_evidence e JOIN vendors v ON v.id = e.vendor_id
   WHERE e.company_id IS NOT NULL AND e.gone_at IS NULL;
 `;

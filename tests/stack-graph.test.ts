@@ -10,7 +10,8 @@ import { createServer, type Server } from "node:http";
 import { crawlProviderIndex, crawlStory, promoteCustomers, resolveEvidence, storedProvider, syncProviders } from "../lib/stack/ingest-customers";
 import { addVendor, crawlHealth, discoverVendors, expandGraph, forceDue, runJob, scheduleJobs } from "../lib/stack/jobs";
 import { classifyCompanies, classifySectors, descriptionFromHtml } from "../lib/stack/sectors";
-import { getCohorts, validCohort } from "../lib/stack/queries";
+import { getCohorts, getStack, getVendor, validCohort } from "../lib/stack/queries";
+import { mergeDuplicateVendors, nameParts, planMerges, type MergeVendor } from "../lib/stack/merge";
 import { scoreCustomerPage } from "../lib/stack/probe";
 import { claim, complete, enqueue, fail, renew } from "../lib/stack/queue";
 import { COMPANY_SOURCES, dedupeMembers, websiteFromDetail } from "../lib/stack/portfolios";
@@ -230,7 +231,7 @@ dbTest("the schedule covers every source and crawlable vendor, and vendors can b
   await scheduleJobs();
   const counts = Object.fromEntries((await db.query("SELECT kind, COUNT(*)::int AS n FROM stack_jobs GROUP BY kind")).rows.map((row) => [row.kind, row.n]));
   const crawlable = (await db.query("SELECT COUNT(*)::int AS n FROM stack_providers WHERE customers_url IS NOT NULL")).rows[0].n;
-  assert.deepEqual(counts, { source: COMPANY_SOURCES.length, provider: crawlable, maintain: 1, discover: 1, expand: 1, classify: 1 });
+  assert.deepEqual(counts, { source: COMPANY_SOURCES.length, provider: crawlable, maintain: 1, discover: 1, expand: 1, classify: 1, merge: 1 });
 
   await db.query("UPDATE stack_jobs SET available_at = NOW() + INTERVAL '1 day'");
   assert.equal(await forceDue(["provider"], ["pinecone"]), 1);
@@ -375,4 +376,66 @@ dbTest("companies in the graph are queued as vendors to probe, once, and filtere
   assert.deepEqual(cohorts.filter((cohort) => cohort.kind !== "list").map((cohort) => [cohort.id, cohort.companies]),
     [["sector:ai", 2], ["sector:fintech", 1], ["sector:legal", 1], ["sector:tool:vector-databases", 1]]);
   assert.deepEqual((await getCompany(5))!.sectors.map((sector) => sector.label), ["Vector Databases vendors", "AI & Machine Learning"]);
+});
+
+test("spellings of one vendor fold together, and different vendors stay apart", () => {
+  let next = 1;
+  const anchor = (name: string, domain: string, aliases?: string[]): MergeVendor => ({ id: next++, name, domain, links: 100, registry: true, aliases });
+  const loose = (name: string, links = 1): MergeVendor => ({ id: next++, name, domain: null, links, registry: false });
+  const anchors = [anchor("OpenAI", "openai.com", ["ChatGPT"]), anchor("Anthropic", "anthropic.com", ["Claude"]), anchor("Sentry", "sentry.io"), anchor("Google Cloud", "cloud.google.com", ["GCP"]),
+    anchor("Okta", "okta.com", ["Auth0"]), anchor("Auth0", "auth0.com"), anchor("Salesforce", "salesforce.com"), anchor("Segment", "segment.com"), anchor("Twilio", "twilio.com"),
+    anchor("Fireworks AI, Inc.", "fireworks.ai"), anchor("Modal", "modal.com"), anchor("Slack", "slack.com")];
+  const expected: [string, string | null][] = [
+    ["OpenAI OpCo, LLC", "OpenAI"], ["OpenAI Ireland Ltd.", "OpenAI"], ["OpenAI (ChatGPT)", "OpenAI"], ["ChatGPT New", "OpenAI"],
+    ["Anthropic, PBC", "Anthropic"], ["Anthropic Ireland, Limited, Ireland", "Anthropic"], ["Claude (Anthropic)", "Anthropic"],
+    ["Functional Software, Inc. (d/b/a Sentry)", "Sentry"], ["Sentry (Functional Software, Inc.)", "Sentry"], ["Sentry Cloud", "Sentry"],
+    ["Google Cloud Platform (GCP)", "Google Cloud"], ["Google Cloud EMEA Ltd.", "Google Cloud"], ["Google LLC (Google Cloud Platform)", "Google Cloud"],
+    ["Fireworks", "Fireworks AI, Inc."], ["Modal Labs, Inc.", "Modal"], ["Twilio dba Segment.io, Inc.", "Segment"], ["Slack Technologies, LLC (Salesforce)", "Slack"],
+    // An alias never outranks a vendor tracked under that name.
+    ["Auth0 (by Okta, Inc.)", "Auth0"],
+    // A broader or different product is not the same vendor.
+    ["Google Workspace", null], ["OpenAI Foundation", null], ["Amazon Bedrock", null],
+  ];
+  const named = expected.map(([name]) => loose(name));
+  // "Google" and "Heroku" are listed on their own by several companies; "Typesafe" spellings have no anchor at all.
+  const google = loose("Google", 58), heroku = loose("Heroku", 7), viaParent = loose("Heroku (Salesforce)"), viaEntity = loose("Google LLC (YouTube)");
+  const typesafe = loose("TypeSafe AI, Inc.", 12), typesafeToo = loose("TypeSafe, Inc. (typesafe.ai)"), typesafeShort = loose("TypeSafe", 6);
+  const all = [...anchors, ...named, google, heroku, viaParent, viaEntity, typesafe, typesafeToo, typesafeShort];
+  const plan = planMerges(all);
+  const nameOf = (id: number | undefined) => all.find((vendor) => vendor.id === id)?.name ?? null;
+  assert.deepEqual(named.map((vendor) => [vendor.name, nameOf(plan.get(vendor.id))]), expected);
+  assert.equal(plan.has(google.id), false);
+  assert.equal(nameOf(plan.get(viaParent.id)), "Heroku");
+  assert.equal(nameOf(plan.get(viaEntity.id)), "Google");
+  assert.equal(nameOf(plan.get(typesafeToo.id)), "TypeSafe AI, Inc.");
+  assert.equal(nameOf(plan.get(typesafeShort.id)), "TypeSafe AI, Inc.");
+  // No merge points at a vendor that is itself merged.
+  assert.equal([...plan.values()].some((target) => plan.has(target)), false);
+  assert.equal(anchors.some((vendor) => plan.has(vendor.id)), false);
+  assert.deepEqual(nameParts("Not Just Tickets Ltd. (d/b/a “Plain”)"), ["Plain", "Not Just Tickets Ltd."]);
+});
+
+dbTest("merged spellings count once under the vendor they belong to, and can be unmerged", async () => {
+  const db = getDb();
+  const ids = await syncProviders();
+  const anthropic = ids.get("Anthropic")!;
+  await db.query(`INSERT INTO companies (id, name, website, source_kind) VALUES (1, 'Acme', 'https://acme.com', 'yc'), (2, 'Beta', 'https://beta.io', 'yc'), (3, 'Gamma', 'https://gamma.dev', 'yc')`);
+  const variant = Number((await db.query("INSERT INTO vendors (canonical_name, normalized_name) VALUES ('Anthropic, PBC', 'anthropic pbc') RETURNING id")).rows[0].id);
+  const link = (company: number, vendor: number) => db.query("INSERT INTO company_vendors (company_id, vendor_id, raw_vendor_name, source_type, relationship_type, confidence, evidence_url, evidence_snippet) VALUES ($1, $2, 'Anthropic', 'trust_page', 'subprocessor', 0.9, 'https://x.dev/trust', 'listed')", [company, vendor]);
+  await link(1, anthropic); await link(2, variant); await link(3, variant); await link(1, variant);
+  const count = async () => Object.fromEntries((await getVendors("all", "foundational-llms")).map((vendor) => [vendor.name, vendor.companies]));
+  assert.deepEqual(await count(), { Anthropic: 1 });
+
+  assert.deepEqual(await mergeDuplicateVendors(), { merged: 1, changed: 1 });
+  // Acme lists both spellings and is still one company.
+  assert.deepEqual(await count(), { Anthropic: 3 });
+  assert.deepEqual((await getVendor(variant))!.name, "Anthropic");
+  assert.equal((await getVendor(anthropic))!.companies.length, 3);
+  assert.deepEqual((await getStack(1)).map((tool) => [tool.name, tool.evidence.length]), [["Anthropic", 2]]);
+  assert.deepEqual(await mergeDuplicateVendors(), { merged: 1, changed: 0 });
+
+  // Nothing was rewritten: clearing the pointer restores the original picture.
+  assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM company_vendors WHERE vendor_id = $1", [variant])).rows[0].n, 3);
+  await db.query("UPDATE vendors SET stack_merged_into = NULL");
+  assert.deepEqual(await count(), { Anthropic: 1 });
 });
