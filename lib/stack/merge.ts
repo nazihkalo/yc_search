@@ -20,6 +20,8 @@ const PRODUCT = /\b(cloud|platform|data|analytics|computing|solutions|services|n
 const squash = (value: string) => value.replace(/&/g, " and ").replace(/[^a-z0-9]+/gi, " ").trim().toLowerCase();
 const strict = (value: string) => squash(value.replace(/fedramp.*$/i, " ").replace(/\.(com|io|ai|so|dev|co|app|net|org)\b/gi, " ").replace(LEGAL, " ").replace(PLACES, " "));
 const loose = (value: string) => squash(strict(value).replace(OPTIONAL, " "));
+// "Open AI" and "OpenAI" are one name written two ways. Very short names are left out: too many would collide.
+const joined = (value: string) => { const key = strict(value).replace(/ /g, ""); return key.length >= 5 ? key : ""; };
 /** Forms of a name to try, most exact first: as written, without optional words, then with trailing product words dropped one at a time. */
 function forms(value: string) {
   const out = [strict(value), loose(value)];
@@ -37,7 +39,8 @@ export function nameParts(name: string) {
   const [legal, trading] = outer.split(/\s+(?:d\/b\/a|dba)\s+/i);
   const traded = [...(trading ? [trading] : []), ...inner.filter((part) => DBA.test(part)).map((part) => part.replace(DBA, ""))];
   const rest = inner.filter((part) => !DBA.test(part)).map((part) => part.replace(/^(formerly|including|by|an?)\s+/i, ""));
-  return [...traded, ...legal.split(/\s+\/\s+/), ...rest].map((part) => part.replace(/[“”"]/g, "").trim()).filter(Boolean);
+  // A scrape sometimes runs a name into itself: "OpenAIOpenAI OpCo, LLC".
+  return [...traded, ...legal.split(/\s+\/\s+/), ...rest].map((part) => part.replace(/[“”"]/g, "").trim().replace(/^([a-z0-9]{5,})\1(?=\s|,|$)/i, "$1")).filter(Boolean);
 }
 
 export type MergeVendor = { id: number; name: string; domain: string | null; links: number; registry: boolean; aliases?: string[] };
@@ -52,13 +55,19 @@ export type MergeVendor = { id: number; name: string; domain: string | null; lin
 export function planMerges(vendors: MergeVendor[]) {
   const anchors = vendors.filter((vendor) => vendor.registry || vendor.domain).sort((a, b) => Number(b.registry) - Number(a.registry) || b.links - a.links || a.id - b.id);
   // Exact keys beat loose ones, so "Google" never lands on "Google Cloud".
-  const exact = new Map<string, MergeVendor>(), relaxed = new Map<string, MergeVendor>();
+  const exact = new Map<string, MergeVendor>(), relaxed = new Map<string, MergeVendor>(), spaceless = new Map<string, MergeVendor>();
   const claim = (map: Map<string, MergeVendor>, key: string, vendor: MergeVendor) => { if (key && !map.has(key)) map.set(key, vendor); };
   // Every anchor claims its own name before any alias is considered: Okta lists Auth0 as an alias, but Auth0 is tracked itself.
   for (const anchor of anchors) claim(exact, strict(anchor.name), anchor);
   for (const anchor of anchors) for (const alias of anchor.aliases ?? []) claim(exact, strict(alias), anchor);
   for (const anchor of anchors) claim(relaxed, loose(anchor.name), anchor);
-  const anchorFor = (part: string) => { for (const form of forms(part)) { const hit = exact.get(form) ?? relaxed.get(form); if (hit) return hit; } };
+  for (const anchor of anchors) claim(spaceless, joined(anchor.name), anchor);
+  // The whole name with its spaces closed up is tried before any word is dropped, so "Open AI" is OpenAI and never a vendor called "Open".
+  const anchorFor = (part: string) => {
+    const [first, ...shorter] = forms(part);
+    if (!first) return undefined;
+    return exact.get(first) ?? spaceless.get(joined(part)) ?? relaxed.get(first) ?? shorter.map((form) => exact.get(form) ?? relaxed.get(form)).find(Boolean);
+  };
   // A plainly named vendor several companies list on its own is a product in its own right (Heroku), not a legal name to see through (Functional Software).
   const standalone = new Map<string, MergeVendor>();
   for (const vendor of vendors) if (!vendor.registry && !vendor.domain && vendor.links >= 3 && nameParts(vendor.name).length === 1) claim(standalone, strict(vendor.name), vendor);

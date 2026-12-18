@@ -422,13 +422,15 @@ test("spellings of one vendor fold together, and different vendors stay apart", 
   const loose = (name: string, links = 1): MergeVendor => ({ id: next++, name, domain: null, links, registry: false });
   const anchors = [anchor("OpenAI", "openai.com", ["ChatGPT"]), anchor("Anthropic", "anthropic.com", ["Claude"]), anchor("Sentry", "sentry.io"), anchor("Google Cloud", "cloud.google.com", ["GCP"]),
     anchor("Okta", "okta.com", ["Auth0"]), anchor("Auth0", "auth0.com"), anchor("Salesforce", "salesforce.com"), anchor("Segment", "segment.com"), anchor("Twilio", "twilio.com"),
-    anchor("Fireworks AI, Inc.", "fireworks.ai"), anchor("Modal", "modal.com"), anchor("Slack", "slack.com")];
+    anchor("Fireworks AI, Inc.", "fireworks.ai"), anchor("Modal", "modal.com"), anchor("Slack", "slack.com"), anchor("Open", "open.co")];
   const expected: [string, string | null][] = [
     ["OpenAI OpCo, LLC", "OpenAI"], ["OpenAI Ireland Ltd.", "OpenAI"], ["OpenAI (ChatGPT)", "OpenAI"], ["ChatGPT New", "OpenAI"],
     ["Anthropic, PBC", "Anthropic"], ["Anthropic Ireland, Limited, Ireland", "Anthropic"], ["Claude (Anthropic)", "Anthropic"],
     ["Functional Software, Inc. (d/b/a Sentry)", "Sentry"], ["Sentry (Functional Software, Inc.)", "Sentry"], ["Sentry Cloud", "Sentry"],
     ["Google Cloud Platform (GCP)", "Google Cloud"], ["Google Cloud EMEA Ltd.", "Google Cloud"], ["Google LLC (Google Cloud Platform)", "Google Cloud"],
     ["Fireworks", "Fireworks AI, Inc."], ["Modal Labs, Inc.", "Modal"], ["Twilio dba Segment.io, Inc.", "Segment"], ["Slack Technologies, LLC (Salesforce)", "Slack"],
+    // A space inside the name, or the name run into itself by a scrape, is still the same vendor, and not the vendor "Open".
+    ["Open AI", "OpenAI"], ["OpenAIOpenAI OpCo, LLC", "OpenAI"],
     // An alias never outranks a vendor tracked under that name.
     ["Auth0 (by Okta, Inc.)", "Auth0"],
     // A broader or different product is not the same vendor.
