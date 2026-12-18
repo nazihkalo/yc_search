@@ -23,6 +23,7 @@ let markdownPath: string;
 // evidence it is shown says the vendor is a subprocessor or service provider.
 let validationMode: "accept" | "reject" | "invalid" | "context" = "accept";
 let validationCalls = 0;
+const validationModels = new Set<string>();
 let documentStatus = 200;
 let modelDelayMs = 0;
 
@@ -62,7 +63,16 @@ console.log(JSON.stringify({id:request.id,success:true,markdown:document,text:do
       validationCalls++;
       let body = "";
       for await (const chunk of req) body += chunk;
-      const candidate = JSON.parse(JSON.parse(body).messages[1].content).candidate;
+      const request = JSON.parse(body);
+      validationModels.add(request.model);
+      // Like the real API: newer models refuse any temperature but the default.
+      if (!/^gpt-4/.test(request.model) && request.temperature !== undefined && request.temperature !== 1) {
+        res.statusCode = 400;
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify({ error: { message: "Unsupported value: 'temperature' does not support 0 with this model. Only the default (1) value is supported.", type: "invalid_request_error", param: "temperature", code: "unsupported_value" } }));
+        return;
+      }
+      const candidate = JSON.parse(request.messages[1].content).candidate;
       if (modelDelayMs) await new Promise((resolve) => setTimeout(resolve, modelDelayMs));
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(validationMode === "invalid" ? {} : {
@@ -98,6 +108,8 @@ beforeEach(async () => {
   delete process.env.VENDOR_COMPANY_TIMEOUT_MS;
   delete process.env.VENDOR_FIXTURE_CRAWLER_FAIL;
   validationCalls = 0;
+  validationModels.clear();
+  delete process.env.VENDOR_VALIDATION_MODEL;
   documentStatus = 200;
   await writeFile(markdownPath, `# Subprocessors\n\nPurpose: service providers processing customer data on our behalf.\n\n| Name | Service | Location |\n| --- | --- | --- |\n| Amazon Web Services | Cloud hosting | US |\n| Stripe | Payments | US |\n| OpenAI | Model inference | US |\n\n${"Our subprocessors provide the services listed above and process customer data under contract. ".repeat(15)}`);
 });
@@ -135,6 +147,15 @@ test("parallel claims are exclusive; crash recovery fences the old worker", asyn
   assert.equal(await failVendorJob(first, "stale failure", {}), false);
   assert.equal((await queryOne("SELECT outcome FROM vendor_runs WHERE id = @token", { token: first.lease_token }))?.outcome, "lease_expired");
   assert.equal(await renewVendorLease(replacement), true);
+});
+
+test("validates with a model that only takes the default temperature", async () => {
+  process.env.VENDOR_VALIDATION_MODEL = "gpt-6-luna";
+  await company(1);
+  const result = await enrichCompanyVendors({ limit: 1 });
+  assert.equal(result.foundVendorsCount, 1);
+  assert(result.relationshipsUpserted >= 3);
+  assert.deepEqual([...validationModels], ["gpt-6-luna"]);
 });
 
 test("never-crawled companies come first, best known first", async () => {
