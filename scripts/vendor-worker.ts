@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { closeDb, initializeDatabase } from "../lib/db";
+import { getVendorEnrichmentConcurrency } from "../lib/env";
 import { getVendorQueueStatus } from "../lib/vendor-jobs";
 import { requireVendorPilot } from "../lib/vendor-pilot";
 import { enrichCompanyVendors } from "./enrich-company-vendors";
@@ -18,6 +19,10 @@ async function main() {
     return;
   }
   if (pilotId) await requireVendorPilot(pilotId);
+  // A batch ends when its slowest company does, so every lane but one idles at the
+  // end of each batch. Running continuously, a batch holds at least 25 companies
+  // per lane, so raising VENDOR_ENRICHMENT_CONCURRENCY does not shorten batches.
+  const batchSize = args.includes("--continuous") ? Math.max(limit, getVendorEnrichmentConcurrency() * 25) : limit;
   let stopping = false;
   const stop = new AbortController();
   const handleStop = () => { stopping = true; stop.abort(); };
@@ -25,7 +30,7 @@ async function main() {
   process.once("SIGINT", handleStop);
   try {
     do {
-      const summary = await enrichCompanyVendors({ limit, pilotId, shouldStop: () => stopping });
+      const summary = await enrichCompanyVendors({ limit: batchSize, pilotId, shouldStop: () => stopping });
       console.log(JSON.stringify({ event: "vendor_batch", ...summary, queue: await getVendorQueueStatus() }));
       // If no company succeeded and the browser runtime failed, the process is
       // unhealthy (e.g. PID/thread exhaustion). Exit non-zero so the platform
@@ -35,7 +40,7 @@ async function main() {
       }
       if (!args.includes("--continuous") || stopping) break;
       // Keep idle workers cheap; ready jobs continue immediately after a full batch.
-      if (summary.requested < limit) await sleep(15_000, undefined, { signal: stop.signal }).catch((error) => {
+      if (summary.requested < batchSize) await sleep(15_000, undefined, { signal: stop.signal }).catch((error) => {
         if (!stopping) throw error;
       });
     } while (!stopping);

@@ -31,6 +31,9 @@ export function vendorJobSettings() {
 
 // The old enrichment flag becomes an enqueue request. Consuming it here means a
 // company update during a crawl remains queued for the next pass.
+// Order: companies never crawled (or explicitly requested) before scheduled
+// refreshes, then the best known first: the more lists a company is on and the
+// more vendors publish it as a customer, the sooner its own disclosures are read.
 export async function enqueueVendorJobs(limit: number, pilotId: string | null = null) {
   return withTransaction(async (client) => {
     const rows = await query<{ id: number }>(`
@@ -46,7 +49,10 @@ export async function enqueueVendorJobs(limit: number, pilotId: string | null = 
         AND (@pilot_id::text IS NULL OR EXISTS (
           SELECT 1 FROM vendor_pilot_companies p WHERE p.company_id = c.id AND p.pilot_id = @pilot_id
         ))
-      ORDER BY c.source_kind, c.source_rank NULLS LAST, c.id
+      ORDER BY (j.company_id IS NULL OR c.needs_vendor_enrichment = 1) DESC,
+        (SELECT COUNT(DISTINCT lm.source_url) FROM company_list_memberships lm WHERE lm.company_id = c.id) DESC,
+        (SELECT COUNT(DISTINCT e.vendor_id) FROM stack_customer_evidence e WHERE e.company_id = c.id AND e.gone_at IS NULL) DESC,
+        c.source_rank NULLS LAST, c.id
       LIMIT @limit FOR UPDATE OF c SKIP LOCKED
     `, { limit, pilot_id: pilotId }, client);
     for (const row of rows) {
