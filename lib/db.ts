@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { Pool, type PoolClient, type QueryResultRow } from "pg";
 
 import { SCHEMA_SQL } from "../db/schema";
@@ -81,13 +83,63 @@ export async function initializeDatabase() {
     return;
   }
 
-  const db = getDb();
   try {
-    await db.query(SCHEMA_SQL);
+    await applySchema(getDb());
   } catch (error) {
     throw new Error(formatDatabaseError(error));
   }
   initialized = true;
+}
+
+const SCHEMA_HASH = createHash("sha256").update(SCHEMA_SQL).digest("hex");
+const SCHEMA_LOCK_KEY = "yc_search:schema";
+
+async function appliedSchemaHash(db: Queryable) {
+  try {
+    const result = await db.query<{ schema_hash: string }>("SELECT schema_hash FROM schema_state WHERE id = 1");
+    return result.rows[0]?.schema_hash ?? null;
+  } catch (error) {
+    if ((error as { code?: string }).code === "42P01") return null; // schema_state does not exist yet
+    throw error;
+  }
+}
+
+// ALTER TABLE takes an ACCESS EXCLUSIVE lock even when the column already exists,
+// so running SCHEMA_SQL on every start deadlocked a starting worker against
+// running ones, which hold vendor_jobs and then read companies. A start that finds
+// this schema's hash recorded runs no DDL. A changed schema is applied by one
+// process at a time, and a deadlock against running workers is retried.
+export async function applySchema(db: Pool) {
+  if (await appliedSchemaHash(db) === SCHEMA_HASH) return;
+  const client = await db.connect();
+  try {
+    await client.query("SELECT pg_advisory_lock(hashtext($1))", [SCHEMA_LOCK_KEY]);
+    try {
+      if (await appliedSchemaHash(client) === SCHEMA_HASH) return;
+      // One multi-statement query runs as one transaction: the hash is recorded only with the DDL.
+      const script = `${SCHEMA_SQL};
+        CREATE TABLE IF NOT EXISTS schema_state (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          schema_hash TEXT NOT NULL,
+          applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        INSERT INTO schema_state (id, schema_hash) VALUES (1, '${SCHEMA_HASH}')
+        ON CONFLICT (id) DO UPDATE SET schema_hash = EXCLUDED.schema_hash, applied_at = NOW();`;
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          await client.query(script);
+          break;
+        } catch (error) {
+          if ((error as { code?: string }).code !== "40P01" || attempt >= 5) throw error;
+          await sleep(attempt * 1_000);
+        }
+      }
+    } finally {
+      await client.query("SELECT pg_advisory_unlock(hashtext($1))", [SCHEMA_LOCK_KEY]);
+    }
+  } finally {
+    client.release();
+  }
 }
 
 function formatDatabaseError(error: unknown) {

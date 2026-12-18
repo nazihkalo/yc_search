@@ -5,7 +5,6 @@
   },
   "deploy": {
     "restartPolicyType": "ON_FAILURE",
-    "restartPolicyMaxRetries": 10,
-    "drainingSeconds": 210
+    "restartPolicyMaxRetries": 10
   }
 }
