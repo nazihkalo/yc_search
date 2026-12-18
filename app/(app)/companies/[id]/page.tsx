@@ -2,7 +2,8 @@ import { DetailAnalytics } from "../../../../components/providers/detail-analyti
 import { cache, Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Show, SignUpButton } from "@clerk/nextjs";
+import { SignUpButton } from "@clerk/nextjs";
+import { auth } from "@clerk/nextjs/server";
 import { notFound } from "next/navigation";
 import {
   ArrowLeft,
@@ -79,6 +80,10 @@ export default async function CompanyPage({
     notFound();
   }
 
+  // Profile pages are public. Text scraped from company and founder websites is
+  // their copy, not ours, so it is left out of the HTML served to signed-out visitors.
+  const signedIn = Boolean((await auth()).userId);
+
   const quickLinks = buildCompanyLinks({
     website: company.website,
     ycUrl: company.url,
@@ -142,7 +147,7 @@ export default async function CompanyPage({
         <div className="space-y-8">
           <DescriptionSection description={description} tags={company.tags} />
 
-          {(company.content_markdown_crawl4ai || company.scrape_error_crawl4ai) ? (
+          {signedIn && (company.content_markdown_crawl4ai || company.scrape_error_crawl4ai) ? (
             <WebsiteSnapshotCard
               websiteUrl={company.website_url_crawl4ai ?? company.website}
               scrapedAt={company.scraped_at_crawl4ai}
@@ -154,7 +159,9 @@ export default async function CompanyPage({
           {hasYcProfileContent ? (
             <YcProfileSection
               founders={company.yc_profile_founders}
-              enrichedFounders={company.enriched_founders}
+              enrichedFounders={signedIn
+                ? company.enriched_founders
+                : company.enriched_founders.map((founder) => ({ ...founder, siteSnapshot: null }))}
               launches={company.yc_profile_launches}
               news={company.yc_profile_news_items}
               socials={company.yc_profile_socials}
@@ -180,14 +187,13 @@ export default async function CompanyPage({
             </CardHeader>
             <CardContent className="p-0">
               <div className="relative h-[540px] w-full border-t border-border/50">
-                <Show when="signed-in">
+                {signedIn ? (
                   <CompaniesForceGraphTab
                     baseQueryString={`focusId=${companyId}&maxNodes=40&k=5`}
                     returnToPath={`/companies/${companyId}`}
                   />
-                </Show>
-                {/* The graph API stays behind sign-in, so a visitor from search sees the way in instead. */}
-                <Show when="signed-out">
+                ) : (
+                  // The graph API stays behind sign-in, so a visitor from search sees the way in instead.
                   <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
                     <p className="max-w-sm text-sm text-muted-foreground">
                       Sign up free to explore the map of companies like {company.name}.
@@ -201,7 +207,7 @@ export default async function CompanyPage({
                       </button>
                     </SignUpButton>
                   </div>
-                </Show>
+                )}
               </div>
             </CardContent>
           </Card>
