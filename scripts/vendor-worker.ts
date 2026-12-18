@@ -25,13 +25,20 @@ async function main() {
   const batchSize = args.includes("--continuous") ? Math.max(limit, getVendorEnrichmentConcurrency() * 25) : limit;
   let stopping = false;
   const stop = new AbortController();
-  const handleStop = () => { stopping = true; stop.abort(); };
+  // On a deploy Railway sends SIGTERM and waits drainingSeconds (railway.vendor-worker.json)
+  // before killing the container. Claim nothing new and let companies in progress finish
+  // (each is capped at VENDOR_COMPANY_TIMEOUT_MS), so their leases are not left to expire.
+  const handleStop = () => {
+    if (!stopping) console.log(JSON.stringify({ event: "vendor_worker_stopping" }));
+    stopping = true; stop.abort();
+  };
   process.once("SIGTERM", handleStop);
   process.once("SIGINT", handleStop);
   try {
     do {
       const summary = await enrichCompanyVendors({ limit: batchSize, pilotId, shouldStop: () => stopping });
       console.log(JSON.stringify({ event: "vendor_batch", ...summary, queue: await getVendorQueueStatus() }));
+      if (stopping) console.log(JSON.stringify({ event: "vendor_worker_drained" }));
       // If no company succeeded and the browser runtime failed, the process is
       // unhealthy (e.g. PID/thread exhaustion). Exit non-zero so the platform
       // restarts the container instead of draining the queue with failures.
