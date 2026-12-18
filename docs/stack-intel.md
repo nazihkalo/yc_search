@@ -96,9 +96,31 @@ A vendor found by recursion has no tool category. It is counted on company and v
 
 ## Duplicate vendors
 
-Trust pages spell a vendor many ways ("Anthropic, PBC", "OpenAI OpCo, LLC", "Functional Software, Inc. (Sentry)") and the vendor pipeline stores each as its own vendor. `lib/stack/merge.ts` points each spelling at the vendor it belongs to through `vendors.stack_merged_into`, and `stack_edges` reads through that pointer, so every count and page sees one vendor. No vendor or evidence row is rewritten: `UPDATE vendors SET stack_merged_into = NULL` undoes everything, and the hourly `merge` job recomputes it.
+Trust pages spell a vendor many ways ("Anthropic, PBC", "OpenAI OpCo, LLC", "Grammarly Poland Sp z.o.o.") and the vendor pipeline stores each as its own vendor. `lib/stack/merge.ts` resolves them to one entity: `vendors.stack_merged_into` points each spelling at the vendor that stands for the group, and `stack_edges` reads through that pointer, so every count and page sees one vendor. No vendor or evidence row is rewritten, and the hourly `merge` job recomputes every decision.
 
-A spelling folds into a vendor in the registry (or one with its own domain) when, without legal and place words, it is that vendor's name or alias. A broader or different product is left alone ("Google Workspace", "Amazon Bedrock"), as is a product listed on its own by three or more companies ("Heroku (Salesforce)" stays Heroku). To merge a spelling the rules miss, add it to the vendor's aliases in `PROVIDERS`.
+The rules, in the order they are tried:
+
+| Method | What folds | Example |
+|---|---|---|
+| `name` | The name, less legal forms and places, is a tracked vendor's name or alias | "Anthropic Ireland, Ltd." into Anthropic |
+| `spacing` | The same name with a space moved | "Open AI" into OpenAI |
+| `optional_words` | The same name less a word like Labs or AI | "Modal Labs, Inc." into Modal |
+| `legal_name` | A legal entity another page names beside the product | "Functional Software" into Sentry |
+| `same_key` | Spellings of a vendor that is not tracked, the most linked one standing for the group | "Grammarly Poland Sp z.o.o." into "Grammarly Inc." |
+| `same_page` | A legal entity listed on the same page as its brand | "Stripe Payments Europe, Ltd." into Stripe |
+
+A tracked vendor (in the registry, or with its own domain) is never folded away by a rule. A broader or different product is left alone ("Google Workspace", "Amazon Bedrock"), as is a product listed on its own by three or more companies ("Heroku (Salesforce)" stays Heroku). A legal form that is also a word ("AB", "SA", "Co") only counts at the end of a name, and a place only after the first word, so "AB Tasty" and "China Mobile" keep their names.
+
+Each decision is recorded in `stack_entity_links` with its method, confidence and relation (`same`, `subsidiary` or `product_of`). A person's decision is a row with method `manual`; it always wins and the job never rewrites it:
+
+```bash
+npm run stack:entity -- merge "Linear Orbit" "Linear" --note="legal name"
+npm run stack:entity -- split "Sigma AI Group LLC" --note="a different company"
+npm run stack:entity -- rules "Sigma AI Group LLC"
+npm run stack:entity -- list
+```
+
+Accuracy is measured, not assumed: `tests/fixtures/stack-entities.json` holds vendor names from production with reviewed labels, and `tests/stack-entities.test.ts` fails if precision on them drops below 99% or recall below 88%. Run it with `STACK_ENTITY_REPORT=1` to print both figures and the duplicates still missed. Most of those need a domain to settle, which a name alone cannot give.
 
 ## Sectors
 

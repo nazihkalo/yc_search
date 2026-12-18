@@ -129,6 +129,19 @@ CREATE INDEX IF NOT EXISTS idx_stack_company_sectors_sector ON stack_company_sec
 -- them; see lib/stack/merge.ts. Every count reads through this.
 ALTER TABLE vendors ADD COLUMN IF NOT EXISTS stack_merged_into BIGINT REFERENCES vendors(id) ON DELETE SET NULL;
 
+-- Why a vendor counts as another one. Rows with method 'manual' are a person's
+-- decision and are never rewritten; a NULL target keeps the vendor on its own.
+CREATE TABLE IF NOT EXISTS stack_entity_links (
+  vendor_id BIGINT PRIMARY KEY REFERENCES vendors(id) ON DELETE CASCADE,
+  target_id BIGINT REFERENCES vendors(id) ON DELETE CASCADE,
+  relation TEXT NOT NULL DEFAULT 'same',
+  method TEXT NOT NULL,
+  confidence NUMERIC(4,3) NOT NULL DEFAULT 1,
+  note TEXT,
+  decided_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS stack_entity_links_target_idx ON stack_entity_links (target_id);
+
 CREATE OR REPLACE VIEW stack_edges AS
   SELECT cv.company_id, COALESCE(v.stack_merged_into, cv.vendor_id) AS vendor_id, cv.relationship_type AS kind, cv.confidence,
     cv.evidence_url, cv.evidence_snippet AS evidence_text,
