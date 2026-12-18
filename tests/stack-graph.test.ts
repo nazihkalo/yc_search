@@ -8,7 +8,9 @@ import { parseRobots } from "../lib/stack/crawl";
 import { caseSlug, cleanName, companyResolver, customerSiteFromStory, extractCustomers, nameFromSlug, nameKey } from "../lib/stack/extract";
 import { createServer, type Server } from "node:http";
 import { crawlProviderIndex, crawlStory, promoteCustomers, resolveEvidence, storedProvider, syncProviders } from "../lib/stack/ingest-customers";
-import { addVendor, crawlHealth, discoverVendors, forceDue, runJob, scheduleJobs } from "../lib/stack/jobs";
+import { addVendor, crawlHealth, discoverVendors, expandGraph, forceDue, runJob, scheduleJobs } from "../lib/stack/jobs";
+import { classifyCompanies, classifySectors, descriptionFromHtml } from "../lib/stack/sectors";
+import { getCohorts, validCohort } from "../lib/stack/queries";
 import { scoreCustomerPage } from "../lib/stack/probe";
 import { claim, complete, enqueue, fail, renew } from "../lib/stack/queue";
 import { COMPANY_SOURCES, dedupeMembers, websiteFromDetail } from "../lib/stack/portfolios";
@@ -228,7 +230,7 @@ dbTest("the schedule covers every source and crawlable vendor, and vendors can b
   await scheduleJobs();
   const counts = Object.fromEntries((await db.query("SELECT kind, COUNT(*)::int AS n FROM stack_jobs GROUP BY kind")).rows.map((row) => [row.kind, row.n]));
   const crawlable = (await db.query("SELECT COUNT(*)::int AS n FROM stack_providers WHERE customers_url IS NOT NULL")).rows[0].n;
-  assert.deepEqual(counts, { source: COMPANY_SOURCES.length, provider: crawlable, maintain: 1, discover: 1 });
+  assert.deepEqual(counts, { source: COMPANY_SOURCES.length, provider: crawlable, maintain: 1, discover: 1, expand: 1, classify: 1 });
 
   await db.query("UPDATE stack_jobs SET available_at = NOW() + INTERVAL '1 day'");
   assert.equal(await forceDue(["provider"], ["pinecone"]), 1);
@@ -320,4 +322,57 @@ dbTest("a vendor page is re-read incrementally: new stories are queued, removed 
   assert.deepEqual((await crawlStory(queued[0].key, queued[0].payload, resolve)).result, { gone: true });
   assert.deepEqual(await edges(), ["Notion:case_study", "Notion:logo"]);
   assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM stack_customer_evidence WHERE vendor_id = $1 AND gone_at IS NOT NULL", [id])).rows[0].n, 2);
+});
+
+test("sectors come from YC's labels first and need a real signal in free text", () => {
+  assert.deepEqual(classifySectors({ industry: "Fintech", subindustry: "Fintech -> Payments", tags: ["Payments", "API", "B2B"], text: "Payments infrastructure for the internet." }), ["fintech", "devtools"]);
+  assert.deepEqual(classifySectors({ industry: "B2B", subindustry: "B2B -> Infrastructure", tags: ["AI", "Developer Tools", "Open Source"], text: "Open-source LLM observability for developers." }), ["devtools", "ai", "infrastructure"]);
+  // A database company that mentions sales once in passing is not a sales company.
+  assert.deepEqual(classifySectors({ tags: ["Infrastructure"], text: "The serverless Postgres database. Talk to sales." }).includes("sales-marketing"), false);
+  // With nothing but a short homepage line, one clear word is enough.
+  assert.deepEqual(classifySectors({ text: "The AI legal assistant for law firms" }), ["legal", "ai"]);
+  // "Estate agents" are not AI agents.
+  assert.deepEqual(classifySectors({ text: "Search for property. Browse houses for sale and find estate agents in your area. | Property to buy, estate agents" }), ["real-estate"]);
+  assert.deepEqual(classifySectors({ text: "" }), []);
+  assert.equal(descriptionFromHtml('<html><head><title>Acme | Home</title><meta name="description" content="Acme builds  payroll software for restaurants."></head></html>'), "Acme builds payroll software for restaurants. | Acme | Home");
+  assert.equal(descriptionFromHtml("<html><head></head><body>hi</body></html>"), null);
+  assert.equal(validCohort("sector:fintech"), "sector:fintech");
+  assert.equal(validCohort("sector:tool:vector-databases"), "sector:tool:vector-databases");
+  assert.equal(validCohort("sector:nope"), "all");
+});
+
+dbTest("companies in the graph are queued as vendors to probe, once, and filtered by sector", async () => {
+  const db = getDb();
+  const ids = await syncProviders();
+  await db.query(`INSERT INTO companies (id, name, website, source_kind, industry, tags, one_liner) VALUES
+    (1, 'Paywell', 'https://www.paywell.com/home', 'yc', 'Fintech', '["Payments","Fintech"]', 'Payments for clinics'),
+    (2, 'Lawbot', 'https://app.lawbot.ai', 'a16z_lists', NULL, '[]', NULL),
+    (3, 'Hosted', 'https://hosted.github.io', 'yc', NULL, '[]', 'A side project'),
+    (4, 'Quiet', 'https://quiet.dev', 'yc', 'Fintech', '["Fintech"]', 'Banking'),
+    (5, 'Pinecone', 'https://www.pinecone.io', 'yc', 'B2B', '["AI"]', 'Vector database')`);
+  const evidence = (company: number, vendor: string, n: number) => db.query(`INSERT INTO stack_customer_evidence (vendor_id, kind, evidence_url, customer_key, customer_name, evidence_text, company_id, resolution, confidence)
+    VALUES ($1, 'logo', $2, $3, 'x', 't', $4, 'name', 0.7)`, [ids.get(vendor), `https://v.dev/${n}`, `k${company}${n}`, company]);
+  await evidence(1, "Stripe", 1); await evidence(1, "Pinecone", 2); await evidence(2, "Stripe", 3); await evidence(3, "Stripe", 4); await evidence(5, "Stripe", 5);
+
+  // Paywell and Lawbot are in the graph and not yet vendors; Quiet has no stack, Hosted has no site of its own, Pinecone is already tracked.
+  assert.deepEqual(await expandGraph(10), { vendorsQueued: 2, profilesQueued: 1 });
+  assert.deepEqual((await db.query("SELECT name, domain, status, category FROM stack_providers WHERE origin = 'recursive' ORDER BY name")).rows,
+    [{ name: "Lawbot", domain: "lawbot.ai", status: "candidate", category: null }, { name: "Paywell", domain: "paywell.com", status: "candidate", category: null }]);
+  assert.deepEqual((await db.query("SELECT kind, COUNT(*)::int AS n FROM stack_jobs GROUP BY 1 ORDER BY 1")).rows, [{ kind: "probe", n: 2 }, { kind: "profile", n: 1 }]);
+  assert.deepEqual(await expandGraph(10), { vendorsQueued: 0, profilesQueued: 0 });
+
+  // Lawbot arrived as a bare name; its homepage description is what classifies it.
+  await db.query("INSERT INTO stack_company_profiles (company_id, description, fetched_at) VALUES (2, 'AI contract review for law firms and legal teams', NOW())");
+  assert.equal((await classifyCompanies()).classified, 5);
+  const sectors = Object.fromEntries((await db.query("SELECT c.name, array_agg(s.sector ORDER BY s.sector) AS sectors FROM stack_company_sectors s JOIN companies c ON c.id = s.company_id GROUP BY 1")).rows.map((row) => [row.name, row.sectors]));
+  assert.deepEqual(sectors, { Paywell: ["fintech"], Lawbot: ["ai", "legal"], Quiet: ["fintech"], Pinecone: ["ai", "tool:vector-databases"] });
+  assert.deepEqual(await classifyCompanies(), { classified: 0, toolSectors: 0 });
+
+  assert.deepEqual((await getVendors("sector:fintech")).map((vendor) => [vendor.name, vendor.companies]), [["Pinecone", 1], ["Stripe", 1]]);
+  assert.deepEqual((await getVendors("sector:tool:vector-databases")).map((vendor) => vendor.name), ["Stripe"]);
+  assert.deepEqual((await getVendors("sector:legal")).map((vendor) => vendor.name), ["Stripe"]);
+  const cohorts = await getCohorts();
+  assert.deepEqual(cohorts.filter((cohort) => cohort.kind !== "list").map((cohort) => [cohort.id, cohort.companies]),
+    [["sector:ai", 2], ["sector:fintech", 1], ["sector:legal", 1], ["sector:tool:vector-databases", 1]]);
+  assert.deepEqual((await getCompany(5))!.sectors.map((sector) => sector.label), ["Vector Databases vendors", "AI & Machine Learning"]);
 });

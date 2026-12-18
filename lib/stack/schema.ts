@@ -94,6 +94,22 @@ CREATE TABLE IF NOT EXISTS stack_domains (
   rate_limited INTEGER NOT NULL DEFAULT 0
 );
 
+-- What each company does. The description is the homepage's own summary, kept
+-- only for companies that arrive without one.
+CREATE TABLE IF NOT EXISTS stack_company_profiles (
+  company_id INTEGER PRIMARY KEY REFERENCES companies(id) ON DELETE CASCADE,
+  description TEXT,
+  fetched_at TIMESTAMPTZ,
+  classified_version INTEGER,
+  classified_at TIMESTAMPTZ
+);
+CREATE TABLE IF NOT EXISTS stack_company_sectors (
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  sector TEXT NOT NULL,
+  PRIMARY KEY (company_id, sector)
+);
+CREATE INDEX IF NOT EXISTS idx_stack_company_sectors_sector ON stack_company_sectors(sector);
+
 CREATE OR REPLACE VIEW stack_edges AS
   SELECT cv.company_id, cv.vendor_id, cv.relationship_type AS kind, cv.confidence,
     cv.evidence_url, cv.evidence_snippet AS evidence_text,

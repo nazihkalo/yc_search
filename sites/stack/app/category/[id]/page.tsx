@@ -22,7 +22,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   const [cohorts, vendors, examples] = await Promise.all([getCohorts(), getVendors(cohort, category.id), getVendorExamples(cohort, category.id, 8)]);
   return (
     <>
-      <section className="intro"><h1>{category.label}</h1><p>Ranked by the number of companies with public evidence of use.</p></section>
+      <section className="intro"><h1>{category.label}</h1><p>Ranked by the number of companies with public evidence of use. <Link href={withCohort("/", `sector:tool:${category.id}`)}>See what these vendors use themselves</Link>.</p></section>
       <Cohorts cohorts={cohorts} current={cohort} path={`/category/${category.id}`} />
       {vendors.length ? (
         <ol className="ranking">

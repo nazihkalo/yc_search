@@ -35,7 +35,7 @@
     "stack:worker": "tsx scripts/stack-worker.ts",
     "stack:work": "tsx scripts/stack-worker.ts --continuous",
     "stack:companies": "tsx scripts/stack-worker.ts --kinds=source,maintain",
-    "stack:customers": "tsx scripts/stack-worker.ts --kinds=provider,story,probe,maintain",
+    "stack:customers": "tsx scripts/stack-worker.ts --kinds=provider,story,probe,expand,maintain",
     "stack:vendors": "tsx scripts/stack-vendors.ts",
     "stack:dev": "next dev sites/stack --port 3100",
     "stack:build": "next build sites/stack",

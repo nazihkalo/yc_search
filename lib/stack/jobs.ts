@@ -9,6 +9,8 @@ import { crawlProviderIndex, crawlStory, promoteCustomers, resolveEvidence, stor
 import { COMPANY_SOURCES } from "./portfolios";
 import { probeCustomerPages } from "./probe";
 import { LEGACY_CATEGORY, STACK_CATEGORIES } from "./providers";
+import { classifyCompanies, descriptionFromHtml } from "./sectors";
+import { fetchPage } from "./crawl";
 import { claim, complete, enqueue, fail, queueStatus, renew, queueSettings, type Job, type JobResult } from "./queue";
 
 // What the queue runs. Each kind is small and safe to repeat:
@@ -17,10 +19,16 @@ import { claim, complete, enqueue, fail, queueStatus, renew, queueSettings, type
 //   story     one customer story: whose it is, or that it is gone
 //   probe     find (or find again) where a vendor lists its customers
 //   discover  vendors that trust pages keep naming but we do not crawl yet
+//   expand    recursion: companies in the graph become vendors to probe, and get a profile job
+//   profile   read a company's homepage description, for companies that arrive without one
+//   classify  assign sectors to new or newly described companies
 //   maintain  re-match held evidence once the company index has grown
 
 const DAY = 86_400;
-const INTERVALS = { source: 7 * DAY, provider: 3 * DAY, maintain: 900, discover: DAY };
+const INTERVALS = { source: 7 * DAY, provider: 3 * DAY, maintain: 900, discover: DAY, expand: 3600, classify: 3600 };
+const setting = (key: string, fallback: number) => { const value = Number(process.env[key]); return Number.isFinite(value) && value >= 0 ? value : fallback; };
+// Sites that host many unrelated companies; a company there has no customer pages of its own to find.
+const SHARED_HOSTS = /^(github\.io|notion\.site|webflow\.io|vercel\.app|netlify\.app|herokuapp\.com|substack\.com|linkedin\.com|google\.com|apple\.com|medium\.com|carrd\.co|framer\.website|wixsite\.com)$/;
 
 let resolver: { at: number; resolve: ReturnType<typeof companyResolver> } | null = null;
 /** The identity matcher over the whole company index, rebuilt at most every five minutes. */
@@ -37,6 +45,8 @@ export async function scheduleJobs() {
   for (const row of providers) await enqueue({ kind: "provider", key: row.vendor_id, domain: getDomain(new URL(row.customers_url).hostname), priority: 5, intervalSeconds: INTERVALS.provider });
   await enqueue({ kind: "maintain", key: "resolve", priority: 8, intervalSeconds: INTERVALS.maintain });
   await enqueue({ kind: "discover", key: "vendors", intervalSeconds: INTERVALS.discover });
+  await enqueue({ kind: "expand", key: "graph", priority: 4, intervalSeconds: INTERVALS.expand });
+  await enqueue({ kind: "classify", key: "sectors", priority: 7, intervalSeconds: INTERVALS.classify });
 }
 
 /** Marks recurring jobs as due now, for a manual refresh. `keys` narrows it to named sources or vendors. */
@@ -92,7 +102,61 @@ export async function discoverVendors(minimumCompanies = 3, limit = 50) {
   return added;
 }
 
+/**
+ * The recursive step. Every company with a known stack is a potential vendor:
+ * the busiest ones not yet in the registry are queued for a probe of their own
+ * customer pages. What those pages name becomes new evidence and, once two
+ * vendors agree, new companies, which are picked up here on a later run.
+ * Their trust pages are read by the existing vendor worker, which takes every
+ * company added to the index.
+ */
+export async function expandGraph(perRun = setting("STACK_EXPAND_PER_RUN", 100)) {
+  const rows = await query<{ id: number; name: string; website: string; tools: number }>(`
+    SELECT c.id, c.name, c.website, COUNT(DISTINCT e.vendor_id)::int AS tools FROM companies c JOIN stack_edges e ON e.company_id = c.id
+    WHERE c.website IS NOT NULL GROUP BY c.id ORDER BY tools DESC, c.id`);
+  const taken = new Set((await query<{ domain: string }>("SELECT domain FROM stack_providers")).map((row) => row.domain));
+  let queued = 0;
+  for (const row of rows) {
+    if (queued >= perRun) break;
+    let domain: string | null = null;
+    try { domain = getDomain(new URL(/^https?:/.test(row.website) ? row.website : `https://${row.website}`).hostname); } catch { /* unusable website */ }
+    if (!domain || taken.has(domain) || SHARED_HOSTS.test(domain)) continue;
+    taken.add(domain);
+    // Reuse a vendor row only when it is plainly the same company: same domain, or same name with no domain yet.
+    const vendor = await queryOne<{ id: string; domain: string | null }>("SELECT id, domain FROM vendors WHERE domain = @domain OR normalized_name = @name ORDER BY (domain = @domain) DESC NULLS LAST LIMIT 1", { domain, name: normalizeVendorName(row.name) });
+    if (vendor?.domain && vendor.domain !== domain) continue;
+    if (vendor && !vendor.domain) await execute("UPDATE vendors SET domain = @domain WHERE id = @id AND NOT EXISTS (SELECT 1 FROM vendors WHERE domain = @domain)", { domain, id: Number(vendor.id) });
+    try { await addVendor({ name: row.name, domain, category: null, origin: "recursive", vendorId: vendor ? Number(vendor.id) : undefined }); queued++; } catch { /* a name or domain clash: leave it out */ }
+  }
+  // Companies that arrived as a bare name and website need a description before they can be given a sector.
+  const bare = await query<{ id: number; website: string }>(`SELECT c.id, c.website FROM companies c LEFT JOIN stack_company_profiles p ON p.company_id = c.id
+    WHERE c.website IS NOT NULL AND COALESCE(c.one_liner, '') = '' AND p.fetched_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM stack_jobs j WHERE j.kind = 'profile' AND j.key = c.id::text) ORDER BY c.id LIMIT @limit`, { limit: setting("STACK_PROFILES_PER_RUN", 500) });
+  let profiles = 0;
+  for (const row of bare) {
+    try { await enqueue({ kind: "profile", key: String(row.id), domain: getDomain(new URL(/^https?:/.test(row.website) ? row.website : `https://${row.website}`).hostname), priority: 1 }); profiles++; } catch { /* unusable website */ }
+  }
+  return { vendorsQueued: queued, profilesQueued: profiles };
+}
+
 const handlers: Record<string, (job: Job) => Promise<JobResult>> = {
+  async expand() {
+    const result = await expandGraph();
+    return { changed: result.vendorsQueued + result.profilesQueued > 0, result };
+  },
+  async profile(job) {
+    const company = await queryOne<{ website: string | null }>("SELECT website FROM companies WHERE id = @id", { id: Number(job.key) });
+    if (!company?.website) return { changed: false, result: { skipped: "no website" } };
+    const { html } = await fetchPage(/^https?:/.test(company.website) ? company.website : `https://${company.website}`, 600_000);
+    const description = descriptionFromHtml(html);
+    await execute(`INSERT INTO stack_company_profiles (company_id, description, fetched_at) VALUES (@id, @description, NOW())
+      ON CONFLICT (company_id) DO UPDATE SET description = EXCLUDED.description, fetched_at = NOW()`, { id: Number(job.key), description });
+    return { changed: Boolean(description), result: { described: Boolean(description) } };
+  },
+  async classify() {
+    const result = await classifyCompanies();
+    return { changed: result.classified > 0 || result.toolSectors !== 0, result };
+  },
   async source(job) {
     const source = COMPANY_SOURCES.find((item) => item.id === job.key);
     if (!source) return { changed: false, result: { skipped: "source removed" } };
@@ -113,7 +177,7 @@ const handlers: Record<string, (job: Job) => Promise<JobResult>> = {
         logos = CASE WHEN EXCLUDED.status = 'ok' THEN EXCLUDED.logos ELSE stack_provider_runs.logos END`,
     { id: provider.vendor_id, status, stories, logos, error });
     try {
-      const result = await crawlProviderIndex(provider, await currentResolver());
+      const result = await crawlProviderIndex(provider, await currentResolver(), provider.origin === "seed" || provider.origin === "manual" ? Infinity : setting("STACK_MAX_STORIES", 200));
       await record("ok", result.stories, result.logos, null);
       return { changed: result.changed, result };
     } catch (error) {
@@ -187,7 +251,8 @@ export async function crawlHealth() {
     query("SELECT domain, rate_limited, next_allowed_at FROM stack_domains WHERE rate_limited > 0 ORDER BY rate_limited DESC LIMIT 20"),
     queryOne(`SELECT COUNT(*) FILTER (WHERE status = 'active' AND customers_url IS NOT NULL)::int AS crawled,
       COUNT(*) FILTER (WHERE customers_url IS NULL)::int AS no_customer_page, COUNT(*) FILTER (WHERE status = 'candidate')::int AS candidates,
-      COUNT(*) FILTER (WHERE status = 'active' AND category IS NULL)::int AS need_category, COUNT(*) FILTER (WHERE repaired_at IS NOT NULL)::int AS repaired FROM stack_providers`),
+      COUNT(*) FILTER (WHERE status = 'active' AND category IS NULL)::int AS need_category, COUNT(*) FILTER (WHERE repaired_at IS NOT NULL)::int AS repaired, COUNT(*) FILTER (WHERE origin = 'recursive')::int AS from_recursion,
+      COUNT(*) FILTER (WHERE origin = 'recursive' AND customers_url IS NOT NULL)::int AS recursion_with_customers FROM stack_providers`),
     queryOne(`SELECT (SELECT COUNT(*)::int FROM companies) AS companies,
       (SELECT COUNT(*)::int FROM stack_customer_evidence WHERE first_seen_at > NOW() - INTERVAL '1 day') AS evidence_added_24h,
       (SELECT COUNT(*)::int FROM stack_customer_evidence WHERE first_seen_at > NOW() - INTERVAL '7 days') AS evidence_added_7d,

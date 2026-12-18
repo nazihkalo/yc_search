@@ -6,7 +6,7 @@ import { claim, crawlHealth, forceDue, runJob, scheduleJobs } from "../lib/stack
 // npm run stack:worker -- --continuous [--concurrency=8]     long-running service; run as many as needed
 // npm run stack:worker                                        run everything that is due, then exit
 // npm run stack:worker -- --status                            queue depth, lag and what is failing
-//   --kinds=source,provider,story,probe,discover,maintain     only these job kinds
+//   --kinds=source,provider,story,probe,discover,expand,profile,classify,maintain
 //   --force[=Pinecone,a16z]                                   treat recurring jobs (or the named ones) as due now
 async function main() {
   const args = process.argv.slice(2);
@@ -42,7 +42,7 @@ async function main() {
         const outcome = await runJob(job);
         if (outcome.ok) totals.done++; else totals.failed++;
         // Story jobs are the bulk; log the ones that matter and every failure.
-        if (!outcome.ok || job.kind !== "story") console.log(JSON.stringify({ event: "stack_job", ...outcome }));
+        if (!outcome.ok || (job.kind !== "story" && job.kind !== "profile")) console.log(JSON.stringify({ event: "stack_job", ...outcome }));
         continue;
       }
       // Nothing claimable: either the queue is empty or every ready job's site is cooling down.

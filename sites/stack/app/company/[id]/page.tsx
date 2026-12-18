@@ -31,6 +31,7 @@ export default async function CompanyPage({ params }: Props) {
         <div>
           <h1>{company.name}</h1>
           <p>{company.one_liner ? `${company.one_liner.replace(/\.$/, "")}. ` : ""}{host ? <a href={`https://${host}`} target="_blank" rel="noopener noreferrer">{host}</a> : null}</p>
+          {company.sectors.length ? <p className="sectors">{company.sectors.map((sector) => <Link key={sector.id} href={`/?cohort=${encodeURIComponent(`sector:${sector.id}`)}`} title={`What ${sector.label} companies use`}>{sector.label}</Link>)}</p> : null}
         </div>
         <Link className="button" href={`/compare?c=${companyToken(company)}`}>Compare stack</Link>
       </section>
