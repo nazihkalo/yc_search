@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
 import { STACK_CATEGORIES } from "../../../lib/stack/providers";
@@ -8,6 +9,8 @@ import { BRAND } from "../brand";
 import { companyHref, hostOf, plural, vendorHref, withCohort } from "../links";
 
 export const dynamic = "force-dynamic";
+// Cohort views are filters of this page, not pages of their own.
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 const SHOWN = 5;
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ cohort?: string }> }) {

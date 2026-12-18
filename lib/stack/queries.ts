@@ -173,3 +173,50 @@ export async function getCoverage() {
   ]);
   return { totals: totals!, kinds, held, sources, crawled: PROVIDERS.filter((provider) => provider.customersUrl).length };
 }
+
+const inList = (prefix: string, values: number[]) => ({
+  sql: values.map((_, i) => `@${prefix}${i}`).join(", "),
+  params: Object.fromEntries(values.map((value, i) => [`${prefix}${i}`, value])),
+});
+
+/** Companies with at least one tool: the "of N companies tracked" in page text. */
+export async function countStackCompanies() {
+  return (await queryOne<{ n: number }>("SELECT COUNT(DISTINCT company_id)::int AS n FROM stack_edges"))?.n ?? 0;
+}
+
+/** For each vendor: companies using it, and its rank among vendors of its category. */
+export async function getReach(vendorIds: number[]) {
+  if (!vendorIds.length) return new Map<number, { companies: number; rank: number; of: number }>();
+  const ids = inList("v", vendorIds);
+  const rows = await query<{ id: number; companies: number; rank: number; of: number }>(`
+    SELECT * FROM (
+      SELECT id, companies, RANK() OVER (PARTITION BY category ORDER BY companies DESC)::int AS rank, COUNT(*) OVER (PARTITION BY category)::int AS "of"
+      FROM (SELECT v.id::int AS id, v.stack_category AS category, COUNT(DISTINCT e.company_id)::int AS companies
+            FROM stack_edges e JOIN vendors v ON v.id = e.vendor_id GROUP BY v.id) counts) ranked
+    WHERE id IN (${ids.sql})`, ids.params);
+  return new Map(rows.map((row) => [row.id, { companies: row.companies, rank: row.rank, of: row.of }]));
+}
+
+/** Other companies using any of these vendors, most overlap first. */
+export async function getCompaniesUsing(vendorIds: number[], exceptCompany: number, limit: number) {
+  if (!vendorIds.length) return [];
+  const ids = inList("v", vendorIds);
+  return query<CompanyRef & { shared: number }>(`
+    SELECT c.id, c.name, c.website, COUNT(DISTINCT e.vendor_id)::int AS shared FROM stack_edges e JOIN companies c ON c.id = e.company_id
+    WHERE e.vendor_id IN (${ids.sql}) AND e.company_id <> @except GROUP BY c.id ORDER BY shared DESC, ${PROMINENCE} DESC, c.name LIMIT @limit`,
+  { ...ids.params, except: exceptCompany, limit });
+}
+
+/** Every page worth listing in the sitemap, read fresh so new links appear without a deploy. */
+export async function getSitemapRows() {
+  const [companies, vendors, categories] = await Promise.all([
+    query<{ id: number; name: string; updated: Date; categories: string[] | null }>(`
+      SELECT c.id, c.name, MAX(e.last_seen_at) AS updated, ARRAY_AGG(DISTINCT v.stack_category) FILTER (WHERE v.stack_category IS NOT NULL) AS categories
+      FROM stack_edges e JOIN companies c ON c.id = e.company_id JOIN vendors v ON v.id = e.vendor_id GROUP BY c.id ORDER BY c.id`),
+    query<{ id: number; name: string; updated: Date }>(`SELECT v.id::int AS id, v.canonical_name AS name, MAX(e.last_seen_at) AS updated
+      FROM stack_edges e JOIN vendors v ON v.id = e.vendor_id GROUP BY v.id ORDER BY v.id`),
+    query<{ id: string; updated: Date }>(`SELECT v.stack_category AS id, MAX(e.last_seen_at) AS updated FROM stack_edges e JOIN vendors v ON v.id = e.vendor_id
+      WHERE v.stack_category IS NOT NULL GROUP BY 1 ORDER BY 1`),
+  ]);
+  return { companies: companies.map((row) => ({ ...row, categories: row.categories ?? [] })), vendors, categories };
+}

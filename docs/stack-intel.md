@@ -106,3 +106,18 @@ A spelling folds into a vendor in the registry (or one with its own domain) when
 ## Categories
 
 The 49 categories in `STACK_CATEGORIES` start from Ramp's vendor directory (ramp.com/vendors), so a ranking here can be read beside Ramp's spend-based adoption for the same category; the `ramp` field holds the matching slug. Nine are ours, where Ramp has no equivalent: LLM evals, agent tooling, application databases, data pipelines, cloud platforms, workflow engines, payments and billing, compliance, and spend/payroll/HR. A category with no evidence is hidden on the site. Renaming a category id is safe: the next `stack:customers` run reassigns every vendor.
+
+## Search pages
+
+Every company with a known tool has an article page, and one page per topic it has an answer for:
+
+| Address | Question it answers |
+| --- | --- |
+| `/company/<token>` | What does Cognition use? |
+| `/company/<token>/<topic>` | What database / LLM / cloud provider / AI tools does Cognition use? |
+
+Topics are listed in `lib/stack/topics.ts`: one per category (keyed by category, so a new category does not compile without one) and a few broad ones (`ai`, `database`, `security`, ...) that gather several categories. A broad topic is offered only where it spans two of a company's categories, except `database`, which is always offered; where two addresses would show the same tools, the page names one canonical address. A topic with no tools for a company returns 404. Topic slugs are indexed addresses: add new ones freely, but do not rename a live one.
+
+Page text comes from `lib/stack/article.ts`: sentences built from the evidence kinds, the dates last seen, and each tool's reach and category rank. No model writes them, so every sentence is one the linked sources support.
+
+Nothing is generated ahead of time. Pages and `/sitemap.xml` (an index of `/sitemaps/<n>.xml`, 10,000 addresses each) are read from `stack_edges` on each request, so a new link adds or extends its pages as soon as the worker writes it. Set `SITE_URL` if the site is served anywhere other than https://whatcompaniesuse.com; canonical links and the sitemap use it. After the first deploy, submit `https://whatcompaniesuse.com/sitemap.xml` in Google Search Console.
