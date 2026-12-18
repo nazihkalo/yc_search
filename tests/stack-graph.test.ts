@@ -15,7 +15,7 @@ import { mergeDuplicateVendors, nameParts, planMerges, type MergeVendor } from "
 import { scoreCustomerPage } from "../lib/stack/probe";
 import { claim, complete, enqueue, fail, renew } from "../lib/stack/queue";
 import { COMPANY_SOURCES, dedupeMembers, websiteFromDetail } from "../lib/stack/portfolios";
-import { getCompany, getSitemapRows, getVendors, resolveAddress, searchGraph } from "../lib/stack/queries";
+import { getCategoryCounts, getCompany, getCompanyTags, getSitemapRows, getVendors, resolveAddress, searchGraph } from "../lib/stack/queries";
 import { assignSlugs } from "../lib/stack/slugs";
 import { idFromToken } from "../sites/stack/links";
 
@@ -152,6 +152,15 @@ dbTest("both evidence streams form one graph, and well-evidenced customers join 
   assert.deepEqual((await getVendors("vendor_stories")).map((vendor) => vendor.name).sort(), ["Modal", "Pinecone"]);
   assert.deepEqual((await searchGraph("pine")).map((hit) => [hit.type, hit.name]), [["vendor", "Pinecone"]]);
   assert.deepEqual(await searchGraph("100%_"), []);
+  // A search can be narrowed to tools or to companies, and a tool hit carries its category.
+  assert.deepEqual((await searchGraph("pine", "vendor")).map((hit) => [hit.name, hit.category]), [["Pinecone", "vector-databases"]]);
+  assert.deepEqual(await searchGraph("pine", "company"), []);
+  assert.deepEqual((await searchGraph("notion")).map((hit) => hit.type), ["company"]);
+  assert.equal((await getCategoryCounts()).get("vector-databases"), 1);
+  // A vendor's companies can be filtered by the lists they are on.
+  const tagged = await getCompanyTags(pinecone);
+  assert.deepEqual(tagged.byCompany.get(1), ["yc"]);
+  assert.deepEqual(tagged.tags.find((tag) => tag.id === "yc"), { id: "yc", label: "Y Combinator", kind: "list", companies: 1 });
 });
 
 dbTest("every page gets a readable address that is never reused, and old addresses redirect", async () => {

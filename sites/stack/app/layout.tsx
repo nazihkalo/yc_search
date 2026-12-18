@@ -2,7 +2,9 @@ import type { Metadata, Viewport } from "next";
 import { Archivo } from "next/font/google";
 import Link from "next/link";
 
-import { SearchBox } from "../components/search-box";
+import { STACK_CATEGORIES } from "../../../lib/stack/providers";
+import { SECTORS } from "../../../lib/stack/sectors";
+import { Command } from "../components/command";
 import { BRAND, SITE_URL } from "../brand";
 import "./globals.css";
 
@@ -23,7 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <a className="skip" href="#main">Skip to content</a>
         <header className="top">
           <Link href="/" className="wordmark">{BRAND.name}</Link>
-          <SearchBox />
+          <Command categories={STACK_CATEGORIES.map(({ id, label, group }) => ({ id, label, group }))} sectors={SECTORS.map(({ id, label }) => ({ id, label }))} />
           <nav aria-label="Main">
             <Link href="/compare">Compare</Link>
             <Link href="/method">Method</Link>
