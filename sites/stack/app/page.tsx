@@ -18,7 +18,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
   const groups = [...new Set(STACK_CATEGORIES.map((category) => category.group))];
   const selected = cohorts.find((item) => item.id === cohort);
   const total = selected?.companies ?? 0;
-  const heading = selected?.kind === "sector" ? `What ${selected.label} companies build with` : selected?.kind === "tool" ? `What ${selected.label} build with` : BRAND.tagline;
+  const heading = selected?.kind === "sector" ? `What ${selected.label} companies use` : selected?.kind === "tool" ? `What ${selected.label} use` : BRAND.tagline;
 
   return (
     <>
