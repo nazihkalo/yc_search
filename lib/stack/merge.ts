@@ -17,8 +17,8 @@ const LEGAL = /\b(incorporated|inc|llc|l\.l\.c|ltd|limited|corp|corporation|comp
 const LEGAL_END = /[\s,]+(?:sp\.? ?z\.? ?o\.? ?o|s\.?a|s\.?l\.?u?|s\.?r\.?l|s\.?r\.?o|s\.?p\.?a|s\.?c\.?a|n\.?v|a\/s|aps|oyj?|ab|as|asa|se|kft|zrt|d\.?o\.?o|sdn\.? bhd|pvt|llp|l\.?p|co|oü|ehf|lda|ltda|kg|ug|ooo|tov|jsc|e\.?v|bvba)\.?$/i;
 // Some languages put the legal form first: "Limited Liability Company “Grammarly Ukraine”".
 const LEGAL_START = /^(?:limited liability company|public joint stock company|joint stock company|llc|ooo|tov|jsc|the)\s+/i;
-// A place names a branch, never the brand, so it only counts after the first word: "Grammarly Poland", but not "China Mobile".
-const PLACES = /(?<=\S[\s,(]+)(usa|u\.s\.a?|united states|us|uk|united kingdom|ireland|emea|europe|eu|japan|singapore|australia|india|canada|france|germany|deutschland|netherlands|nederland|israel|brazil|brasil|korea|apac|americas|north america|latin america|latam|asia pacific|poland|polska|ukraine|spain|españa|italy|italia|sweden|switzerland|mexico|china|hong kong|taiwan|uae|portugal|denmark|norway|finland|belgium|austria|czech republic|romania|hungary|greece|luxembourg|estonia|lithuania|latvia|bulgaria|serbia|croatia|turkey|philippines|indonesia|malaysia|thailand|vietnam|argentina|colombia|chile|peru|new zealand|south africa|costa rica|saudi arabia|arabia|qatar|slovakia|slovenia|asiapac)\b\.?/gi;
+// A place names a branch, never the brand, so it only counts after the first word: "Grammarly Poland", but not "China Mobile" or "Bank of Ireland".
+const PLACES = /(?<=\S[\s,(]+)(?<!\bof\s+)(usa|america|u\.s\.a?|united states|us|uk|united kingdom|ireland|emea|europe|eu|japan|singapore|australia|india|canada|france|germany|deutschland|netherlands|nederland|israel|brazil|brasil|korea|apac|americas|north america|latin america|latam|asia pacific|poland|polska|ukraine|spain|españa|italy|italia|sweden|switzerland|mexico|china|hong kong|taiwan|uae|portugal|denmark|norway|finland|belgium|austria|czech republic|romania|hungary|greece|luxembourg|estonia|lithuania|latvia|bulgaria|serbia|croatia|turkey|philippines|indonesia|malaysia|thailand|vietnam|argentina|colombia|chile|peru|new zealand|south africa|costa rica|saudi arabia|arabia|qatar|slovakia|slovenia|asiapac)\b\.?/gi;
 // Words a vendor's own name may or may not carry: "Modal" and "Modal Labs", "Exa" and "Exa AI".
 const OPTIONAL = /\b(labs?|technologies|technology|tech|ai|hq|software|systems|r and d)\b/gi;
 // Words that mark a variant of a known vendor's main product, never a vendor of their own.
@@ -27,7 +27,7 @@ const PRODUCT = /\b(cloud|platform|data|analytics|computing|solutions|services|n
 const COMMON_FIRST = new Set(["data", "cloud", "open", "first", "new", "global", "digital", "smart", "united", "national", "general", "american", "international", "advanced", "premier", "next"]);
 
 const squash = (value: string) => value.replace(/&/g, " and ").replace(/[^a-z0-9]+/gi, " ").trim().toLowerCase();
-function strict(value: string) {
+export function strict(value: string) {
   let name = value.replace(/fedramp.*$/i, " ").replace(/\.(com|io|ai|so|dev|co|app|net|org)\b/gi, " ").replace(/[“”"«»„]/g, " ").trim();
   // Forms stack ("Acme Poland Sp. z o.o."), so strip until nothing more comes off.
   for (let pass = 0; pass < 4; pass++) {
@@ -40,7 +40,7 @@ function strict(value: string) {
 const loose = (value: string) => squash(strict(value).replace(OPTIONAL, " "));
 // "Open AI" and "OpenAI" are one name written two ways. Very short names are left out: too many would collide.
 const joined = (value: string) => { const key = strict(value).replace(/ /g, ""); return key.length >= 5 ? key : ""; };
-const namesLegalEntity = (value: string) => new RegExp(LEGAL.source, "i").test(value) || LEGAL_END.test(value.replace(/[\s,.;:()]+$/, "")) || LEGAL_START.test(value.trim());
+export const namesLegalEntity = (value: string) => new RegExp(LEGAL.source, "i").test(value) || LEGAL_END.test(value.replace(/[\s,.;:()]+$/, "")) || LEGAL_START.test(value.trim());
 const namesPlace = (value: string) => new RegExp(PLACES.source, "i").test(value);
 /** Forms of a name to try, most exact first: as written, without optional words, then with trailing product words dropped one at a time. */
 function forms(value: string) {
@@ -66,9 +66,9 @@ export function nameParts(name: string) {
 export type Relation = "same" | "subsidiary" | "product_of";
 export type MergeVendor = { id: number; name: string; domain: string | null; links: number; registry: boolean; aliases?: string[]; pages?: (string | number)[] };
 /** Why one vendor counts as another. `method` names the rule; 'manual' is a person's decision. */
-export type Decision = { target: number; relation: Relation; method: "name" | "spacing" | "optional_words" | "legal_name" | "same_key" | "same_page" | "manual"; confidence: number };
+export type Decision = { target: number; relation: Relation; method: "name" | "spacing" | "optional_words" | "legal_name" | "same_key" | "same_page" | "site" | "manual"; confidence: number };
 export type Override = { target: number | null; relation: Relation };
-const CONFIDENCE: Record<Decision["method"], number> = { manual: 1, name: 0.99, spacing: 0.97, optional_words: 0.95, legal_name: 0.93, same_key: 0.9, same_page: 0.9 };
+const CONFIDENCE: Record<Decision["method"], number> = { manual: 1, name: 0.99, spacing: 0.97, optional_words: 0.95, legal_name: 0.93, same_key: 0.9, same_page: 0.9, site: 0.96 };
 
 /**
  * Which vendor each duplicate folds into, and why. An anchor is a vendor we
@@ -80,8 +80,10 @@ const CONFIDENCE: Record<Decision["method"], number> = { manual: 1, name: 0.99, 
  * same page as its brand ("Stripe Payments Europe, Ltd." beside "Stripe")
  * folds into the brand. `overrides` are a person's decisions: a target folds
  * the vendor there, and null keeps it on its own whatever the rules say.
+ * `confirmed` maps a vendor to the brand whose own website prints its name as
+ * the brand's legal entity (see lib/stack/identity.ts).
  */
-export function planDecisions(vendors: MergeVendor[], overrides: Map<number, Override> = new Map()) {
+export function planDecisions(vendors: MergeVendor[], overrides: Map<number, Override> = new Map(), confirmed: Map<number, number> = new Map()) {
   const anchors = vendors.filter((vendor) => vendor.registry || vendor.domain).sort((a, b) => Number(b.registry) - Number(a.registry) || b.links - a.links || a.id - b.id);
   // Exact keys beat loose ones, so "Google" never lands on "Google Cloud".
   const exact = new Map<string, MergeVendor>(), relaxed = new Map<string, MergeVendor>(), spaceless = new Map<string, MergeVendor>();
@@ -158,6 +160,12 @@ export function planDecisions(vendors: MergeVendor[], overrides: Map<number, Ove
     const parent = (vendor.pages ?? []).map((page) => brandOnPage.get(`${page}\n${brand}`)).find((candidate) => candidate && candidate.id !== vendor.id && !overrides.has(candidate.id));
     if (parent) decide(vendor, parent.id, "same_page");
   }
+  // A name the rules could not place, which the brand's own site prints as its legal entity.
+  const ids = new Set(vendors.map((vendor) => vendor.id));
+  for (const vendor of vendors) {
+    const brand = confirmed.get(vendor.id);
+    if (brand !== undefined && brand !== vendor.id && ids.has(brand) && kept(vendor) && !anchorIds.has(vendor.id)) decide(vendor, brand, "site");
+  }
   // The view reads one step, so a merge never points at a vendor that is itself merged.
   for (const [from, decision] of decisions) {
     let end = decision.target;
@@ -165,6 +173,32 @@ export function planDecisions(vendors: MergeVendor[], overrides: Map<number, Ove
     if (end === from) decisions.delete(from); else decision.target = end;
   }
   return decisions;
+}
+
+/**
+ * Names worth checking against a brand's website: a vendor the rules left on
+ * its own whose name starts with another vendor's whole name ("Hetzner Online
+ * GmbH" and "Hetzner"). Most are different products ("Uber Freight"), which is
+ * why only the brand's own site can settle it. Returns brand id -> vendor ids.
+ */
+export function planSiteChecks(vendors: MergeVendor[], overrides: Map<number, Override> = new Map(), confirmed: Map<number, number> = new Map()) {
+  const decisions = planDecisions(vendors, overrides, confirmed);
+  const key = (vendor: MergeVendor) => strict(nameParts(vendor.name)[0] ?? vendor.name);
+  const brands = new Map<string, MergeVendor>();
+  const standing = vendors.filter((vendor) => !decisions.has(vendor.id)).sort((a, b) => Number(b.registry) - Number(a.registry) || Number(Boolean(b.domain)) - Number(Boolean(a.domain)) || b.links - a.links || a.id - b.id);
+  for (const vendor of standing) { const name = key(vendor); if (name.length >= 3 && !COMMON_FIRST.has(name) && !brands.has(name)) brands.set(name, vendor); }
+  const checks = new Map<number, number[]>();
+  for (const vendor of standing) {
+    if (vendor.registry || vendor.domain || overrides.has(vendor.id)) continue;
+    const words = key(vendor).split(" ");
+    for (let length = words.length - 1; length >= 1; length--) {
+      const brand = brands.get(words.slice(0, length).join(" "));
+      if (!brand || brand.id === vendor.id) continue;
+      checks.set(brand.id, [...(checks.get(brand.id) ?? []), vendor.id]);
+      break;
+    }
+  }
+  return checks;
 }
 
 /** Which vendor each duplicate folds into: `planDecisions` without the reasons. */
@@ -179,18 +213,27 @@ const REGISTRY_ALIASES = new Map<string, string[]>([
 /** Other names the registry knows a vendor by, looked up by its domain. */
 export const aliasesFor = (domain: string | null) => (domain ? REGISTRY_ALIASES.get(domain) : undefined);
 
-/** Recomputes every decision from the current vendor list; safe to run at any time. */
-export async function mergeDuplicateVendors() {
-  const [rows, links] = await Promise.all([
+/** Everything the rules read: the vendors, people's decisions, and what brand websites have confirmed. */
+export async function loadMergeState() {
+  const [rows, links, checks] = await Promise.all([
     query<{ id: string; name: string; domain: string | null; links: number; registry: boolean; merged: string | null; pages: string[] }>(`
       SELECT v.id, v.canonical_name AS name, NULLIF(v.domain, '') AS domain, v.stack_merged_into AS merged, (p.vendor_id IS NOT NULL) AS registry,
         (SELECT COUNT(*)::int FROM company_vendors cv WHERE cv.vendor_id = v.id) + (SELECT COUNT(*)::int FROM stack_customer_evidence e WHERE e.vendor_id = v.id AND e.company_id IS NOT NULL) AS links,
         COALESCE((SELECT ARRAY_AGG(DISTINCT cv.evidence_url) FROM company_vendors cv WHERE cv.vendor_id = v.id AND cv.evidence_url IS NOT NULL), '{}') AS pages
       FROM vendors v LEFT JOIN stack_providers p ON p.vendor_id = v.id`),
     query<{ vendor_id: string; target_id: string | null; relation: Relation; method: string; confidence: string }>("SELECT vendor_id, target_id, relation, method, confidence FROM stack_entity_links"),
+    query<{ vendor_id: string; brand_id: string }>("SELECT vendor_id, brand_id FROM stack_site_checks WHERE found"),
   ]);
   const overrides = new Map(links.filter((link) => link.method === "manual").map((link): [number, Override] => [Number(link.vendor_id), { target: link.target_id === null ? null : Number(link.target_id), relation: link.relation }]));
-  const plan = planDecisions(rows.map((row) => ({ id: Number(row.id), name: row.name, domain: row.domain, links: row.links, registry: row.registry, aliases: aliasesFor(row.domain), pages: row.pages })), overrides);
+  const confirmed = new Map(checks.map((check) => [Number(check.vendor_id), Number(check.brand_id)]));
+  const vendors = rows.map((row): MergeVendor => ({ id: Number(row.id), name: row.name, domain: row.domain, links: row.links, registry: row.registry, aliases: aliasesFor(row.domain), pages: row.pages }));
+  return { rows, links, vendors, overrides, confirmed };
+}
+
+/** Recomputes every decision from the current vendor list; safe to run at any time. */
+export async function mergeDuplicateVendors() {
+  const { rows, links, vendors, overrides, confirmed } = await loadMergeState();
+  const plan = planDecisions(vendors, overrides, confirmed);
   let changed = 0;
   for (const row of rows) {
     const target = plan.get(Number(row.id))?.target ?? null;

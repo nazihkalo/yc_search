@@ -52,6 +52,7 @@ export default async function CompanyPage({ params }: Props) {
         <div>
           <h1>What {company.name} uses</h1>
           <p>{company.one_liner ? `${company.one_liner.replace(/\.$/, "")}. ` : ""}{host ? <a href={`https://${host}`} target="_blank" rel="noopener noreferrer">{host}</a> : null}</p>
+          {company.includes.length ? <p>Includes {company.includes.map((item) => item.name).join(", ")}, whose {company.includes.length > 1 ? "websites now lead" : "website now leads"} to {company.name}.</p> : null}
           <p>{company.summary}{company.stack.length ? ` ${ABSENCE_NOTE(company.name)}` : ""}</p>
           {company.sectors.length ? <p className="sectors">{company.sectors.map((sector) => <Link key={sector.id} href={`/?cohort=${encodeURIComponent(`sector:${sector.id}`)}`} title={`What ${sector.label} companies use`}>{sector.label}</Link>)}</p> : null}
         </div>

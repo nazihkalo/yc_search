@@ -142,15 +142,52 @@ CREATE TABLE IF NOT EXISTS stack_entity_links (
 );
 CREATE INDEX IF NOT EXISTS stack_entity_links_target_idx ON stack_entity_links (target_id);
 
+-- What a brand's own website says about a look-alike name: whether it prints
+-- that name as its legal entity. See lib/stack/identity.ts.
+CREATE TABLE IF NOT EXISTS stack_site_checks (
+  vendor_id BIGINT PRIMARY KEY REFERENCES vendors(id) ON DELETE CASCADE,
+  brand_id BIGINT NOT NULL REFERENCES vendors(id) ON DELETE CASCADE,
+  domain TEXT,
+  found BOOLEAN NOT NULL,
+  evidence_url TEXT,
+  checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Where each company's website leads today. A site that now lands on another
+-- company's site was renamed or bought, and what was read there is not its own.
+CREATE TABLE IF NOT EXISTS stack_company_sites (
+  company_id INTEGER PRIMARY KEY REFERENCES companies(id) ON DELETE CASCADE,
+  domain TEXT NOT NULL,
+  final_url TEXT,
+  final_domain TEXT,
+  error TEXT,
+  checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- A company that counts as another one (a duplicate row, or a site that now
+-- redirects there). Method 'manual' is a person's decision and is never
+-- rewritten; a NULL target keeps the company on its own.
+CREATE TABLE IF NOT EXISTS stack_company_links (
+  company_id INTEGER PRIMARY KEY REFERENCES companies(id) ON DELETE CASCADE,
+  target_id INTEGER REFERENCES companies(id) ON DELETE CASCADE,
+  relation TEXT NOT NULL DEFAULT 'same',
+  method TEXT NOT NULL,
+  confidence NUMERIC(4,3) NOT NULL DEFAULT 1,
+  evidence TEXT,
+  note TEXT,
+  decided_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS stack_company_links_target_idx ON stack_company_links (target_id);
+
 CREATE OR REPLACE VIEW stack_edges AS
-  SELECT cv.company_id, COALESCE(v.stack_merged_into, cv.vendor_id) AS vendor_id, cv.relationship_type AS kind, cv.confidence,
+  SELECT COALESCE(l.target_id, cv.company_id) AS company_id, COALESCE(v.stack_merged_into, cv.vendor_id) AS vendor_id, cv.relationship_type AS kind, cv.confidence,
     cv.evidence_url, cv.evidence_snippet AS evidence_text,
     cv.created_at AS first_seen_at, cv.last_checked_at AS last_seen_at
-  FROM company_vendors cv JOIN vendors v ON v.id = cv.vendor_id
+  FROM company_vendors cv JOIN vendors v ON v.id = cv.vendor_id LEFT JOIN stack_company_links l ON l.company_id = cv.company_id
   WHERE cv.relationship_type IN ('subprocessor', 'disclosed_vendor')
   UNION ALL
-  SELECT e.company_id, COALESCE(v.stack_merged_into, e.vendor_id) AS vendor_id, e.kind, e.confidence,
+  SELECT COALESCE(l.target_id, e.company_id) AS company_id, COALESCE(v.stack_merged_into, e.vendor_id) AS vendor_id, e.kind, e.confidence,
     e.evidence_url, e.evidence_text, e.first_seen_at, e.last_seen_at
-  FROM stack_customer_evidence e JOIN vendors v ON v.id = e.vendor_id
+  FROM stack_customer_evidence e JOIN vendors v ON v.id = e.vendor_id LEFT JOIN stack_company_links l ON l.company_id = e.company_id
   WHERE e.company_id IS NOT NULL AND e.gone_at IS NULL;
 `;

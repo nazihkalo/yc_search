@@ -130,7 +130,7 @@ export async function getCompany(id: number) {
   const company = await queryOne<CompanyRef & { one_liner: string | null; all_locations: string | null; batch: string | null; team_size: number | null }>(
     `SELECT c.id, c.name, ${C_SLUG}, c.website, COALESCE(NULLIF(c.one_liner, ''), split_part(p.description, ' | ', 1)) AS one_liner, c.all_locations, c.batch, c.team_size FROM companies c LEFT JOIN stack_company_profiles p ON p.company_id = c.id WHERE c.id = @id`, { id });
   if (!company) return null;
-  const [stack, sectorRows, lists, asVendor, similar] = await Promise.all([
+  const [stack, sectorRows, lists, asVendor, similar, includes] = await Promise.all([
     getStack(id),
     query<{ sector: string }>("SELECT sector FROM stack_company_sectors WHERE company_id = @id", { id }),
     query<{ title: string; url: string; rank: number | null }>(`SELECT DISTINCT ls.title, ls.url, lm.rank FROM company_list_memberships lm JOIN company_list_sources ls ON ls.url = lm.source_url
@@ -140,11 +140,13 @@ export async function getCompany(id: number) {
     query<CompanyRef & { shared: number }>(`SELECT c.id, c.name, ${C_SLUG}, c.website, COUNT(DISTINCT b.vendor_id)::int AS shared FROM (SELECT DISTINCT vendor_id FROM stack_edges WHERE company_id = @id) a
       JOIN stack_edges b ON b.vendor_id = a.vendor_id AND b.company_id <> @id JOIN companies c ON c.id = b.company_id
       GROUP BY c.id HAVING COUNT(DISTINCT b.vendor_id) >= 2 ORDER BY shared DESC, c.name LIMIT 8`, { id }),
+    // Companies whose evidence is counted here: bought or renamed, their sites now lead to this one.
+    query<{ name: string; website: string | null }>("SELECT c.name, c.website FROM stack_company_links l JOIN companies c ON c.id = l.company_id WHERE l.target_id = @id AND LOWER(c.name) <> LOWER(@name) ORDER BY c.name", { id, name: company.name }),
   ]);
   // Tool sectors first: "sells vector databases" says more than "AI".
   const sectors = sectorRows.map((row) => ({ id: row.sector, label: sectorLabel(row.sector) })).filter((row): row is { id: string; label: string } => Boolean(row.label))
     .sort((a, b) => Number(b.id.startsWith("tool:")) - Number(a.id.startsWith("tool:")) || SECTORS.findIndex((x) => x.id === a.id) - SECTORS.findIndex((x) => x.id === b.id));
-  return { ...company, stack, sectors, lists, asVendor, similar };
+  return { ...company, stack, sectors, lists, asVendor, similar, includes };
 }
 
 export async function getMostDocumented(cohort: string, limit: number) {
@@ -238,13 +240,15 @@ export async function getSitemapRows() {
 /**
  * Which entity an address names, and the address it should be served at.
  * A current slug is served as is. A retired slug, an id-based address
- * ("cognition-x638") or a merged vendor's address answers with `redirect`.
+ * ("cognition-x638"), a merged vendor's address or a merged company's address answers with `redirect`.
  */
 export async function resolveAddress(kind: "company" | "vendor", token: string, idFromToken: (token: string) => number | null) {
   const byslug = await queryOne<{ entity_id: number; current: boolean }>("SELECT entity_id::int AS entity_id, current FROM stack_slugs WHERE kind = @kind AND slug = @token", { kind, token });
   let id = byslug?.entity_id ?? idFromToken(token);
   if (id === null || (kind === "vendor" && id <= 0)) return null;
   if (kind === "vendor") id = Number((await queryOne<{ id: string }>("SELECT COALESCE(stack_merged_into, id) AS id FROM vendors WHERE id = @id", { id }))?.id ?? id);
+  // A renamed, bought or twice-indexed company answers as the company it now counts as.
+  else id = (await queryOne<{ id: number }>("SELECT target_id AS id FROM stack_company_links WHERE company_id = @id AND target_id IS NOT NULL", { id }))?.id ?? id;
   const slug = (await queryOne<{ slug: string }>("SELECT slug FROM stack_slugs WHERE kind = @kind AND entity_id = @id AND current", { kind, id }))?.slug ?? null;
   return { id, redirect: slug && slug !== token ? slug : null };
 }

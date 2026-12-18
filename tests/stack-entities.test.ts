@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { aliasesFor, planDecisions, type MergeVendor, type Override } from "../lib/stack/merge";
+import { planCompanyLinks, printsLegalName, type CompanySite, type IdentityCompany } from "../lib/stack/identity";
+import { aliasesFor, planDecisions, planSiteChecks, type MergeVendor, type Override } from "../lib/stack/merge";
 
 type Fixture = { vendors: { id: number; name: string; links: number; domain?: string; registry?: boolean; pages?: number[] }[]; labels: Record<string, number | null> };
 const fixture: Fixture = JSON.parse(readFileSync(new URL("./fixtures/stack-entities.json", import.meta.url), "utf8"));
@@ -68,4 +69,57 @@ test("legal forms, places, legal names and same-page branches resolve to one ent
   // Chains are followed to the end, so the view never needs two steps.
   assert.deepEqual(decided.get(sinch.id), { target: anchors[0].id, relation: "product_of", method: "manual", confidence: 1 });
   assert.equal(nameOf(decided.get(cases[2][0].id)?.target), "Grammarly Inc.");
+});
+
+test("a look-alike name folds into a brand only when the brand's own site prints it as its legal entity", () => {
+  let next = 1;
+  const vendor = (name: string, extra: Partial<MergeVendor> = {}): MergeVendor => ({ id: next++, name, domain: null, links: 1, registry: false, ...extra });
+  const uber = vendor("Uber", { domain: "uber.com", registry: true }), hetzner = vendor("Hetzner", { links: 9 }), bank = vendor("Bank of Ireland"), other = vendor("Bank of America");
+  const online = vendor("Hetzner Online GmbH"), freight = vendor("Uber Freight"), data = vendor("Data Mining Inc."), dataBrand = vendor("Data", { links: 5 });
+  const all = [uber, hetzner, bank, other, online, freight, data, dataBrand];
+  // Names worth a look: each starts with the whole name of a vendor that stands on its own. A word as common as "Data" is nobody's brand.
+  assert.deepEqual([...planSiteChecks(all)].sort((a, b) => a[0] - b[0]), [[uber.id, [freight.id]], [hetzner.id, [online.id]]]);
+  // Until a site confirms it, nothing folds; and a place after "of" is part of the name.
+  assert.equal(planDecisions(all).size, 0);
+  const decided = planDecisions(all, new Map(), new Map([[online.id, hetzner.id], [uber.id, hetzner.id], [freight.id, 999]]));
+  assert.deepEqual([...decided], [[online.id, { target: hetzner.id, relation: "same", method: "site", confidence: 0.96 }]]);
+  // A person's decision to keep it apart still wins, and a confirmed name is not asked about again.
+  assert.equal(planDecisions(all, new Map([[online.id, { target: null, relation: "same" }]]), new Map([[online.id, hetzner.id]])).size, 0);
+  assert.deepEqual([...planSiteChecks(all, new Map(), new Map([[online.id, hetzner.id]]))], [[uber.id, [freight.id]]]);
+
+  const footer = "Products Pricing © 2026 Hetzner Online GmbH. All rights reserved. Imprint";
+  assert.equal(printsLegalName(footer, "Hetzner Online GmbH"), true);
+  assert.equal(printsLegalName("Welcome to Hetzner. Online shop for servers.", "Hetzner Online GmbH"), false);
+  // A bare name needs a legal form after it or a copyright mark before it: a product is named on its maker's site too.
+  assert.equal(printsLegalName("Copyright ©2012-2026 Zoom Video Communications, Inc. All rights reserved.", "Zoom Video Communications"), true);
+  assert.equal(printsLegalName("© 2026 Hevo Data Inc.", "Hevo Data"), true);
+  assert.equal(printsLegalName("Move freight with Uber Freight. © 2026 Uber Technologies Inc.", "Uber Freight"), false);
+  assert.equal(printsLegalName("© 2026 Uber Technologies Inc.", "Uber"), false);
+});
+
+test("a company whose site now leads to another company counts as that company", () => {
+  const company = (id: number, name: string, domain: string | null, tools = 1, status: string | null = "Active"): IdentityCompany => ({ id, name, domain, status, tools });
+  const companies = [company(1, "Figma", "figma.com", 24), company(2, "Visly", "visly.app", 52, "Acquired"), company(3, "Replit", "replit.com", 30), company(-4, "Replit", "replit.com", 2),
+    company(5, "Evie", "apple.com"), company(6, "TypeLess", "apple.com"), company(7, "Nophin", "nophin.com", 1, "Inactive"), company(8, "Y Combinator", "ycombinator.com"),
+    company(9, "Fond", "fond.co", 5, "Acquired"), company(10, "Reward Gateway", "rewardgateway.com", 3), company(11, "Thatch Health", "thatch.ai"), company(12, "Thatch", "thatch.com", 4),
+    company(13, "Storyline", "shared.com"), company(14, "Other", "shared.com"), company(15, "Mover", "mover.io"), company(16, "Blogger", "blogger.dev"), company(17, "Host", "host.com", 9)];
+  const site = (url: string): CompanySite => ({ finalUrl: url, finalDomain: new URL(url).hostname.replace(/^www\./, "") });
+  const sites = new Map<number, CompanySite>([[2, site("https://www.figma.com/")], [1, site("https://www.figma.com/")], [7, site("https://www.ycombinator.com/companies/nophin")],
+    [9, site("https://www.rewardgateway.com/blog/fond-joins")], [11, site("https://thatch.com/")], [15, site("https://shared.com/")], [16, site("https://host.com/customers/blogger")], [3, site("https://replit.com/")]]);
+  const plan = planCompanyLinks(companies, sites);
+  assert.deepEqual([...plan].map(([id, link]) => [id, link.target, link.relation, link.method]).sort((a, b) => Number(a[0]) - Number(b[0])), [
+    // The same company indexed twice: one name, one domain. Different companies on one domain (an app store page) are left alone.
+    [-4, 3, "same", "domain"],
+    // Bought: the site lands on the buyer's front page.
+    [2, 1, "acquired", "redirect"],
+    // A deep link is trusted only for a company known to have been bought; a profile on a platform or a customer page is not a move.
+    [9, 10, "acquired", "redirect"],
+    // Renamed: the old name is the start of the new one, or the reverse.
+    [11, 12, "same", "redirect"],
+  ]);
+  assert.equal(plan.get(2)!.evidence, "https://www.figma.com/");
+  // A person's decision wins both ways, and chains end at the last company.
+  const decided = planCompanyLinks(companies, sites, new Map([[2, { target: null, relation: "same" }], [1, { target: 12, relation: "acquired" }], [15, { target: 1, relation: "same" }]]));
+  assert.equal(decided.has(2), false);
+  assert.deepEqual([decided.get(1)!.target, decided.get(1)!.method, decided.get(15)!.target], [12, "manual", 12]);
 });

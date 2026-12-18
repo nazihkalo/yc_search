@@ -6,14 +6,20 @@
 //   npm run stack:entity -- split "Sigma AI Group LLC" [--note="a different company"]
 //   npm run stack:entity -- rules "Sigma AI Group LLC"      # hand the vendor back to the rules
 //
-// A vendor is given by its exact name or its id.
+// The same for companies, with --company (relations: same, acquired):
+//   npm run stack:entity -- merge "Visly" "Figma" --company --relation=acquired
+//   npm run stack:entity -- split "Visly" --company
+//
+// A vendor is given by its exact name or its id; a company by its name, page address or id.
 import { closeDb, initializeDatabase, query } from "../lib/db";
+import { overrideCompany, type CompanyRelation } from "../lib/stack/identity";
 import { overrideVendor, type Relation } from "../lib/stack/merge";
 
 async function main() {
   const args = process.argv.slice(2);
   const flag = (name: string) => args.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3) ?? null;
   const [command, vendor, into] = args.filter((arg) => !arg.startsWith("--"));
+  const company = args.includes("--company");
   await initializeDatabase();
   if (command === "list") {
     const rows = await query<{ method: string; relation: string; n: number }>("SELECT method, relation, COUNT(*)::int AS n FROM stack_entity_links GROUP BY 1, 2 ORDER BY 1, 2");
@@ -21,14 +27,24 @@ async function main() {
     const manual = await query<{ vendor: string; target: string | null; relation: string; note: string | null }>(`SELECT v.canonical_name AS vendor, t.canonical_name AS target, l.relation, l.note
       FROM stack_entity_links l JOIN vendors v ON v.id = l.vendor_id LEFT JOIN vendors t ON t.id = l.target_id WHERE l.method = 'manual' ORDER BY 1`);
     for (const row of manual) console.log(`manual: ${row.vendor} ${row.target ? `=> ${row.target} (${row.relation})` : "stays on its own"}${row.note ? ` — ${row.note}` : ""}`);
+    const companies = await query<{ company: string; target: string | null; relation: string; method: string; evidence: string | null }>(`SELECT c.name AS company, t.name AS target, l.relation, l.method, l.evidence
+      FROM stack_company_links l JOIN companies c ON c.id = l.company_id LEFT JOIN companies t ON t.id = l.target_id ORDER BY l.method, 1`);
+    for (const row of companies) console.log(`company (${row.method}): ${row.company} ${row.target ? `=> ${row.target} (${row.relation})` : "stays on its own"}${row.evidence ? ` — ${row.evidence}` : ""}`);
     return;
   }
-  const relation = (flag("relation") ?? "same") as Relation;
-  if (!vendor || !["merge", "split", "rules"].includes(command) || (command === "merge" && !into) || !["same", "subsidiary", "product_of"].includes(relation)) {
-    throw new Error('Usage: stack:entity -- list | merge "<vendor>" "<into>" [--relation=same|subsidiary|product_of] [--note=...] | split "<vendor>" | rules "<vendor>"');
+  const relation = (flag("relation") ?? "same") as Relation | CompanyRelation;
+  if (!vendor || !["merge", "split", "rules"].includes(command) || (command === "merge" && !into) || !(company ? ["same", "acquired"] : ["same", "subsidiary", "product_of"]).includes(relation)) {
+    throw new Error('Usage: stack:entity -- list | merge "<name>" "<into>" [--relation=...] [--note=...] | split "<name>" | rules "<name>"; add --company for companies');
   }
-  const result = await overrideVendor(vendor, command === "merge" ? into : command === "split" ? null : "rules", relation, flag("note"));
-  console.log(`${result.vendor.name}: ${command === "merge" ? `now counts under ${into}` : command === "split" ? "now stays on its own" : "handed back to the rules"}. ${result.merged} vendors folded, ${result.changed} changed.`);
+  const target = command === "merge" ? into : command === "split" ? null : "rules";
+  const said = command === "merge" ? `now counts under ${into}` : command === "split" ? "now stays on its own" : "handed back to the rules";
+  if (company) {
+    const result = await overrideCompany(vendor, target, relation as CompanyRelation, flag("note"));
+    console.log(`${result.company.name}: ${said}. ${result.linked} companies linked, ${result.changed} changed.`);
+    return;
+  }
+  const result = await overrideVendor(vendor, target, relation as Relation, flag("note"));
+  console.log(`${result.vendor.name}: ${said}. ${result.merged} vendors folded, ${result.changed} changed.`);
 }
 
 main().catch((error) => { console.error(error instanceof Error ? error.message : error); process.exitCode = 1; }).finally(() => closeDb());
