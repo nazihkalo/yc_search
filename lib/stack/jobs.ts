@@ -10,6 +10,7 @@ import { COMPANY_SOURCES } from "./portfolios";
 import { probeCustomerPages } from "./probe";
 import { LEGACY_CATEGORY, STACK_CATEGORIES } from "./providers";
 import { classifyCompanies, descriptionFromHtml } from "./sectors";
+import { mergeDuplicateVendors } from "./merge";
 import { fetchPage } from "./crawl";
 import { claim, complete, enqueue, fail, queueStatus, renew, queueSettings, type Job, type JobResult } from "./queue";
 
@@ -22,6 +23,7 @@ import { claim, complete, enqueue, fail, queueStatus, renew, queueSettings, type
 //   expand    recursion: companies in the graph become vendors to probe, and get a profile job
 //   profile   read a company's homepage description, for companies that arrive without one
 //   classify  assign sectors to new or newly described companies
+//   merge     fold spellings of one vendor together for counting
 //   maintain  re-match held evidence once the company index has grown
 
 const DAY = 86_400;
@@ -47,6 +49,7 @@ export async function scheduleJobs() {
   await enqueue({ kind: "discover", key: "vendors", intervalSeconds: INTERVALS.discover });
   await enqueue({ kind: "expand", key: "graph", priority: 4, intervalSeconds: INTERVALS.expand });
   await enqueue({ kind: "classify", key: "sectors", priority: 7, intervalSeconds: INTERVALS.classify });
+  await enqueue({ kind: "merge", key: "vendors", priority: 7, intervalSeconds: INTERVALS.classify });
 }
 
 /** Marks recurring jobs as due now, for a manual refresh. `keys` narrows it to named sources or vendors. */
@@ -152,6 +155,10 @@ const handlers: Record<string, (job: Job) => Promise<JobResult>> = {
     await execute(`INSERT INTO stack_company_profiles (company_id, description, fetched_at) VALUES (@id, @description, NOW())
       ON CONFLICT (company_id) DO UPDATE SET description = EXCLUDED.description, fetched_at = NOW()`, { id: Number(job.key), description });
     return { changed: Boolean(description), result: { described: Boolean(description) } };
+  },
+  async merge() {
+    const result = await mergeDuplicateVendors();
+    return { changed: result.changed > 0, result };
   },
   async classify() {
     const result = await classifyCompanies();

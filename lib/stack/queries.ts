@@ -75,7 +75,9 @@ export async function getVendorExamples(cohort: string, category: string, perVen
   return examples;
 }
 
-export async function getVendor(id: number) {
+export async function getVendor(requested: number) {
+  // A merged spelling answers as the vendor it was folded into.
+  const id = Number((await queryOne<{ id: string }>("SELECT COALESCE(stack_merged_into, id) AS id FROM vendors WHERE id = @requested", { requested }))?.id ?? requested);
   const vendor = await queryOne<{ id: string; name: string; domain: string | null; category: StackCategory | null; checked_at: Date | null }>(`
     SELECT v.id, v.canonical_name AS name, v.domain, v.stack_category AS category, r.checked_at
     FROM vendors v LEFT JOIN stack_provider_runs r ON r.vendor_id = v.id WHERE v.id = @id`, { id });

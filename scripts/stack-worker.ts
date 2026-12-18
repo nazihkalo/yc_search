@@ -6,7 +6,7 @@ import { claim, crawlHealth, forceDue, runJob, scheduleJobs } from "../lib/stack
 // npm run stack:worker -- --continuous [--concurrency=8]     long-running service; run as many as needed
 // npm run stack:worker                                        run everything that is due, then exit
 // npm run stack:worker -- --status                            queue depth, lag and what is failing
-//   --kinds=source,provider,story,probe,discover,expand,profile,classify,maintain
+//   --kinds=source,provider,story,probe,discover,expand,profile,classify,merge,maintain
 //   --force[=Pinecone,a16z]                                   treat recurring jobs (or the named ones) as due now
 async function main() {
   const args = process.argv.slice(2);
