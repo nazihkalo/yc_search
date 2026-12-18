@@ -1,4 +1,5 @@
 import { query } from "./db";
+import { FACET_PATH, listFacets } from "./directory";
 import { SITE_URL } from "./site";
 
 // Read from the live database on each request, so a newly synced company is listed with no deploy.
@@ -7,7 +8,8 @@ import { SITE_URL } from "./site";
 export const SITEMAP_PAGE = 10_000;
 
 export async function sitemapPaths(): Promise<string[]> {
-  const [companies, founders, vendors] = await Promise.all([
+  const [facets, companies, founders, vendors] = await Promise.all([
+    listFacets(),
     query<{ id: number }>(`SELECT id FROM companies ORDER BY id`),
     query<{ id: string }>(`SELECT id FROM founders ORDER BY id`),
     query<{ id: string }>(
@@ -16,6 +18,8 @@ export async function sitemapPaths(): Promise<string[]> {
   ]);
   return [
     "/",
+    ...Object.values(FACET_PATH),
+    ...facets.map((facet) => `${FACET_PATH[facet.kind]}/${facet.slug}`),
     ...companies.map((row) => `/companies/${row.id}`),
     ...founders.map((row) => `/founders/${row.id}`),
     ...vendors.map((row) => `/vendors/${row.id}`),

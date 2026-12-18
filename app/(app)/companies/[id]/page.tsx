@@ -28,6 +28,7 @@ import { buildCompanyLinks } from "../../../../lib/company-links";
 import { sourceBadgeTone, sourceLabel } from "../../../../lib/company-source";
 import { getCompanyDetail } from "../../../../lib/company-details";
 import { absoluteUrl, jsonLd, metaDescription } from "../../../../lib/site";
+import { facetHref, facetSlug, facetsOf } from "../../../../lib/directory";
 import {
   extractDescriptionFromMarkdown,
   extractImagesFromMarkdown,
@@ -83,6 +84,10 @@ export default async function CompanyPage({
   // Profile pages are public. Text scraped from company and founder websites is
   // their copy, not ours, so it is left out of the HTML served to signed-out visitors.
   const signedIn = Boolean((await auth()).userId);
+  // Tags with too few companies have no list page, so only those with one are linked.
+  const tagPages = company.source_kind === "yc"
+    ? new Set((await facetsOf("tag")).map((facet) => facet.slug))
+    : new Set<string>();
 
   const quickLinks = buildCompanyLinks({
     website: company.website,
@@ -145,7 +150,7 @@ export default async function CompanyPage({
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="space-y-8">
-          <DescriptionSection description={description} tags={company.tags} />
+          <DescriptionSection description={description} tags={company.tags} tagPages={tagPages} />
 
           {signedIn && (company.content_markdown_crawl4ai || company.scrape_error_crawl4ai) ? (
             <WebsiteSnapshotCard
@@ -244,10 +249,12 @@ function Hero({
   company: CompanyDetail;
   quickLinks: ReturnType<typeof buildCompanyLinks>;
 }) {
-  const chips: Array<{ key: string; label: string; accent?: string }> = [];
-  if (company.batch) chips.push({ key: "batch", label: company.batch, accent: `batch:${company.batch}` });
+  const chips: Array<{ key: string; label: string; accent?: string; href?: string }> = [];
+  // Batch and industry chips link to their public list pages; only YC companies have those.
+  const isYc = company.source_kind === "yc";
+  if (company.batch) chips.push({ key: "batch", label: company.batch, accent: `batch:${company.batch}`, href: isYc ? facetHref("batch", company.batch) : undefined });
   if (company.stage) chips.push({ key: "stage", label: company.stage, accent: `stage:${company.stage}` });
-  if (company.industry) chips.push({ key: "industry", label: company.industry, accent: `ind:${company.industry}` });
+  if (company.industry) chips.push({ key: "industry", label: company.industry, accent: `ind:${company.industry}`, href: isYc && company.industry !== "Unspecified" ? facetHref("industry", company.industry) : undefined });
   if (company.status) chips.push({ key: "status", label: company.status, accent: `status:${company.status}` });
   chips.push({ key: "source", label: sourceLabel(company.source_kind), accent: sourceBadgeTone(company.source_kind) });
 
@@ -311,16 +318,23 @@ function Hero({
 
           {chips.length > 0 ? (
             <div className="mt-5 flex flex-wrap gap-2">
-              {chips.map((chip) => (
-                <Badge
-                  key={chip.key}
-                  variant="tinted"
-                  className="border"
-                  style={badgeStyleFor(chip.accent ?? chip.label)}
-                >
-                  {chip.label}
-                </Badge>
-              ))}
+              {chips.map((chip) => {
+                const badge = (
+                  <Badge
+                    key={chip.key}
+                    variant="tinted"
+                    className="border"
+                    style={badgeStyleFor(chip.accent ?? chip.label)}
+                  >
+                    {chip.label}
+                  </Badge>
+                );
+                return chip.href ? (
+                  <Link key={chip.key} href={chip.href} className="transition hover:opacity-80">
+                    {badge}
+                  </Link>
+                ) : badge;
+              })}
             </div>
           ) : null}
 
@@ -336,9 +350,11 @@ function Hero({
 function DescriptionSection({
   description,
   tags,
+  tagPages,
 }: {
   description: string;
   tags: string[];
+  tagPages: Set<string>;
 }) {
   if (!description && tags.length === 0) return null;
 
@@ -364,16 +380,23 @@ function DescriptionSection({
 
       {tags.length > 0 ? (
         <div className="flex flex-wrap gap-2 pt-2">
-          {tags.map((tag) => (
-            <Badge
-              key={`tag-${tag}`}
-              variant="tinted"
-              className="border"
-              style={badgeStyleFor(`tag:${tag}`)}
-            >
-              {tag}
-            </Badge>
-          ))}
+          {tags.map((tag) => {
+            const badge = (
+              <Badge
+                key={`tag-${tag}`}
+                variant="tinted"
+                className="border"
+                style={badgeStyleFor(`tag:${tag}`)}
+              >
+                {tag}
+              </Badge>
+            );
+            return tagPages.has(facetSlug(tag)) ? (
+              <Link key={`tag-${tag}`} href={facetHref("tag", tag)} className="transition hover:opacity-80">
+                {badge}
+              </Link>
+            ) : badge;
+          })}
         </div>
       ) : null}
     </section>
