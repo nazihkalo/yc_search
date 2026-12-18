@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 
 import { ABSENCE_NOTE, evidenceSentence, lastSeen, reachSentence, topicAnswer, topicQuestion } from "../../../../../../lib/stack/article";
-import { categoryById, countStackCompanies, getCompaniesUsing, getCompany, getReach, getVendors } from "../../../../../../lib/stack/queries";
+import { categoryById, countStackCompanies, getCompaniesUsing, getCompany, getReach, getVendors, resolveAddress } from "../../../../../../lib/stack/queries";
 import { coveringTopic, topicBySlug, topicForCategory, topicsForCategories } from "../../../../../../lib/stack/topics";
 import { SITE_URL } from "../../../../brand";
 import { EvidenceLinks } from "../../../../components/evidence";
@@ -19,9 +19,10 @@ type Props = { params: Promise<{ id: string; topic: string }> };
 
 const load = cache(async (token: string, slug: string) => {
   const topic = topicBySlug(slug);
-  const id = idFromToken(token);
-  if (!topic || !id) return null;
-  const company = await getCompany(id);
+  if (!topic) return null;
+  const address = await resolveAddress("company", token, idFromToken);
+  if (address?.redirect) permanentRedirect(`/company/${address.redirect}/${topic.slug}`);
+  const company = address ? await getCompany(address.id) : null;
   if (!company) return null;
   const tools = company.stack.filter((tool) => tool.category && (topic.categories as string[]).includes(tool.category));
   if (!tools.length) return null;

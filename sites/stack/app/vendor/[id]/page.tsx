@@ -1,16 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 
-import { categoryById, getVendor } from "../../../../../lib/stack/queries";
+import { categoryById, getVendor, resolveAddress } from "../../../../../lib/stack/queries";
 import { EvidenceLinks } from "../../../components/evidence";
 import { Logo } from "../../../components/logo";
 import { companyHref, hostOf, idFromToken, plural, vendorHref } from "../../../links";
 
 export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ id: string }> };
-const load = cache(async (token: string) => { const id = idFromToken(token); return id && id > 0 ? getVendor(id) : null; });
+const load = cache(async (token: string) => {
+  const address = await resolveAddress("vendor", token, idFromToken);
+  if (address?.redirect) permanentRedirect(`/vendor/${address.redirect}`);
+  return address ? getVendor(address.id) : null;
+});
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const vendor = await load((await params).id);

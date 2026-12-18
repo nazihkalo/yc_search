@@ -15,7 +15,9 @@ import { mergeDuplicateVendors, nameParts, planMerges, type MergeVendor } from "
 import { scoreCustomerPage } from "../lib/stack/probe";
 import { claim, complete, enqueue, fail, renew } from "../lib/stack/queue";
 import { COMPANY_SOURCES, dedupeMembers, websiteFromDetail } from "../lib/stack/portfolios";
-import { getCompany, getVendors, searchGraph } from "../lib/stack/queries";
+import { getCompany, getSitemapRows, getVendors, resolveAddress, searchGraph } from "../lib/stack/queries";
+import { assignSlugs } from "../lib/stack/slugs";
+import { idFromToken } from "../sites/stack/links";
 
 const companies = [
   { id: 1, name: "Notion", website: "https://www.notion.so" },
@@ -110,7 +112,7 @@ before(async () => {
   await initializeDatabase();
 });
 beforeEach(async () => {
-  if (databaseUrl) await getDb().query("TRUNCATE companies, vendors, company_list_sources, company_list_documents, company_list_memberships, stack_jobs, stack_domains RESTART IDENTITY CASCADE");
+  if (databaseUrl) await getDb().query("TRUNCATE companies, vendors, company_list_sources, company_list_documents, company_list_memberships, stack_jobs, stack_domains, stack_slugs RESTART IDENTITY CASCADE");
 });
 after(async () => { if (!admin) return; await closeDb(); await admin.query(`DROP SCHEMA ${schema} CASCADE`); await admin.end(); });
 
@@ -150,6 +152,33 @@ dbTest("both evidence streams form one graph, and well-evidenced customers join 
   assert.deepEqual((await getVendors("vendor_stories")).map((vendor) => vendor.name).sort(), ["Modal", "Pinecone"]);
   assert.deepEqual((await searchGraph("pine")).map((hit) => [hit.type, hit.name]), [["vendor", "Pinecone"]]);
   assert.deepEqual(await searchGraph("100%_"), []);
+});
+
+dbTest("every page gets a readable address that is never reused, and old addresses redirect", async () => {
+  const db = getDb();
+  await db.query(`INSERT INTO companies (id, name, website, source_kind) VALUES (1, 'Mercury', 'https://mercury.com', 'yc'), (2, 'Mercury', 'https://mercury.ai', 'yc'), (3, 'Lonely', 'https://lonely.dev', 'yc')`);
+  const stripe = (await syncProviders()).get("Stripe")!;
+  await db.query(`INSERT INTO company_vendors (company_id, vendor_id, raw_vendor_name, relationship_type, confidence, evidence_url, source_type, evidence_snippet)
+    VALUES (1, $1, 'Stripe', 'subprocessor', 0.9, 'https://mercury.com/sub', 'crawl4ai_trust', 'Stripe'), (2, $1, 'Stripe', 'subprocessor', 0.9, 'https://mercury.ai/sub', 'crawl4ai_trust', 'Stripe')`, [stripe]);
+
+  // Only companies and vendors in the graph get one; the first namesake gets the bare name.
+  assert.deepEqual(await assignSlugs(), { company: 2, vendor: 1 });
+  assert.deepEqual(await assignSlugs(), { company: 0, vendor: 0 });
+  assert.deepEqual((await getSitemapRows()).companies.map((row) => row.slug), ["mercury", "mercury-ai"]);
+  assert.equal((await getCompany(2))!.slug, "mercury-ai");
+  assert.deepEqual((await getVendors("all", "payments")).map((vendor) => vendor.slug), ["stripe"]);
+
+  assert.deepEqual(await resolveAddress("company", "mercury-ai", idFromToken), { id: 2, redirect: null });
+  assert.deepEqual(await resolveAddress("company", "mercury-2", idFromToken), { id: 2, redirect: "mercury-ai" });
+  assert.deepEqual(await resolveAddress("vendor", `stripe-${stripe}`, idFromToken), { id: stripe, redirect: "stripe" });
+  // A company outside the graph has no slug yet and is served at its id address.
+  assert.deepEqual(await resolveAddress("company", "lonely-3", idFromToken), { id: 3, redirect: null });
+  assert.equal(await resolveAddress("company", "no-such-page", idFromToken), null);
+
+  // A rename moves the page and leaves the old address redirecting to it.
+  await db.query("UPDATE companies SET name = 'Mercury Bank' WHERE id = 1");
+  assert.deepEqual(await assignSlugs(), { company: 1, vendor: 0 });
+  assert.deepEqual(await resolveAddress("company", "mercury", idFromToken), { id: 1, redirect: "mercury-bank" });
 });
 
 test("a probe picks the page and prefix that hold a vendor's customer stories", () => {
@@ -231,7 +260,7 @@ dbTest("the schedule covers every source and crawlable vendor, and vendors can b
   await scheduleJobs();
   const counts = Object.fromEntries((await db.query("SELECT kind, COUNT(*)::int AS n FROM stack_jobs GROUP BY kind")).rows.map((row) => [row.kind, row.n]));
   const crawlable = (await db.query("SELECT COUNT(*)::int AS n FROM stack_providers WHERE customers_url IS NOT NULL")).rows[0].n;
-  assert.deepEqual(counts, { source: COMPANY_SOURCES.length, provider: crawlable, maintain: 1, discover: 1, expand: 1, classify: 1, merge: 1 });
+  assert.deepEqual(counts, { source: COMPANY_SOURCES.length, provider: crawlable, maintain: 1, discover: 1, expand: 1, classify: 1, merge: 1, slugs: 1 });
 
   await db.query("UPDATE stack_jobs SET available_at = NOW() + INTERVAL '1 day'");
   assert.equal(await forceDue(["provider"], ["pinecone"]), 1);
