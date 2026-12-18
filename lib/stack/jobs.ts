@@ -11,6 +11,7 @@ import { probeCustomerPages } from "./probe";
 import { LEGACY_CATEGORY, STACK_CATEGORIES } from "./providers";
 import { classifyCompanies, descriptionFromHtml } from "./sectors";
 import { mergeDuplicateVendors } from "./merge";
+import { assignSlugs } from "./slugs";
 import { fetchPage } from "./crawl";
 import { claim, complete, enqueue, fail, queueStatus, renew, queueSettings, type Job, type JobResult } from "./queue";
 
@@ -25,9 +26,10 @@ import { claim, complete, enqueue, fail, queueStatus, renew, queueSettings, type
 //   classify  assign sectors to new or newly described companies
 //   merge     fold spellings of one vendor together for counting
 //   maintain  re-match held evidence once the company index has grown
+//   slugs     give new companies and vendors a readable page address
 
 const DAY = 86_400;
-const INTERVALS = { source: 7 * DAY, provider: 3 * DAY, maintain: 900, discover: DAY, expand: 3600, classify: 3600 };
+const INTERVALS = { source: 7 * DAY, provider: 3 * DAY, maintain: 900, slugs: 900, discover: DAY, expand: 3600, classify: 3600 };
 const setting = (key: string, fallback: number) => { const value = Number(process.env[key]); return Number.isFinite(value) && value >= 0 ? value : fallback; };
 // Sites that host many unrelated companies; a company there has no customer pages of its own to find.
 const SHARED_HOSTS = /^(github\.io|notion\.site|webflow\.io|vercel\.app|netlify\.app|herokuapp\.com|substack\.com|linkedin\.com|google\.com|apple\.com|medium\.com|carrd\.co|framer\.website|wixsite\.com)$/;
@@ -50,6 +52,7 @@ export async function scheduleJobs() {
   await enqueue({ kind: "expand", key: "graph", priority: 4, intervalSeconds: INTERVALS.expand });
   await enqueue({ kind: "classify", key: "sectors", priority: 7, intervalSeconds: INTERVALS.classify });
   await enqueue({ kind: "merge", key: "vendors", priority: 7, intervalSeconds: INTERVALS.classify });
+  await enqueue({ kind: "slugs", key: "pages", priority: 7, intervalSeconds: INTERVALS.slugs });
 }
 
 /** Marks recurring jobs as due now, for a manual refresh. `keys` narrows it to named sources or vendors. */
@@ -159,6 +162,10 @@ const handlers: Record<string, (job: Job) => Promise<JobResult>> = {
   async merge() {
     const result = await mergeDuplicateVendors();
     return { changed: result.changed > 0, result };
+  },
+  async slugs() {
+    const result = await assignSlugs();
+    return { changed: result.company + result.vendor > 0, result };
   },
   async classify() {
     const result = await classifyCompanies();

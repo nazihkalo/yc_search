@@ -4,7 +4,22 @@
 // stack_edges joins them. A customer that cannot be tied to an indexed company
 // stays in stack_customer_evidence with a resolution reason, and never becomes
 // an edge on a name alone.
+
+// Readable page addresses, kept forever once given out; see lib/stack/slugs.ts.
+export const SLUG_SCHEMA = `
+CREATE TABLE IF NOT EXISTS stack_slugs (
+  kind TEXT NOT NULL CHECK (kind IN ('company', 'vendor')),
+  slug TEXT NOT NULL,
+  entity_id BIGINT NOT NULL,
+  current BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (kind, slug)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_stack_slugs_current ON stack_slugs(kind, entity_id) WHERE current;
+`;
+
 export const STACK_SCHEMA = `
+${SLUG_SCHEMA}
 ALTER TABLE vendors ADD COLUMN IF NOT EXISTS stack_category TEXT;
 CREATE INDEX IF NOT EXISTS idx_vendors_stack_category ON vendors(stack_category);
 
