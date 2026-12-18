@@ -1,6 +1,6 @@
 # Stack intelligence
 
-A second product on the YC Search database: which tools frontier companies use, each link backed by a public source. The site lives in `sites/stack` (working name "Partslist", set in `sites/stack/brand.ts`) and shares `lib/` and the database with YC Search.
+A second product on the YC Search database: which tools frontier companies use, each link backed by a public source. The site lives in `sites/stack` ("What Companies Use", whatcompaniesuse.com; the name is set in `sites/stack/brand.ts`) and shares `lib/` and the database with YC Search.
 
 ## Where the data comes from
 
