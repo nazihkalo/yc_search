@@ -3,12 +3,14 @@ import pLimit from "p-limit";
 import { getDb, query } from "../db";
 import { persistList } from "../company-discovery/store";
 import { fetchPage, sitemapUrls } from "./crawl";
+import { indexedCompanies as identityIndex } from "./identity";
 import { companyResolver, nameKey, type IndexedCompany } from "./extract";
 import { dedupeMembers, memberFromDetailUrl, websiteFromDetail, type CompanySource, type Member } from "./portfolios";
 
 const REFRESH_DAYS = 7;
 
-export const indexedCompanies = () => query<IndexedCompany>("SELECT id, name, website FROM companies");
+// Website lookups by id need each company once, under its own address.
+const indexedCompanies = () => query<IndexedCompany>("SELECT id, name, website FROM companies");
 
 async function fillFromDetailPages(source: CompanySource, members: Member[]) {
   // A website found on an earlier run is kept, so only new entries are fetched.
@@ -42,7 +44,7 @@ export async function importSource(source: CompanySource) {
   const detailFailures = await fillFromDetailPages(source, members);
   // Rankings often print names only. Reuse a site we already hold when the name
   // is unique and that company owns the matching domain.
-  const resolve = companyResolver(await indexedCompanies());
+  const resolve = companyResolver(await identityIndex());
   const sites = new Map((await indexedCompanies()).map((row) => [row.id, row.website]));
   let matchedByName = 0;
   const list = members.map((row) => {

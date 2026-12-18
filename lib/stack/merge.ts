@@ -175,6 +175,41 @@ export function planDecisions(vendors: MergeVendor[], overrides: Map<number, Ove
   return decisions;
 }
 
+// Legal forms as they are written at the end of a name. Matched with their usual capitals, so a word like "as" or "se" is never taken for one.
+const FORM_END = /[\s,]+(?:Inc|Incorporated|LLC|L\.L\.C|Ltd|Limited|Corp|Corporation|GmbH|PBC|Pte|Pty|PLC|plc|B\.V|BV|N\.V|NV|AG|SE|AB|AS|ASA|SA|S\.A|SAS|SARL|S\.à r\.l|S\.r\.l|S\.R\.L|S\.L|S\.L\.U|s\.r\.o|Oy|ApS|A\/S|K\.K|G\.K|LLP|LP|KG|UG|ULC|LTDA|Ltda|OÜ|Sp\.? ?z\.? ?o\.? ?o|Co)\.?$/;
+/** A vendor's name as people say it: "Grammarly Inc." is Grammarly. Product names and anything in brackets are left alone. */
+export function displayName(name: string) {
+  if (/[()\/]/.test(name)) return name;
+  let out = name.trim();
+  for (let pass = 0; pass < 3; pass++) { const next = out.replace(FORM_END, "").replace(/[\s,]+$/, ""); if (next === out || next.length < 2 || !strict(next)) break; out = next; }
+  return out;
+}
+
+/**
+ * The name each standing vendor is shown under, where it differs from the one
+ * stored. A vendor that stands for a group of spellings takes the shortest
+ * clean spelling of the same name in the group ("MessageBird UK Limited",
+ * "MessageBird B.V" and "MessageBird" show as MessageBird). A name another
+ * standing vendor already shows is never taken.
+ */
+export function planNames(vendors: MergeVendor[], decisions: Map<number, Decision>) {
+  const members = new Map<number, MergeVendor[]>();
+  for (const vendor of vendors) { const decision = decisions.get(vendor.id); if (decision && (decision.method === "same_key" || decision.method === "name")) members.set(decision.target, [...(members.get(decision.target) ?? []), vendor]); }
+  const standing = vendors.filter((vendor) => !decisions.has(vendor.id));
+  const taken = new Set(standing.map((vendor) => vendor.name.toLowerCase()));
+  const names = new Map<number, string>();
+  for (const vendor of [...standing].sort((a, b) => b.links - a.links || a.id - b.id)) {
+    const own = displayName(vendor.name);
+    // A tracked vendor keeps its own name; a group nobody tracks is named by its plainest spelling.
+    const spellings = vendor.registry || vendor.domain ? [] : (members.get(vendor.id) ?? []).map((member) => displayName(member.name)).filter((spelling) => !/[()\/]/.test(spelling) && strict(spelling) === strict(own) && spelling.length < own.length);
+    const best = [own, ...spellings].sort((a, b) => a.length - b.length || a.localeCompare(b))[0];
+    if (best === vendor.name || taken.has(best.toLowerCase())) continue;
+    taken.add(best.toLowerCase());
+    names.set(vendor.id, best);
+  }
+  return names;
+}
+
 /**
  * Names worth checking against a brand's website: a vendor the rules left on
  * its own whose name starts with another vendor's whole name ("Hetzner Online
@@ -216,8 +251,8 @@ export const aliasesFor = (domain: string | null) => (domain ? REGISTRY_ALIASES.
 /** Everything the rules read: the vendors, people's decisions, and what brand websites have confirmed. */
 export async function loadMergeState() {
   const [rows, links, checks] = await Promise.all([
-    query<{ id: string; name: string; domain: string | null; links: number; registry: boolean; merged: string | null; pages: string[] }>(`
-      SELECT v.id, v.canonical_name AS name, NULLIF(v.domain, '') AS domain, v.stack_merged_into AS merged, (p.vendor_id IS NOT NULL) AS registry,
+    query<{ id: string; name: string; shown: string | null; domain: string | null; links: number; registry: boolean; merged: string | null; pages: string[] }>(`
+      SELECT v.id, v.canonical_name AS name, v.stack_name AS shown, NULLIF(v.domain, '') AS domain, v.stack_merged_into AS merged, (p.vendor_id IS NOT NULL) AS registry,
         (SELECT COUNT(*)::int FROM company_vendors cv WHERE cv.vendor_id = v.id) + (SELECT COUNT(*)::int FROM stack_customer_evidence e WHERE e.vendor_id = v.id AND e.company_id IS NOT NULL) AS links,
         COALESCE((SELECT ARRAY_AGG(DISTINCT cv.evidence_url) FROM company_vendors cv WHERE cv.vendor_id = v.id AND cv.evidence_url IS NOT NULL), '{}') AS pages
       FROM vendors v LEFT JOIN stack_providers p ON p.vendor_id = v.id`),
@@ -253,7 +288,15 @@ export async function mergeDuplicateVendors() {
       WHERE stack_entity_links.method <> 'manual'`, { id, ...decision });
   }
   for (const id of recorded.keys()) await execute("DELETE FROM stack_entity_links WHERE vendor_id = @id AND method <> 'manual'", { id });
-  return { merged: plan.size, changed };
+  const names = planNames(vendors, plan);
+  let renamed = 0;
+  for (const row of rows) {
+    const shown = names.get(Number(row.id)) ?? null;
+    if (shown === row.shown) continue;
+    await execute("UPDATE vendors SET stack_name = @shown WHERE id = @id", { id: Number(row.id), shown });
+    renamed++;
+  }
+  return { merged: plan.size, changed, renamed };
 }
 
 /** Finds one vendor by id or by its exact name, for a person's decision. */

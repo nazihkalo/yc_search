@@ -68,7 +68,7 @@ export function ensureSlugTable() {
 const ENTITIES: Record<SlugKind, string> = {
   company: `SELECT c.id::int AS id, c.name, c.website FROM companies c JOIN (SELECT company_id, COUNT(DISTINCT vendor_id) AS tools FROM stack_edges GROUP BY 1) e ON e.company_id = c.id
     ORDER BY (SELECT COUNT(DISTINCT source_url) FROM company_list_memberships lm WHERE lm.company_id = c.id) DESC, e.tools DESC, c.id`,
-  vendor: `SELECT v.id::int AS id, v.canonical_name AS name, v.domain AS website FROM vendors v JOIN (SELECT vendor_id, COUNT(DISTINCT company_id) AS companies FROM stack_edges GROUP BY 1) e ON e.vendor_id = v.id
+  vendor: `SELECT v.id::int AS id, COALESCE(v.stack_name, v.canonical_name) AS name, v.domain AS website FROM vendors v JOIN (SELECT vendor_id, COUNT(DISTINCT company_id) AS companies FROM stack_edges GROUP BY 1) e ON e.vendor_id = v.id
     ORDER BY e.companies DESC, v.id`,
 };
 

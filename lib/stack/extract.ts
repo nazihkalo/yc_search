@@ -172,17 +172,19 @@ export function companyResolver(companies: IndexedCompany[]) {
     const domain = companyDomain(company.website);
     return Boolean(domain && (nameKey(domain.split(".")[0]) === key || nameKey(domain) === key));
   };
+  // The index may list one company under several names or domains (a former name, a new address): that is still one company.
+  const distinct = (list: IndexedCompany[]) => [...new Map(list.map((company) => [company.id, company])).values()];
   return (mention: { kind: string; key: string; domain: string | null }): Resolution => {
     const story = mention.kind === "case_study";
     if (mention.domain) {
-      const matches = byDomain.get(mention.domain) ?? [];
+      const matches = distinct(byDomain.get(mention.domain) ?? []);
       if (matches.length === 1) return { companyId: matches[0].id, resolution: "domain", confidence: 0.95 };
       return { companyId: null, resolution: matches.length ? "ambiguous_domain" : "not_indexed", confidence: 0 };
     }
     const named = byName.get(mention.key) ?? [];
     if (!named.length) return { companyId: null, resolution: "not_indexed", confidence: 0 };
-    const owners = named.filter((company) => ownsName(company, mention.key));
+    const owners = distinct(named.filter((company) => ownsName(company, mention.key)));
     if (owners.length === 1 && mention.key.length >= 3) return { companyId: owners[0].id, resolution: "name", confidence: story ? 0.85 : 0.7 };
-    return { companyId: null, resolution: named.length > 1 ? "ambiguous_name" : "unconfirmed_name", confidence: 0 };
+    return { companyId: null, resolution: distinct(named).length > 1 ? "ambiguous_name" : "unconfirmed_name", confidence: 0 };
   };
 }
