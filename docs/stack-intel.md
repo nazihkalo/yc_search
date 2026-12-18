@@ -24,6 +24,9 @@ Everything is a job in one Postgres queue (`stack_jobs`), worked by `npm run sta
 | `story` | Reads one story to confirm whose it is, or records that it was taken down | once, then every 120 days |
 | `probe` | Finds where a vendor lists customers; reruns when a vendor page fails three times | on demand |
 | `discover` | Queues vendors that three or more companies disclose but we do not crawl | daily |
+| `expand` | Recursion: queues the companies with the most known tools as vendors to probe, and queues a `profile` job for companies with no description | hourly |
+| `profile` | Reads a company homepage's own description | once |
+| `classify` | Assigns sectors to new or newly described companies | hourly, only if something changed |
 | `maintain` | Re-matches held evidence and promotes customers when the company index has grown | 15 minutes, only if something changed |
 
 Rules the queue enforces:
@@ -80,6 +83,18 @@ No cron is needed: the worker schedules its own recurring jobs. The Dockerfile b
 - A vendor, in code: add a row to `PROVIDERS`. Code seeds the `stack_providers` table on every worker start; an address a probe repaired is kept over the one in code.
 - Discovered vendors start crawling as soon as a probe finds their customer page, but stay off the site until they have a category (`stack:vendors -- list --pending`).
 - A company list: add an entry to `COMPANY_SOURCES` with a parser and a `minimum`; a run that finds fewer members is rejected so a layout change cannot empty a list.
+
+## Recursion
+
+Any company in the graph may itself sell to other companies. Each hour `expand` takes the companies with the most documented tools that are not yet vendors (`STACK_EXPAND_PER_RUN`, default 100) and registers them in `stack_providers` with origin `recursive`. A `probe` then looks for their customer page. If one is found, the usual `provider` and `story` jobs read it, at most `STACK_MAX_STORIES` (default 200) stories per vendor found this way. Customers named there become evidence; a customer two vendors agree on is added to the company index, and is itself picked up by a later `expand`. A company with no customer page stays a candidate and costs one probe.
+
+The trust-page side of the loop is the existing vendor worker: every company added to the index is flagged for it, and `discover` turns any vendor that three companies disclose into a vendor to crawl.
+
+A vendor found by recursion has no tool category. It is counted on company and vendor pages and in search, but appears in category rankings only after `npm run stack:vendors -- set "<name>" category=<id>`.
+
+## Sectors
+
+`lib/stack/sectors.ts` gives each company up to three industry sectors (21 of them, such as Fintech or Developer Tools), from YC's industry and tags where they exist and otherwise from the company's description. Companies from portfolios arrive as a name and website, so `profile` reads the homepage's meta description first. A company that is itself a tracked vendor also gets `tool:<category>`, which is how the site answers "what do AI observability platforms use". The rules are regular expressions, not a model; raise `CLASSIFIER_VERSION` after changing them and everything is reclassified. On the site a sector is a cohort: `?cohort=sector:fintech` or `?cohort=sector:tool:llmops`.
 
 ## Categories
 

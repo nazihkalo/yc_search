@@ -24,6 +24,10 @@ export default async function MethodPage() {
       <p>A customer story is matched when it links to the company’s own domain. Without that link, the name must belong to exactly one company that also owns the matching domain. Anything less is held back and not counted.</p>
       <table className="ledger"><thead><tr><th scope="col">Held back because</th><th scope="col">Mentions</th></tr></thead>
         <tbody>{held.map((row) => <tr key={row.resolution}><th scope="row">{HELD[row.resolution] ?? row.resolution}</th><td>{n(row.n)}</td></tr>)}</tbody></table>
+      <h2>How the index grows</h2>
+      <p>Every company with a known stack is also checked as a vendor: if it publishes its own customers, those are read too, and a customer named by two vendors is added to the index. Each pass can therefore reach companies that no list mentions.</p>
+      <h2>How sectors are assigned</h2>
+      <p>A company’s sector comes from Y Combinator’s own labels where they exist, and otherwise from keywords in the company’s description of itself. A company that sells a tool tracked here is also grouped with the other vendors of that tool. Keyword rules misfile some companies, and a company with no description has no sector.</p>
       <h2>What the counts do not show</h2>
       <ul>
         <li>Market share. A vendor that publishes many customer stories will rank above an equally popular one that publishes few.</li>

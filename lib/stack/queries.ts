@@ -1,8 +1,9 @@
 import { query, queryOne } from "../db";
 import { PROVIDERS, STACK_CATEGORIES, type StackCategory } from "./providers";
 import { COMPANY_SOURCES } from "./portfolios";
+import { SECTORS, sectorLabel } from "./sectors";
 
-export type Cohort = { id: string; label: string; companies: number };
+export type Cohort = { id: string; label: string; companies: number; kind: "list" | "sector" | "tool" };
 export type VendorRow = { id: number; name: string; domain: string | null; category: StackCategory; companies: number };
 export type CompanyRef = { id: number; name: string; website: string | null };
 export type Evidence = { kind: EvidenceKind; url: string | null; text: string | null; confidence: number; seenAt: string };
@@ -22,11 +23,15 @@ const COHORT_ORDER = Object.keys(COHORT_LABEL);
 // Cohort ids only ever reach SQL as bound parameters.
 const COHORT_FILTER = `(@cohort = 'all' OR (@cohort = 'yc' AND c.source_kind = 'yc') OR EXISTS (
   SELECT 1 FROM company_list_memberships lm JOIN company_list_sources ls ON ls.url = lm.source_url
-  WHERE lm.company_id = c.id AND ls.publisher = @cohort))`;
+  WHERE lm.company_id = c.id AND ls.publisher = @cohort)
+  OR (@cohort LIKE 'sector:%' AND EXISTS (SELECT 1 FROM stack_company_sectors cs WHERE cs.company_id = c.id AND cs.sector = substr(@cohort, 8))))`;
 const PROMINENCE = "(SELECT COUNT(DISTINCT source_url) FROM company_list_memberships lm WHERE lm.company_id = c.id)";
 
 export function validCohort(value: string | string[] | undefined) {
-  return typeof value === "string" && (value === "yc" || value in COHORT_LABEL) ? value : "all";
+  if (typeof value !== "string") return "all";
+  // A cohort is a list a company appears on, or "sector:<id>" for what the company does.
+  if (value.startsWith("sector:")) return sectorLabel(value.slice(7)) ? value : "all";
+  return value === "yc" || value in COHORT_LABEL ? value : "all";
 }
 export const categoryById = (id: string) => STACK_CATEGORIES.find((category) => category.id === id) ?? null;
 
@@ -35,11 +40,15 @@ export async function getCohorts(): Promise<Cohort[]> {
     SELECT ls.publisher AS id, COUNT(DISTINCT e.company_id)::int AS n FROM stack_edges e
     JOIN company_list_memberships lm ON lm.company_id = e.company_id JOIN company_list_sources ls ON ls.url = lm.source_url GROUP BY 1
     UNION ALL SELECT 'yc', COUNT(DISTINCT e.company_id)::int FROM stack_edges e JOIN companies c ON c.id = e.company_id WHERE c.source_kind = 'yc'
-    UNION ALL SELECT 'all', COUNT(DISTINCT company_id)::int FROM stack_edges`);
+    UNION ALL SELECT 'all', COUNT(DISTINCT company_id)::int FROM stack_edges
+    UNION ALL SELECT 'sector:' || cs.sector, COUNT(DISTINCT e.company_id)::int FROM stack_edges e JOIN stack_company_sectors cs ON cs.company_id = e.company_id GROUP BY 1`);
   const counts = new Map(rows.map((row) => [row.id, row.n]));
-  return [{ id: "all", label: "All companies" }, { id: "forbes_ai50", label: COHORT_LABEL.forbes_ai50 }, { id: "forbes_cloud100", label: COHORT_LABEL.forbes_cloud100 },
+  const sectors = [...counts.keys()].filter((id) => id.startsWith("sector:")).map((id) => ({ id, label: sectorLabel(id.slice(7)) ?? "", kind: id.startsWith("sector:tool:") ? "tool" as const : "sector" as const }))
+    .filter((item) => item.label).sort((a, b) => Number(a.kind === "tool") - Number(b.kind === "tool") || SECTORS.findIndex((x) => `sector:${x.id}` === a.id) - SECTORS.findIndex((x) => `sector:${x.id}` === b.id) || a.label.localeCompare(b.label));
+  const lists = [{ id: "all", label: "All companies" }, { id: "forbes_ai50", label: COHORT_LABEL.forbes_ai50 }, { id: "forbes_cloud100", label: COHORT_LABEL.forbes_cloud100 },
     { id: "yc", label: "Y Combinator" }, ...COHORT_ORDER.filter((id) => !id.startsWith("forbes_")).map((id) => ({ id, label: COHORT_LABEL[id] }))]
-    .map((cohort) => ({ ...cohort, companies: counts.get(cohort.id) ?? 0 })).filter((cohort) => cohort.companies > 0);
+    .map((cohort) => ({ ...cohort, kind: "list" as const }));
+  return [...lists, ...sectors].map((cohort) => ({ ...cohort, companies: counts.get(cohort.id) ?? 0 })).filter((cohort) => cohort.companies > 0);
 }
 
 /** Vendors ranked by distinct companies with public evidence. */
@@ -107,10 +116,11 @@ export async function getStack(companyId: number) {
 
 export async function getCompany(id: number) {
   const company = await queryOne<CompanyRef & { one_liner: string | null; all_locations: string | null; batch: string | null; team_size: number | null }>(
-    "SELECT id, name, website, one_liner, all_locations, batch, team_size FROM companies WHERE id = @id", { id });
+    "SELECT c.id, c.name, c.website, COALESCE(NULLIF(c.one_liner, ''), split_part(p.description, ' | ', 1)) AS one_liner, c.all_locations, c.batch, c.team_size FROM companies c LEFT JOIN stack_company_profiles p ON p.company_id = c.id WHERE c.id = @id", { id });
   if (!company) return null;
-  const [stack, lists, asVendor, similar] = await Promise.all([
+  const [stack, sectorRows, lists, asVendor, similar] = await Promise.all([
     getStack(id),
+    query<{ sector: string }>("SELECT sector FROM stack_company_sectors WHERE company_id = @id", { id }),
     query<{ title: string; url: string; rank: number | null }>(`SELECT DISTINCT ls.title, ls.url, lm.rank FROM company_list_memberships lm JOIN company_list_sources ls ON ls.url = lm.source_url
       WHERE lm.company_id = @id AND ls.url LIKE 'http%' AND ls.title IS NOT NULL ORDER BY ls.title`, { id }),
     company.website ? queryOne<{ id: number; companies: number }>(`SELECT v.id::int AS id, COUNT(DISTINCT e.company_id)::int AS companies FROM vendors v JOIN stack_edges e ON e.vendor_id = v.id
@@ -119,7 +129,10 @@ export async function getCompany(id: number) {
       JOIN stack_edges b ON b.vendor_id = a.vendor_id AND b.company_id <> @id JOIN companies c ON c.id = b.company_id
       GROUP BY c.id HAVING COUNT(DISTINCT b.vendor_id) >= 2 ORDER BY shared DESC, c.name LIMIT 8`, { id }),
   ]);
-  return { ...company, stack, lists, asVendor, similar };
+  // Tool sectors first: "sells vector databases" says more than "AI".
+  const sectors = sectorRows.map((row) => ({ id: row.sector, label: sectorLabel(row.sector) })).filter((row): row is { id: string; label: string } => Boolean(row.label))
+    .sort((a, b) => Number(b.id.startsWith("tool:")) - Number(a.id.startsWith("tool:")) || SECTORS.findIndex((x) => x.id === a.id) - SECTORS.findIndex((x) => x.id === b.id));
+  return { ...company, stack, sectors, lists, asVendor, similar };
 }
 
 export async function getMostDocumented(cohort: string, limit: number) {

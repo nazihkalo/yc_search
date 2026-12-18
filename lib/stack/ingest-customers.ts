@@ -50,10 +50,10 @@ export async function syncProviders() {
   return ids;
 }
 
-export type StoredProvider = { vendor_id: number; name: string; domain: string; category: string | null; customers_url: string | null; case_prefix: string | null; status: string; page_hash: string | null };
+export type StoredProvider = { vendor_id: number; name: string; domain: string; category: string | null; customers_url: string | null; case_prefix: string | null; status: string; page_hash: string | null; origin: string };
 
 export const storedProvider = (vendorId: number) => queryOne<StoredProvider>(
-  "SELECT vendor_id::int AS vendor_id, name, domain, category, customers_url, case_prefix, status, page_hash FROM stack_providers WHERE vendor_id = @id", { id: vendorId });
+  "SELECT vendor_id::int AS vendor_id, name, domain, category, customers_url, case_prefix, status, page_hash, origin FROM stack_providers WHERE vendor_id = @id", { id: vendorId });
 
 type Resolver = ReturnType<typeof companyResolver>;
 const STORY_RECHECK_SECONDS = 120 * 86_400;
@@ -63,7 +63,7 @@ const STORY_RECHECK_SECONDS = 120 * 86_400;
  * story gets its own job, so one slow or blocked story never holds up the rest
  * and a large vendor is read at the pace its site allows.
  */
-export async function crawlProviderIndex(provider: StoredProvider, resolve: Resolver) {
+export async function crawlProviderIndex(provider: StoredProvider, resolve: Resolver, maxStories = Infinity) {
   const prefix = provider.case_prefix ?? undefined;
   const page = await fetchPage(provider.customers_url!);
   const { stories: linked, logos } = extractCustomers(page.html, page.url, prefix, provider.name);
@@ -106,7 +106,9 @@ export async function crawlProviderIndex(provider: StoredProvider, resolve: Reso
       }
     });
     const site = getDomain(new URL(page.url).hostname);
-    for (const story of stories.values()) {
+    // Named stories already count as evidence above; the cap only limits how many pages are read.
+    const ordered = [...stories.values()].sort((a, b) => Number(Boolean(a.name)) - Number(Boolean(b.name))).slice(0, maxStories);
+    for (const story of ordered) {
       const known = story.name ? resolve({ kind: "case_study", key: nameKey(story.name), domain: null }).companyId !== null : false;
       // Unnamed stories mean nothing until read; names we already match gain the least.
       await enqueue({ kind: "story", key: story.url, domain: site, priority: story.name ? (known ? 0 : 1) : 2, intervalSeconds: STORY_RECHECK_SECONDS,

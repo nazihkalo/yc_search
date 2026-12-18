@@ -9,7 +9,7 @@ export function idFromToken(token: string) {
   const match = token.match(/(?:^|-)(x?)(\d{1,9})$/);
   return match ? Number(match[2]) * (match[1] ? -1 : 1) : null;
 }
-export const withCohort = (path: string, cohort: string) => (cohort === "all" ? path : `${path}?cohort=${cohort}`);
+export const withCohort = (path: string, cohort: string) => (cohort === "all" ? path : `${path}?cohort=${encodeURIComponent(cohort)}`);
 export const hostOf = (website: string | null) => {
   if (!website) return null;
   try { return new URL(/^https?:/.test(website) ? website : `https://${website}`).hostname.replace(/^www\./, ""); } catch { return null; }

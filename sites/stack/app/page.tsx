@@ -16,12 +16,14 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
   const byCategory = new Map<string, VendorRow[]>();
   for (const vendor of vendors) byCategory.set(vendor.category, [...(byCategory.get(vendor.category) ?? []), vendor]);
   const groups = [...new Set(STACK_CATEGORIES.map((category) => category.group))];
-  const total = cohorts.find((item) => item.id === cohort)?.companies ?? 0;
+  const selected = cohorts.find((item) => item.id === cohort);
+  const total = selected?.companies ?? 0;
+  const heading = selected?.kind === "sector" ? `What ${selected.label} companies build with` : selected?.kind === "tool" ? `What ${selected.label} build with` : BRAND.tagline;
 
   return (
     <>
       <section className="intro">
-        <h1>{BRAND.tagline}</h1>
+        <h1>{heading}</h1>
         <p>{plural(total, "company", "companies")} and {plural(vendors.length, "tool")}, each link backed by a public source: a subprocessor list, a customer story or a vendor’s customer page.</p>
       </section>
       <Cohorts cohorts={cohorts} current={cohort} path="/" />
