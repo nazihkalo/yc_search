@@ -88,6 +88,9 @@ export async function getVendorExamples(cohort: string, category: string, perVen
   return examples;
 }
 
+/** The bare host of a website column or parameter, as vendors.domain stores it: no scheme, www, path or port. */
+const HOST_OF = (sql: string) => `regexp_replace(regexp_replace(LOWER(${sql}), '^https?://(www\\.)?', ''), '[/?#:].*$', '')`;
+
 export async function getVendor(requested: number) {
   // A merged spelling answers as the vendor it was folded into.
   const id = Number((await queryOne<{ id: string }>("SELECT COALESCE(stack_merged_into, id) AS id FROM vendors WHERE id = @requested", { requested }))?.id ?? requested);
@@ -95,7 +98,7 @@ export async function getVendor(requested: number) {
     SELECT v.id, ${V_NAME} AS name, ${V_SLUG}, v.domain, v.stack_category AS category, r.checked_at
     FROM vendors v LEFT JOIN stack_provider_runs r ON r.vendor_id = v.id WHERE v.id = @id`, { id });
   if (!vendor) return null;
-  const [edges, paired, unlinked] = await Promise.all([
+  const [edges, paired, unlinked, asCompany] = await Promise.all([
     query<{ id: number; name: string; slug: string | null; website: string | null; one_liner: string | null; kind: EvidenceKind; confidence: string; evidence_url: string | null; evidence_text: string | null; last_seen_at: Date; prominence: number }>(`
       SELECT c.id, c.name, ${C_SLUG}, c.website, c.one_liner, e.kind, e.confidence, e.evidence_url, e.evidence_text, e.last_seen_at, ${PROMINENCE}::int AS prominence
       FROM stack_edges e JOIN companies c ON c.id = e.company_id WHERE e.vendor_id = @id
@@ -108,8 +111,11 @@ export async function getVendor(requested: number) {
       ORDER BY companies DESC, ${V_NAME} LIMIT 12`, { id }),
     query<{ name: string; url: string }>(`SELECT MIN(customer_name) AS name, MIN(evidence_url) AS url FROM stack_customer_evidence
       WHERE vendor_id = @id AND kind = 'case_study' AND company_id IS NULL AND resolution <> 'unidentified' GROUP BY LOWER(customer_name) ORDER BY 1`, { id }),
+    // The same business as a customer: a company at this vendor's domain with a stack of its own.
+    vendor.domain ? queryOne<CompanyRef & { tools: number }>(`SELECT c.id, c.name, ${C_SLUG}, c.website, COUNT(DISTINCT e.vendor_id)::int AS tools FROM companies c JOIN stack_edges e ON e.company_id = c.id
+      WHERE ${HOST_OF("c.website")} = @domain GROUP BY c.id ORDER BY tools DESC, c.id LIMIT 1`, { domain: vendor.domain }) : null,
   ]);
-  return { ...vendor, id, companies: groupEvidence(edges), paired: paired.map((row) => ({ ...row, id: Number(row.id) })), unlinked };
+  return { ...vendor, id, companies: groupEvidence(edges), paired: paired.map((row) => ({ ...row, id: Number(row.id) })), unlinked, asCompany };
 }
 
 function groupEvidence<T extends { id: number; kind: EvidenceKind; confidence: string; evidence_url: string | null; evidence_text: string | null; last_seen_at: Date }>(rows: T[]) {
@@ -139,7 +145,7 @@ export async function getCompany(id: number) {
     query<{ title: string; url: string; rank: number | null }>(`SELECT DISTINCT ls.title, ls.url, lm.rank FROM company_list_memberships lm JOIN company_list_sources ls ON ls.url = lm.source_url
       WHERE lm.company_id = @id AND ls.url LIKE 'http%' AND ls.title IS NOT NULL ORDER BY ls.title`, { id }),
     company.website ? queryOne<{ id: number; slug: string | null; companies: number }>(`SELECT v.id::int AS id, ${V_SLUG}, COUNT(DISTINCT e.company_id)::int AS companies FROM vendors v JOIN stack_edges e ON e.vendor_id = v.id
-      WHERE v.domain = regexp_replace(regexp_replace(LOWER(@website), '^https?://(www\\.)?', ''), '[/?#:].*$', '') GROUP BY v.id`, { website: company.website }) : null,
+      WHERE v.domain = ${HOST_OF("@website")} GROUP BY v.id`, { website: company.website }) : null,
     query<CompanyRef & { shared: number }>(`SELECT c.id, c.name, ${C_SLUG}, c.website, COUNT(DISTINCT b.vendor_id)::int AS shared FROM (SELECT DISTINCT vendor_id FROM stack_edges WHERE company_id = @id) a
       JOIN stack_edges b ON b.vendor_id = a.vendor_id AND b.company_id <> @id JOIN companies c ON c.id = b.company_id
       GROUP BY c.id HAVING COUNT(DISTINCT b.vendor_id) >= 2 ORDER BY shared DESC, c.name LIMIT 8`, { id }),
