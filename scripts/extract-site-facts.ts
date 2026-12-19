@@ -30,10 +30,14 @@ const ARTICLE_HINT = /rais|funding|series [a-e]|seed|investment|investors|backed
 const FACT_HINT = /\b(founded|established|launched|started|since (19|20)\d\d|incorporated|raised|raises|funding|financing|series [a-f]\b|seed round|pre-seed|investors?|led by|backed by|valuation|\$\s?\d[\d.,]*\s?(m|mm|million|b|bn|billion)\b|\d[\d.,]*\s?(million|billion))/i;
 const COMMON_PATHS = ["/about", "/company", "/press", "/news", "/blog"];
 
+/** Only equity rounds count as funding; debt, public offerings and grants are dropped. */
+export const ROUND_KINDS = ["equity", "debt", "public_offering", "grant", "other"] as const;
+export type RoundKind = (typeof ROUND_KINDS)[number];
+
 export type SiteFacts = {
   founded_year: { value: number; quote: string; url: string } | null;
   total_funding_usd: { value: number; quote: string; url: string } | null;
-  rounds: { stage: string; amount_usd: number | null; date: string | null; lead_investors: string[]; quote: string; url: string }[];
+  rounds: { kind: RoundKind; stage: string; amount_usd: number | null; date: string | null; lead_investors: string[]; quote: string; url: string }[];
 };
 
 /** Same-site links that likely lead to about, press, news or funding-announcement pages. */
@@ -98,7 +102,7 @@ export function verifyFacts(facts: SiteFacts, context: string, now = new Date())
   return {
     founded_year: year && supported(year.quote) && year.value >= 1900 && year.value <= now.getFullYear() && year.quote.includes(String(year.value)) ? year : null,
     total_funding_usd: facts.total_funding_usd && supported(facts.total_funding_usd.quote) && facts.total_funding_usd.value > 0 ? facts.total_funding_usd : null,
-    rounds: facts.rounds.filter((round, index, all) => supported(round.quote) && !isGrant(round.quote)
+    rounds: facts.rounds.filter((round, index, all) => round.kind === "equity" && supported(round.quote) && !isGrant(round.quote)
       && all.findIndex((other) => other.stage === round.stage && normalize(other.quote) === normalize(round.quote)) === index),
   };
 }
@@ -129,10 +133,10 @@ const FACT_SCHEMA = {
       items: {
         type: "object", additionalProperties: false,
         properties: {
-          stage: { type: "string" }, amount_usd: { type: ["number", "null"] }, date: { type: ["string", "null"] },
+          kind: { type: "string", enum: [...ROUND_KINDS] }, stage: { type: "string" }, amount_usd: { type: ["number", "null"] }, date: { type: ["string", "null"] },
           lead_investors: { type: "array", items: { type: "string" } }, quote: { type: "string" }, url: { type: "string" },
         },
-        required: ["stage", "amount_usd", "date", "lead_investors", "quote", "url"],
+        required: ["kind", "stage", "amount_usd", "date", "lead_investors", "quote", "url"],
       },
     },
   },
@@ -145,6 +149,7 @@ const SYSTEM = [
   "total_funding_usd: total capital raised to date, only if the text states a total (\"raised $40M to date\", \"$120 million in total funding\"). Never add rounds up yourself. Valuations are not funding. Null if not stated.",
   "A sentence giving a cumulative amount (\"has raised over $X\", \"bringing total funding to $X\") states a total, not a new round of $X. If it also names the new round's own amount, use that for the round.",
   "rounds: each funding round of this company the text announces, with stage (pre-seed, seed, series a, ..., or 'unknown'), amount in USD (convert stated amounts like $12M to 12000000; null if not stated), date as YYYY or YYYY-MM if stated, and lead investors if named. Exclude grants, awards and prizes, and rounds of customers, partners or portfolio companies.",
+  "kind says what the money is: equity (venture, growth or strategic equity, including convertible notes and SAFEs), debt (loans, credit facilities, venture debt, bonds, securitizations, debt offerings), public_offering (IPO or a listed company's share offering), grant, or other. When one sentence mixes equity and debt, give each part its own round with its own amount and kind. BOND is also the name of a venture firm; an investment led by BOND is equity.",
   "Every quote must be copied verbatim from the excerpts, one contiguous sentence or line that contains the fact. url is the ### page heading the quote appears under.",
 ].join("\n");
 
