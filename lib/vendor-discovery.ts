@@ -16,6 +16,21 @@ export function hasFailedDisclosureSource(
   ));
 }
 
+// Guessed trust.<host> URLs that do not exist are noise; the company's own
+// domain explains a failure, so its errors lead the message.
+export function summarizeDisclosureErrors(
+  errors: Array<{ url: string; error: string }>,
+  homepage: URL,
+  authoritativeUrls: Set<string>,
+) {
+  const site = homepage.hostname.toLowerCase().replace(/^www\./, "");
+  const hostOf = (url: string) => { try { return new URL(url).hostname.toLowerCase(); } catch { return ""; } };
+  const kept = errors.filter((item) => !(item.error === "Hostname does not exist" && !authoritativeUrls.has(item.url)));
+  const listed = kept.length > 0 ? kept : errors;
+  const own = (item: { url: string }) => [site, `www.${site}`].includes(hostOf(item.url));
+  return [...listed.filter(own), ...listed.filter((item) => !own(item))].map((item) => item.error).join("; ");
+}
+
 export function htmlLinksAsMarkdown(html: string) {
   const decode = (value: string) => value.replace(/&amp;/gi, "&").replace(/&quot;/gi, '"').replace(/&#39;/g, "'");
   return [...html.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)]

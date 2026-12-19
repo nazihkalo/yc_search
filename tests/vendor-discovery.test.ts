@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { extractLikelyTrustLinks, extractVendorMentionsFromMarkdown, getVendorCandidateRejectionReason, getVendorEvidenceRejectionReason } from "../lib/vendor-intelligence";
-import { hasFailedDisclosureSource, htmlLinksAsMarkdown, readBoundedHtml } from "../lib/vendor-discovery";
+import { hasFailedDisclosureSource, htmlLinksAsMarkdown, readBoundedHtml, summarizeDisclosureErrors } from "../lib/vendor-discovery";
 import { formatVendorError } from "../lib/vendor-errors";
 
 test("homepage links discover hosted trust centers without accepting lookalike hosts", () => {
@@ -98,4 +98,20 @@ test("items of a subprocessor list carry the text that introduces the list", () 
   assert(proseMention);
   assert.equal(proseMention.evidenceKind, undefined);
   assert.equal(proseMention.listIntroduction, undefined);
+});
+
+test("crawl failure messages lead with the company's own site and drop guessed hosts that do not exist", () => {
+  const homepage = new URL("https://www.acme.com");
+  const errors = [
+    { url: "https://trust.acme.com/subprocessors", error: "Hostname does not exist" },
+    { url: "https://trustcenter.acme.com", error: "Hostname does not exist" },
+    { url: "https://acme.safebase.io/", error: "HTTP 404" },
+    { url: "https://www.acme.com/subprocessors", error: "HTTP 403" },
+    { url: "https://acme.com/privacy", error: "fetch failed" },
+    { url: "https://old.acme.com/trust", error: "Hostname does not exist" },
+  ];
+  assert.equal(summarizeDisclosureErrors(errors, homepage, new Set(["https://old.acme.com/trust"])),
+    "HTTP 403; fetch failed; HTTP 404; Hostname does not exist");
+  assert.equal(summarizeDisclosureErrors(errors.slice(0, 2), homepage, new Set()),
+    "Hostname does not exist; Hostname does not exist");
 });

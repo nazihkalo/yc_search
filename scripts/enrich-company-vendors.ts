@@ -7,7 +7,7 @@ import pLimit from "p-limit";
 import { claimVendorJob, completeVendorJob, enqueueVendorJobs, failVendorJob, lockVendorJob, renewVendorLease, vendorJobSettings, type VendorJob } from "../lib/vendor-jobs";
 import { isBrowserInfraError } from "../lib/browser-infra-errors";
 import { vendorRunContext, recordVendorMetric } from "../lib/vendor-run-context";
-import { hasFailedDisclosureSource, htmlLinksAsMarkdown } from "../lib/vendor-discovery";
+import { hasFailedDisclosureSource, htmlLinksAsMarkdown, summarizeDisclosureErrors } from "../lib/vendor-discovery";
 import { formatVendorError as errorMessage } from "../lib/vendor-errors";
 
 import { closeDb, execute, initializeDatabase, query, queryOne, withTransaction } from "../lib/db";
@@ -1305,7 +1305,7 @@ async function enrichOneCompany(company: VendorCandidate, job: VendorJob, metric
       new Set([...authoritativeUrls, ...linkedUrls]), successfulUrls);
     if (transient || (crawled.length === 0 &&
       (!homeCheck.shouldCrawl || browserFallbacksUsed > 0 || discoveryCrawlTargets.length > 0))) {
-      throw new Error(`No usable disclosure content: ${errors.map((item) => item.error).join("; ").slice(0, 1200)}`);
+      throw new Error(`No usable disclosure content: ${summarizeDisclosureErrors(errors, homepage, authoritativeUrls).slice(0, 1200)}`);
     }
   }
   const existingRelationshipKeys = await vendorRelationshipKeys(company.id);
