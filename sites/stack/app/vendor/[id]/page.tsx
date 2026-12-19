@@ -7,6 +7,7 @@ import { categoryById, getCompanyTags, getVendor, resolveAddress } from "../../.
 import { CompanyFilter } from "../../../components/company-filter";
 import { EvidenceLinks } from "../../../components/evidence";
 import { Logo } from "../../../components/logo";
+import { RoleSwitch } from "../../../components/role-switch";
 import { companyHref, hostOf, idFromToken, plural, vendorHref } from "../../../links";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +37,7 @@ export default async function VendorPage({ params }: Props) {
           <h1>Who uses {vendor.name}</h1>
           <p>{plural(vendor.companies.length, "company", "companies")} with public evidence.
             {category ? <> See all <Link href={`/category/${category.id}`}>{category.label.toLowerCase()}</Link>.</> : null}</p>
+          {vendor.asCompany ? <RoleSwitch current="vendor" companyHref={companyHref(vendor.asCompany)} vendorHref={vendorHref(vendor)} tools={vendor.asCompany.tools} users={vendor.companies.length} /> : null}
         </div>
       </section>
       <div className="split">

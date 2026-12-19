@@ -11,6 +11,7 @@ import { SITE_URL } from "../../../brand";
 import { JsonLd, breadcrumbData, faqData } from "../../../components/json-ld";
 import { EvidenceLinks } from "../../../components/evidence";
 import { Logo } from "../../../components/logo";
+import { RoleSwitch } from "../../../components/role-switch";
 import { companyHref, companyToken, companyTopicHref, hostOf, idFromToken, plural, vendorHref } from "../../../links";
 
 export const dynamic = "force-dynamic";
@@ -52,6 +53,7 @@ export default async function CompanyPage({ params }: Props) {
         <div>
           <h1>What {company.name} uses</h1>
           <p>{company.one_liner ? `${company.one_liner.replace(/\.$/, "")}. ` : ""}{host ? <a href={`https://${host}`} target="_blank" rel="noopener noreferrer">{host}</a> : null}</p>
+          {company.asVendor ? <RoleSwitch current="company" companyHref={companyHref(company)} vendorHref={vendorHref({ ...company.asVendor, name: company.name })} tools={company.stack.length} users={company.asVendor.companies} /> : null}
           {company.includes.length ? <p>Includes {company.includes.map((item) => item.name).join(", ")}, whose {company.includes.length > 1 ? "websites now lead" : "website now leads"} to {company.name}.</p> : null}
           <p>{company.summary}{company.stack.length ? ` ${ABSENCE_NOTE(company.name)}` : ""}</p>
           {company.sectors.length ? <p className="sectors">{company.sectors.map((sector) => <Link key={sector.id} href={`/?cohort=${encodeURIComponent(`sector:${sector.id}`)}`} title={`What ${sector.label} companies use`}>{sector.label}</Link>)}</p> : null}
@@ -87,7 +89,6 @@ export default async function CompanyPage({ params }: Props) {
               ))}</ul>
             </>
           ) : null}
-          {company.asVendor ? <p className="note">{company.name} is also a tool in this index, <Link href={vendorHref({ ...company.asVendor, name: company.name })}>used by {plural(company.asVendor.companies, "company", "companies")}</Link>.</p> : null}
           {company.similar.length ? (
             <>
               <h2>Closest stacks</h2>

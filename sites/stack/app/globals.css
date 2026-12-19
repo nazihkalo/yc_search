@@ -156,3 +156,13 @@ kbd { font: inherit; font-size: 12px; padding: 1px 6px; border: 1px solid var(--
 @media (prefers-reduced-motion: reduce) { .founding-plot .column { transition: none; } }
 .founding-plot .column.thin path, .founding-plot .column.thin rect:not(.hit) { opacity: .35; }
 .wordmark .mark { flex: none; }
+
+/* A business that is both a customer and a tool: one control to flip between its two pages. */
+.role-switch { display: inline-flex; margin-top: 14px; border: 1px solid var(--ink); border-radius: 4px; overflow: hidden; font-size: 14px; }
+.role-switch > * { display: flex; align-items: baseline; gap: 6px; padding: 7px 14px; color: var(--soft); text-decoration: none; }
+.role-switch > * + * { border-left: 1px solid var(--ink); }
+.role-switch strong { color: var(--ink); font-weight: 600; }
+.role-switch [aria-current="page"] { background: var(--mark); color: var(--on-mark); }
+.role-switch [aria-current="page"] strong { color: var(--on-mark); }
+.role-switch a:hover { background: var(--wash); }
+@media (max-width: 560px) { .role-switch { display: flex; } .role-switch > * { flex: 1; flex-direction: column; gap: 0; } }
