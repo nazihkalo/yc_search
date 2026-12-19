@@ -90,7 +90,7 @@ The next enqueue pass resets its attempt budget. Dead jobs do not reset themselv
 - `no_public_disclosure`: no validated relationships were found within the crawl budget. This includes readable disclosures with no accepted candidates; it does not prove the company has no vendors.
 - `no_website`: the company has no website to crawl.
 - `website_unreachable`: the website's domain does not exist (on both the `www` and bare host) or serves a parked-domain page. The job finishes on the first attempt and is checked again at the scheduled refresh. A DNS timeout, HTTP error or network error on the homepage still counts as `crawl_failed` and retries.
-- `crawl_failed`: fetching, validation, or persistence failed. The job retries until its attempt budget is exhausted.
+- `crawl_failed`: fetching, validation, or persistence failed. The job retries until its attempt budget is exhausted. Two kinds of failure hand the attempt back and retry after `VENDOR_INFRA_RETRY_SECONDS` (900) instead: the browser runtime breaking, and the model provider being unavailable (HTTP 429 such as no credits or a rate limit, 401/403, 5xx, or no connection). An outage of either therefore cannot exhaust jobs into `dead`. A validator response that cannot be used still counts.
 - `lease_expired`: another worker reclaimed an unfinished attempt.
 
 Discovery prioritizes previously successful documents and links from the company's homepage before guessed paths. Links can lead to hosted Vanta, SafeBase, Drata, Secureframe, Trustpage, and Whistic pages. Search evidence must come from the company domain, a subdomain, or an already discovered URL. Hosted-page pagination, gated documents, and PDFs can still limit coverage.
