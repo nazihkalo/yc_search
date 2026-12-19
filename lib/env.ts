@@ -104,7 +104,7 @@ export function shouldValidateVendorRelationships() {
 
 export function getVendorValidationModel() {
   const value = process.env.VENDOR_VALIDATION_MODEL?.trim();
-  return value && value.length > 0 ? value : "gpt-4o-mini";
+  return value && value.length > 0 ? value : "gpt-6-luna";
 }
 
 export function getVendorEnrichmentConcurrency() {

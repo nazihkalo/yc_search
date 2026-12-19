@@ -148,6 +148,22 @@ ALTER TABLE companies ADD COLUMN IF NOT EXISTS funding TEXT;
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS founded_year_estimate INTEGER;
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS founded_year_estimate_source TEXT;
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS site_description_checked_at TIMESTAMPTZ;
+-- From scripts/extract-site-facts.ts: facts quoted from the company's own site. funding stays for sourced values.
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS site_funding_total_usd BIGINT;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS site_facts_checked_at TIMESTAMPTZ;
+CREATE TABLE IF NOT EXISTS company_funding_rounds (
+  id BIGSERIAL PRIMARY KEY,
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  stage TEXT NOT NULL,
+  amount_usd BIGINT,
+  announced TEXT,
+  lead_investors JSONB NOT NULL DEFAULT '[]',
+  quote TEXT NOT NULL,
+  source_url TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'site',
+  extracted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_company_funding_rounds_company ON company_funding_rounds(company_id);
 
 ALTER TABLE sync_runs ADD COLUMN IF NOT EXISTS website_scrape_requested INTEGER;
 ALTER TABLE sync_runs ADD COLUMN IF NOT EXISTS website_scrape_success INTEGER;
