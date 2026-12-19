@@ -5,6 +5,7 @@ import Link from "next/link";
 import { STACK_CATEGORIES } from "../../../lib/stack/providers";
 import { SECTORS } from "../../../lib/stack/sectors";
 import { Command } from "../components/command";
+import { Mark } from "../components/mark";
 import { BRAND, SITE_URL } from "../brand";
 import "./globals.css";
 
@@ -13,6 +14,7 @@ const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   openGraph: { siteName: BRAND.name, type: "website" },
+  twitter: { card: "summary_large_image" },
   title: { default: `${BRAND.name}: ${BRAND.tagline.toLowerCase()}`, template: `%s | ${BRAND.name}` },
   description: "The databases, models, infrastructure and tools used by leading AI and technology companies, with a public source for every entry.",
 };
@@ -24,7 +26,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <a className="skip" href="#main">Skip to content</a>
         <header className="top">
-          <Link href="/" className="wordmark">{BRAND.name}</Link>
+          <Link href="/" className="wordmark"><Mark size={26} />{BRAND.name}</Link>
           <Command categories={STACK_CATEGORIES.map(({ id, label, group }) => ({ id, label, group }))} sectors={SECTORS.map(({ id, label }) => ({ id, label }))} />
           <nav aria-label="Main">
             <Link href="/compare">Compare</Link>

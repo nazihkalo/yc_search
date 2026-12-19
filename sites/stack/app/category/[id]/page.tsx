@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { categoryById, getCategoryCounts, getCohorts, getVendorExamples, getVendors, validCohort } from "../../../../../lib/stack/queries";
+import { categoryById, getCategoryCounts, getCohorts, getFoundingYears, getVendorExamples, getVendors, validCohort } from "../../../../../lib/stack/queries";
 import { Cohorts } from "../../../components/cohorts";
+import { FoundingChart } from "../../../components/founding-chart";
 import { Logo } from "../../../components/logo";
 import { Rail } from "../../../components/rail";
 import { companyHref, plural, vendorHref, withCohort } from "../../../links";
@@ -21,12 +22,17 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   if (!category) notFound();
   const cohort = validCohort((await searchParams).cohort);
   const [cohorts, vendors, examples, counts] = await Promise.all([getCohorts(), getVendors(cohort, category.id), getVendorExamples(cohort, category.id, 8), getCategoryCounts()]);
+  // Colored in ranking order, so each vendor's color matches its place in the list above it.
+  const founding = vendors.length ? await getFoundingYears(cohort, category.id, vendors) : null;
+  const byId = new Map(vendors.map((vendor) => [vendor.id, vendor]));
+  const foundingHrefs = founding?.series.map((series) => (series.id === null ? null : vendorHref(byId.get(series.id)!))) ?? [];
   return (
     <>
       <section className="intro"><h1>{category.label}</h1><p>Ranked by the number of companies with public evidence of use. <Link href={withCohort("/", `sector:tool:${category.id}`)}>See what these vendors use themselves</Link>.</p></section>
       <Cohorts cohorts={cohorts} current={cohort} path={`/category/${category.id}`} />
       <div className="browse">
       <Rail counts={counts} cohort={cohort} current={category.id} />
+      <div className="category-main">
       {vendors.length ? (
         <ol className="ranking">
           {vendors.map((vendor) => {
@@ -42,6 +48,8 @@ export default async function CategoryPage({ params, searchParams }: Props) {
           })}
         </ol>
       ) : <p className="empty">No public evidence in this category for this group yet. <Link href={withCohort(`/category/${category.id}`, "all")}>Show all companies</Link></p>}
+      {founding ? <FoundingChart chart={founding} hrefs={foundingHrefs} category={category.label} /> : null}
+      </div>
       </div>
     </>
   );
