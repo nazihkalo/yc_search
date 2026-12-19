@@ -89,7 +89,8 @@ export function condense(pages: { url: string; text: string }[], maxChars = MAX_
     if (used + chunk.length > maxChars) { parts.push(chunk.slice(0, Math.max(0, maxChars - used))); break; }
     parts.push(chunk); used += chunk.length;
   }
-  return parts.join("\n\n");
+  // A lone surrogate (half an emoji, cut by a slice) makes the request body invalid JSON.
+  return parts.join("\n\n").toWellFormed();
 }
 
 const normalize = (value: string) => value.toLowerCase().replace(/[‘’“”]/g, "'").replace(/\s+/g, " ").trim();

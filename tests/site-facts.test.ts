@@ -65,3 +65,8 @@ test("only equity rounds are kept: debt, public offerings and the debt half of a
   ] }, context);
   assert.deepEqual(facts.rounds.map((kept) => [kept.kind, kept.amount_usd]), [["equity", 300_000_000]]);
 });
+
+test("condensed text has no lone surrogates, which would make the request invalid JSON", () => {
+  const cut = "Acme raised a $5M seed round 🚀".slice(0, -1);
+  assert.equal(condense([{ url: "https://acme.com", text: cut }]).isWellFormed(), true);
+});
