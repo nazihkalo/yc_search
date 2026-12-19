@@ -3,6 +3,7 @@ import { ensureSlugTable } from "./slugs";
 import { PROVIDERS, STACK_CATEGORIES, type StackCategory } from "./providers";
 import { COMPANY_SOURCES } from "./portfolios";
 import { SECTORS, sectorLabel } from "./sectors";
+import { buildFoundingChart, type YearRow } from "./founding-years";
 
 // Page queries read stack_slugs, which the site creates itself if no worker has migrated yet.
 type Params = Parameters<typeof rawQuery>[1];
@@ -281,4 +282,26 @@ export async function getCompanyTags(vendorId: number) {
   const tags = [...counts].map(([id, companies]): CompanyTag => ({ id, label: label(id)!, kind: id.startsWith("sector:") ? "sector" : "list", companies }))
     .sort((a, b) => b.companies - a.companies || a.label.localeCompare(b.label));
   return { tags, byCompany };
+}
+
+// A sourced founding year, else a free estimate, else the YC batch year (flagged, since it trails founding).
+const FOUNDING_YEAR = "COALESCE(c.founded_year, c.founded_year_estimate, substring(c.batch from '(?:19|20)[0-9]{2}')::int)";
+const BATCH_DATED = "(c.founded_year IS NULL AND c.founded_year_estimate IS NULL)";
+
+/** The category's vendors by the founding year of the companies using them, colored in `ranked` order. */
+export async function getFoundingYears(cohort: string, category: string, ranked: { id: number; name: string }[]) {
+  const params = { cohort, category };
+  const [rows, companyRows] = await Promise.all([
+    query<YearRow>(`
+      SELECT e.vendor_id::int AS vendor_id, ${V_NAME} AS name, ${FOUNDING_YEAR} AS year, ${BATCH_DATED} AS batch_dated, COUNT(DISTINCT c.id)::int AS companies
+      FROM stack_edges e JOIN vendors v ON v.id = e.vendor_id JOIN companies c ON c.id = e.company_id
+      WHERE v.stack_category = @category AND ${FOUNDING_YEAR} IS NOT NULL AND ${COHORT_FILTER}
+      GROUP BY 1, 2, 3, 4`, params),
+    query<{ year: number; batch_dated: boolean; companies: number }>(`
+      SELECT ${FOUNDING_YEAR} AS year, ${BATCH_DATED} AS batch_dated, COUNT(DISTINCT c.id)::int AS companies
+      FROM stack_edges e JOIN vendors v ON v.id = e.vendor_id JOIN companies c ON c.id = e.company_id
+      WHERE v.stack_category = @category AND ${FOUNDING_YEAR} IS NOT NULL AND ${COHORT_FILTER}
+      GROUP BY 1, 2`, params),
+  ]);
+  return buildFoundingChart(ranked, rows, companyRows);
 }
