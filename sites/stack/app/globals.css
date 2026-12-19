@@ -156,3 +156,14 @@ kbd { font: inherit; font-size: 12px; padding: 1px 6px; border: 1px solid var(--
 @media (prefers-reduced-motion: reduce) { .founding-plot .column { transition: none; } }
 .founding-plot .column.thin path, .founding-plot .column.thin rect:not(.hit) { opacity: .35; }
 .wordmark .mark { flex: none; }
+
+/* Long category lists fold after the leaders so the founding-year chart stays in view. */
+.more-vendors > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 14px 0; border-top: 1px solid var(--rule); font-weight: 600; color: var(--ink); }
+.more-vendors > summary::-webkit-details-marker { display: none; }
+.more-vendors > summary::before { content: "+"; display: inline-grid; place-items: center; width: 20px; height: 20px; border: 1px solid var(--ink); border-radius: 4px; font-size: 14px; line-height: 1; }
+.more-vendors[open] > summary::before { content: "−"; }
+.more-vendors > summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+.more-vendors[open] > summary { color: var(--soft); }
+.more-vendors > summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.more-vendors .when-open, .more-vendors[open] .when-closed { display: none; }
+.more-vendors[open] .when-open { display: inline; }

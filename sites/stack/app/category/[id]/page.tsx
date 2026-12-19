@@ -10,6 +10,7 @@ import { Rail } from "../../../components/rail";
 import { companyHref, plural, vendorHref, withCohort } from "../../../links";
 
 export const dynamic = "force-dynamic";
+const FOLD_AFTER = 8;
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ cohort?: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -26,27 +27,37 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   const founding = vendors.length ? await getFoundingYears(cohort, category.id, vendors) : null;
   const byId = new Map(vendors.map((vendor) => [vendor.id, vendor]));
   const foundingHrefs = founding?.series.map((series) => (series.id === null ? null : vendorHref(byId.get(series.id)!))) ?? [];
+  // Long lists fold after the leaders so the founding-year chart stays in view; short ones show whole.
+  const top = vendors.length > FOLD_AFTER + 2 ? vendors.slice(0, FOLD_AFTER) : vendors;
+  const rest = vendors.slice(top.length);
+  const row = (vendor: (typeof vendors)[number]) => {
+    const shown = examples.get(vendor.id) ?? [];
+    return (
+      <li key={vendor.id}>
+        <Link className="vendor" href={vendorHref(vendor)}><Logo domain={vendor.domain} size={28} /><span>{vendor.name}</span></Link>
+        <div className="measure"><span className="bar" style={{ width: `${(vendor.companies / vendors[0].companies) * 100}%` }} aria-hidden="true" /><strong>{plural(vendor.companies, "company", "companies")}</strong></div>
+        <p>{shown.map((company, index) => <span key={company.id}>{index ? ", " : ""}<Link href={companyHref(company)}>{company.name}</Link></span>)}
+          {vendor.companies > shown.length ? <> and <Link href={vendorHref(vendor)}>{vendor.companies - shown.length} more</Link></> : null}</p>
+      </li>
+    );
+  };
   return (
     <>
-      <section className="intro"><h1>{category.label}</h1><p>Ranked by the number of companies with public evidence of use. <Link href={withCohort("/", `sector:tool:${category.id}`)}>See what these vendors use themselves</Link>.</p></section>
+      <section className="intro"><h1>{category.label}</h1><p>Ranked by the number of companies with public evidence of use. <Link href={withCohort("/", `sector:tool:${category.id}`)}>See what these vendors use themselves</Link>{founding ? <>, or <a href="#founding-title">by founding year</a></> : null}.</p></section>
       <Cohorts cohorts={cohorts} current={cohort} path={`/category/${category.id}`} />
       <div className="browse">
       <Rail counts={counts} cohort={cohort} current={category.id} />
       <div className="category-main">
       {vendors.length ? (
-        <ol className="ranking">
-          {vendors.map((vendor) => {
-            const shown = examples.get(vendor.id) ?? [];
-            return (
-              <li key={vendor.id}>
-                <Link className="vendor" href={vendorHref(vendor)}><Logo domain={vendor.domain} size={28} /><span>{vendor.name}</span></Link>
-                <div className="measure"><span className="bar" style={{ width: `${(vendor.companies / vendors[0].companies) * 100}%` }} aria-hidden="true" /><strong>{plural(vendor.companies, "company", "companies")}</strong></div>
-                <p>{shown.map((company, index) => <span key={company.id}>{index ? ", " : ""}<Link href={companyHref(company)}>{company.name}</Link></span>)}
-                  {vendor.companies > shown.length ? <> and <Link href={vendorHref(vendor)}>{vendor.companies - shown.length} more</Link></> : null}</p>
-              </li>
-            );
-          })}
-        </ol>
+        <>
+          <ol className="ranking">{top.map(row)}</ol>
+          {rest.length ? (
+            <details className="more-vendors">
+              <summary><span className="when-closed">Show all {vendors.length} vendors</span><span className="when-open">Show only the top {top.length}</span></summary>
+              <ol className="ranking" start={top.length + 1}>{rest.map(row)}</ol>
+            </details>
+          ) : null}
+        </>
       ) : <p className="empty">No public evidence in this category for this group yet. <Link href={withCohort(`/category/${category.id}`, "all")}>Show all companies</Link></p>}
       {founding ? <FoundingChart chart={founding} hrefs={foundingHrefs} category={category.label} /> : null}
       </div>
