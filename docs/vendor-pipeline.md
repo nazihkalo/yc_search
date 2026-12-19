@@ -89,6 +89,7 @@ The next enqueue pass resets its attempt budget. Dead jobs do not reset themselv
 - `found_vendors`: at least one relationship passed the configured validation.
 - `no_public_disclosure`: no validated relationships were found within the crawl budget. This includes readable disclosures with no accepted candidates; it does not prove the company has no vendors.
 - `no_website`: the company has no website to crawl.
+- `website_unreachable`: the website's domain does not exist (on both the `www` and bare host) or serves a parked-domain page. The job finishes on the first attempt and is checked again at the scheduled refresh. A DNS timeout, HTTP error or network error on the homepage still counts as `crawl_failed` and retries.
 - `crawl_failed`: fetching, validation, or persistence failed. The job retries until its attempt budget is exhausted.
 - `lease_expired`: another worker reclaimed an unfinished attempt.
 

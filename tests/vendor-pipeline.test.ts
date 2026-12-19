@@ -26,6 +26,8 @@ let validationMode: "accept" | "reject" | "invalid" | "context" = "accept";
 let validationCalls = 0;
 const validationModels = new Set<string>();
 let documentStatus = 200;
+let homepageStatus = 200;
+let homepageBody = '<a href="/subprocessors">Subprocessors</a>';
 let modelDelayMs = 0;
 // Names the validator gives instead of the proposed one, as gpt models do.
 let canonicalOverrides: Record<string, string> = {};
@@ -88,7 +90,7 @@ console.log(JSON.stringify({id:request.id,success:true,markdown:document,text:do
       return;
     }
     res.setHeader("content-type", "text/html");
-    if (req.url === "/") res.end('<a href="/subprocessors">Subprocessors</a>');
+    if (req.url === "/") { res.statusCode = homepageStatus; res.end(homepageBody); }
     else { res.statusCode = documentStatus; res.end(documentStatus === 200 ? "Public subprocessors list" : "Unavailable"); }
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -115,6 +117,8 @@ beforeEach(async () => {
   validationModels.clear();
   delete process.env.VENDOR_VALIDATION_MODEL;
   documentStatus = 200;
+  homepageStatus = 200;
+  homepageBody = '<a href="/subprocessors">Subprocessors</a>';
   await writeFile(markdownPath, `# Subprocessors\n\nPurpose: service providers processing customer data on our behalf.\n\n| Name | Service | Location |\n| --- | --- | --- |\n| Amazon Web Services | Cloud hosting | US |\n| Stripe | Payments | US |\n| OpenAI | Model inference | US |\n\n${"Our subprocessors provide the services listed above and process customer data under contract. ".repeat(15)}`);
 });
 
@@ -348,6 +352,42 @@ test("an absent disclosure is a coverage outcome rather than a crawl failure", a
   assert.equal(result.failureCount, 0);
   assert.equal((await queryOne("SELECT status FROM vendor_jobs"))?.status, "succeeded");
   assert.equal(validationCalls, 0);
+});
+
+// .invalid never resolves (RFC 6761), so the resolver answers ENOTFOUND.
+test("a website whose domain does not exist finishes on the first attempt", async () => {
+  await company(1, "https://www.vendor-fixture.invalid");
+  const result = await enrichCompanyVendors({ limit: 1 });
+  assert.equal(result.websiteUnreachableCount, 1);
+  assert.equal(result.failureCount, 0);
+  const job = await queryOne<{ status: string; last_outcome: string; attempts: number; refresh_at: Date | null }>(
+    "SELECT status, last_outcome, attempts, refresh_at FROM vendor_jobs");
+  assert.equal(job?.status, "succeeded");
+  assert.equal(job?.last_outcome, "website_unreachable");
+  assert.equal(job?.attempts, 1);
+  assert(job?.refresh_at, "the scheduled refresh checks the site again");
+  assert.deepEqual(await query("SELECT phase, status FROM vendor_url_checks"),
+    [{ phase: "homepage_discovery", status: "dns_not_found" }]);
+});
+
+test("a parked homepage finishes on the first attempt without crawling", async () => {
+  homepageBody = "<h1>This domain is for sale</h1>";
+  await company(1);
+  const result = await enrichCompanyVendors({ limit: 1 });
+  assert.equal(result.websiteUnreachableCount, 1);
+  assert.equal(result.failureCount, 0);
+  assert.equal((await queryOne("SELECT last_outcome FROM vendor_jobs"))?.last_outcome, "website_unreachable");
+  assert.equal((await query("SELECT 1 FROM vendor_url_checks WHERE phase <> 'homepage_discovery'")).length, 0);
+});
+
+test("a homepage HTTP error stays a retryable crawl failure", async () => {
+  homepageStatus = 503;
+  documentStatus = 503;
+  await company(1);
+  const result = await enrichCompanyVendors({ limit: 1 });
+  assert.equal(result.websiteUnreachableCount, 0);
+  assert.equal(result.failureCount, 1);
+  assert.equal((await queryOne("SELECT status FROM vendor_jobs"))?.status, "pending");
 });
 
 test("fixed pilot cohort excludes other companies and reports against its full denominator", async () => {

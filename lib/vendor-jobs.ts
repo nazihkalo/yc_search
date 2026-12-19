@@ -12,7 +12,7 @@ export type VendorJob = {
   lease_token: string;
 };
 
-export type VendorOutcome = "found_vendors" | "no_public_disclosure" | "no_website";
+export type VendorOutcome = "found_vendors" | "no_public_disclosure" | "no_website" | "website_unreachable";
 
 export function vendorJobSettings() {
   const positive = (key: string, fallback: number) => {
