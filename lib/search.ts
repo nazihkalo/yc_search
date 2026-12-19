@@ -1066,7 +1066,7 @@ export async function answerCompanyQuestion(
 
   const openai = getOpenAiClient();
   const completion = await openai.chat.completions.create({
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     response_format: { type: "json_object" },
     messages: [
       {
