@@ -135,10 +135,11 @@ kbd { font: inherit; font-size: 12px; padding: 1px 6px; border: 1px solid var(--
 .command input, .scopes, .keys { flex: none; }
 
 /* Founding-year chart on category pages. Series colors pass the colorblind checks in both modes; slot 1 is the brand yellow. */
-:root { --s1: #dba000; --s2: #00875f; --s3: #3d6ad6; --s4: #e4572e; --s5: #c94f9c; --s-other: #c3c9c4; }
-@media (prefers-color-scheme: dark) { :root { --s1: #b98b00; --s2: #1aa877; --s3: #7090f2; --s4: #f0663a; --s5: #e26ab9; --s-other: #4a514b; } }
+:root { --s1: #dba000; --s2: #00875f; --s3: #3d6ad6; --s4: #e4572e; --s5: #c94f9c; --s6: #4f9a1a; --s7: #6a4ce2; --s8: #a8641a; --s-other: #c3c9c4; }
+@media (prefers-color-scheme: dark) { :root { --s1: #b98b00; --s2: #1aa877; --s3: #7090f2; --s4: #f0663a; --s5: #e26ab9; --s6: #62a626; --s7: #8a76ec; --s8: #b87a2e; --s-other: #4a514b; } }
 [data-slot="1"] { fill: var(--s1); background: var(--s1); } [data-slot="2"] { fill: var(--s2); background: var(--s2); } [data-slot="3"] { fill: var(--s3); background: var(--s3); }
-[data-slot="4"] { fill: var(--s4); background: var(--s4); } [data-slot="5"] { fill: var(--s5); background: var(--s5); } [data-slot="other"] { fill: var(--s-other); background: var(--s-other); }
+[data-slot="4"] { fill: var(--s4); background: var(--s4); } [data-slot="5"] { fill: var(--s5); background: var(--s5); } [data-slot="6"] { fill: var(--s6); background: var(--s6); }
+[data-slot="7"] { fill: var(--s7); background: var(--s7); } [data-slot="8"] { fill: var(--s8); background: var(--s8); } [data-slot="other"] { fill: var(--s-other); background: var(--s-other); }
 .founding { margin-top: 40px; padding-top: 22px; border-top: 1px solid var(--ink); }
 .founding-head p { margin-top: 6px; color: var(--soft); max-width: 62ch; }
 .founding-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 16px 0 6px; font-size: 14px; } .founding-legend li { display: flex; align-items: center; gap: 7px; }
@@ -155,6 +156,12 @@ kbd { font: inherit; font-size: 12px; padding: 1px 6px; border: 1px solid var(--
 .founding-table { margin-top: 12px; } .founding-table summary { font-weight: 400; font-size: 14px; } .founding-table .scroll { margin-top: 8px; border-top: 0; } .founding-table .ledger { font-size: 13px; min-width: 560px; }
 @media (prefers-reduced-motion: reduce) { .founding-plot .column { transition: none; } }
 .founding-plot .column.thin path, .founding-plot .column.thin rect:not(.hit) { opacity: .35; }
+/* Pointing at a legend entry leaves its segments at full strength and fades the rest. */
+.founding-plot [data-slot] { transition: opacity .12s; } .founding-plot svg[data-focus] [data-slot]:not(.on) { opacity: .15; }
+.founding-legend li { transition: opacity .12s; } .founding-legend li.dim { opacity: .45; }
+.founding-adjust { font: inherit; font-size: 13px; color: var(--soft); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; } .founding-adjust:hover { color: var(--ink); }
+.founding-slider { display: flex; align-items: center; gap: 10px; margin: 4px 0 8px; font-size: 13px; color: var(--soft); } .founding-slider[hidden] { display: none; } .founding-slider input { width: 140px; accent-color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .founding-plot [data-slot], .founding-legend li { transition: none; } }
 .wordmark .mark { flex: none; }
 
 /* A business that is both a customer and a tool: one control to flip between its two pages. */
