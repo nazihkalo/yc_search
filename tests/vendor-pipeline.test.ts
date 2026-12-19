@@ -22,7 +22,7 @@ let directory: string;
 let markdownPath: string;
 // "context" mimics the production validator: it accepts only when the
 // evidence it is shown says the vendor is a subprocessor or service provider.
-let validationMode: "accept" | "reject" | "invalid" | "context" = "accept";
+let validationMode: "accept" | "reject" | "invalid" | "context" | "no_credits" = "accept";
 let validationCalls = 0;
 const validationModels = new Set<string>();
 let documentStatus = 200;
@@ -75,6 +75,13 @@ console.log(JSON.stringify({id:request.id,success:true,markdown:document,text:do
         res.statusCode = 400;
         res.setHeader("content-type", "application/json");
         res.end(JSON.stringify({ error: { message: "Unsupported value: 'temperature' does not support 0 with this model. Only the default (1) value is supported.", type: "invalid_request_error", param: "temperature", code: "unsupported_value" } }));
+        return;
+      }
+      if (validationMode === "no_credits") {
+        res.statusCode = 429;
+        res.setHeader("content-type", "application/json");
+        res.setHeader("retry-after-ms", "1");
+        res.end(JSON.stringify({ error: { message: "You have no credits remaining. Add credits to continue using the API.", type: "insufficient_quota", code: "insufficient_quota" } }));
         return;
       }
       const candidate = JSON.parse(request.messages[1].content).candidate;
@@ -306,6 +313,20 @@ test("validator outages retry instead of being recorded as no disclosure", async
   assert.equal(result.failureCount, 1);
   assert.equal(result.successCount, 0);
   assert.equal((await queryOne("SELECT status FROM vendor_jobs"))?.status, "pending");
+  assert.equal((await query("SELECT * FROM company_vendors")).length, 0);
+});
+
+test("a model provider out of credits hands the attempt back", async () => {
+  validationMode = "no_credits";
+  await company(1);
+  const result = await enrichCompanyVendors({ limit: 1 });
+  assert.equal(result.failureCount, 1);
+  const job = await queryOne<{ status: string; attempts: number; last_error: string; delay: number }>(
+    "SELECT status, attempts, last_error, EXTRACT(EPOCH FROM available_at - NOW())::int AS delay FROM vendor_jobs");
+  assert.equal(job?.status, "pending");
+  assert.equal(job?.attempts, 0, "the outage did not use up an attempt");
+  assert.match(job?.last_error ?? "", /429 You have no credits remaining/);
+  assert.ok(job && job.delay > 800 && job.delay <= 900, `retries after the infra delay, got ${job?.delay}s`);
   assert.equal((await query("SELECT * FROM company_vendors")).length, 0);
 });
 

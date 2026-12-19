@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 
 import { execute, query, queryOne, withTransaction } from "./db";
-import { isBrowserInfraError } from "./browser-infra-errors";
+import { isInfraError } from "./browser-infra-errors";
 
 export type VendorJob = {
   company_id: number;
@@ -148,9 +148,10 @@ export async function completeVendorJob(
 
 export async function failVendorJob(job: VendorJob, error: string, metrics: Record<string, number>) {
   const settings = vendorJobSettings();
-  // A broken browser runtime is not evidence about the company: hand the attempt
-  // back so a fleet-wide outage cannot exhaust every job into 'dead'.
-  const infra = isBrowserInfraError(error);
+  // A broken browser runtime or an unavailable model provider is not evidence
+  // about the company: hand the attempt back so a fleet-wide outage cannot
+  // exhaust every job into 'dead'.
+  const infra = isInfraError(error);
   const delay = infra ? settings.infraRetrySeconds
     : Math.max(Math.min(86_400, settings.retrySeconds * 2 ** (job.attempts - 1)), Math.min(86_400, Math.max(0, metrics.retry_after_seconds ?? 0)));
   return withTransaction(async (client) => {
