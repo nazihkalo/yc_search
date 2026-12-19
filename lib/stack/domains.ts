@@ -12,7 +12,13 @@ export const DOMAIN_GROUPS: readonly (readonly string[])[] = [
   ["fathom.ai", "fathom.video"],
 ];
 
-/** A website or domain as a bare host: no scheme, www, path or port. Matches HOST_OF in queries.ts. */
+/**
+ * The same bare host in SQL, for a website column or parameter. The companies host index is built from
+ * this exact expression, so queries must use it unchanged for Postgres to pick the index.
+ */
+export const HOST_OF = (sql: string) => `regexp_replace(regexp_replace(LOWER(${sql}), '^https?://(www\\.)?', ''), '[/?#:].*$', '')`;
+
+/** A website or domain as a bare host: no scheme, www, path or port. Matches HOST_OF. */
 export function bareHost(value: string) {
   return value.toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/[/?#:].*$/, "");
 }

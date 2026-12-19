@@ -4,7 +4,7 @@ import { PROVIDERS, STACK_CATEGORIES, type StackCategory } from "./providers";
 import { COMPANY_SOURCES } from "./portfolios";
 import { SECTORS, sectorLabel } from "./sectors";
 import { buildFoundingChart, type YearRow } from "./founding-years";
-import { sameBusinessDomains } from "./domains";
+import { HOST_OF, sameBusinessDomains } from "./domains";
 
 // Page queries read stack_slugs, which the site creates itself if no worker has migrated yet.
 type Params = Parameters<typeof rawQuery>[1];
@@ -88,9 +88,6 @@ export async function getVendorExamples(cohort: string, category: string, perVen
   for (const row of rows) examples.set(Number(row.vendor_id), [...(examples.get(Number(row.vendor_id)) ?? []), { id: row.id, name: row.name, slug: row.slug, website: row.website }]);
   return examples;
 }
-
-/** The bare host of a website column or parameter, as vendors.domain stores it: no scheme, www, path or port. */
-const HOST_OF = (sql: string) => `regexp_replace(regexp_replace(LOWER(${sql}), '^https?://(www\\.)?', ''), '[/?#:].*$', '')`;
 
 export async function getVendor(requested: number) {
   // A merged spelling answers as the vendor it was folded into.
