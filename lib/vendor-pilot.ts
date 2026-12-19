@@ -78,7 +78,7 @@ export async function getVendorPilotReport(pilotId: string) {
     pilotId, generatedAt: new Date().toISOString(), cohortSize,
     coverage: {
       foundVendors: found, noPublicDisclosure: count("no_public_disclosure"),
-      noWebsite: count("no_website"), crawlFailed: count("crawl_failed") + count("lease_expired"),
+      noWebsite: count("no_website"), websiteUnreachable: count("website_unreachable"), crawlFailed: count("crawl_failed") + count("lease_expired"),
       running: count("running"), notAttempted: companies.filter((company) => !company.outcome).length,
       companiesWithVendorsShare: found / cohortSize,
     },

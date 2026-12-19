@@ -195,7 +195,7 @@ export async function runIncrementalSync(options?: {
               : null;
             const vendorsResult = process.env.VENDOR_DEDICATED_WORKER === "1"
               ? { requested: 0, successCount: 0, failureCount: 0, browserInfraFailureCount: 0, relationshipsUpserted: 0,
-                  foundVendorsCount: 0, noPublicDisclosureCount: 0, noWebsiteCount: 0 }
+                  foundVendorsCount: 0, noPublicDisclosureCount: 0, noWebsiteCount: 0, websiteUnreachableCount: 0 }
               : await enrichCompanyVendors({ limit: scrapeLimit });
             const embedResult = await embedCompanies({ limit: embedLimit });
             return {

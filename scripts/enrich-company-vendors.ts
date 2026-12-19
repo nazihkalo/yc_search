@@ -59,6 +59,7 @@ type CrawlError = {
 type UrlCheckStatus =
   | "invalid_url"
   | "dns_failed"
+  | "dns_not_found"
   | "timeout"
   | "network_error"
   | "http_error"
@@ -108,6 +109,7 @@ export type VendorEnrichmentSummary = {
   foundVendorsCount: number;
   noPublicDisclosureCount: number;
   noWebsiteCount: number;
+  websiteUnreachableCount: number;
 };
 
 const TRUST_PATHS = [
@@ -128,7 +130,11 @@ const USER_AGENT = "yc-search-vendor-intelligence/1.0 (+https://github.com/nazih
 
 const PARKED_DOMAIN_PATTERN = /(buy this domain|domain is for sale|this domain may be for sale|sedo|afternic|hugedomains|parkingcrew|bodis|dan\.com|godaddy\.com\/forsale|namecheap parking|related searches)/i;
 
-const dnsCache = new Map<string, { result: Promise<boolean>; expiresAt: number }>();
+// "not_found" is the resolver's definite answer that the name does not exist
+// (ENOTFOUND). Timeouts and other resolver errors stay "unknown": they can be
+// local trouble, so they must not mark a company's website as gone.
+type DnsResult = "resolved" | "not_found" | "unknown";
+const dnsCache = new Map<string, { result: Promise<DnsResult>; expiresAt: number }>();
 
 function parseLimitArg(defaultLimit = 50): number {
   const argument = process.argv.find((value) => value.startsWith("--limit="));
@@ -224,18 +230,19 @@ function isTimeoutError(error: unknown) {
     message.includes("aborted");
 }
 
-async function hostnameResolves(hostname: string) {
+async function resolveHostname(hostname: string): Promise<DnsResult> {
   const cached = dnsCache.get(hostname);
   if (cached && cached.expiresAt > Date.now()) return cached.result;
 
   const promise = withTimeout(
-    lookup(hostname).then(() => true),
+    lookup(hostname).then((): DnsResult => "resolved"),
     getVendorDnsTimeoutMs(),
     "DNS lookup timed out",
-  ).catch(() => false);
+  ).catch((error: unknown): DnsResult =>
+    (error as NodeJS.ErrnoException)?.code === "ENOTFOUND" ? "not_found" : "unknown");
   const entry = { result: promise, expiresAt: Date.now() + 60_000 };
   dnsCache.set(hostname, entry);
-  void promise.then((resolved) => { entry.expiresAt = Date.now() + (resolved ? 3_600_000 : 60_000); });
+  void promise.then((result) => { entry.expiresAt = Date.now() + (result === "resolved" ? 3_600_000 : 60_000); });
   return promise;
 }
 
@@ -307,14 +314,14 @@ async function preflightUrl(companyId: number, rawUrl: string, phase = "prefligh
     return result;
   }
 
-  const resolved = await hostnameResolves(url.hostname);
-  if (!resolved) {
+  const dns = await resolveHostname(url.hostname);
+  if (dns !== "resolved") {
     const result: PreflightResult = {
       url: rawUrl,
       phase,
-      status: "dns_failed",
+      status: dns === "not_found" ? "dns_not_found" : "dns_failed",
       responseMs: Date.now() - started,
-      error: "Hostname did not resolve",
+      error: dns === "not_found" ? "Hostname does not exist" : "Hostname did not resolve",
       shouldCrawl: false,
     };
     await upsertUrlCheck(companyId, result);
@@ -1071,6 +1078,14 @@ function setsDiffer(left: Set<string>, right: Set<string>) {
   return false;
 }
 
+async function isWebsiteGone(homepage: URL, homeCheck: PreflightResult) {
+  if (homeCheck.status === "parked") return true;
+  if (homeCheck.status !== "dns_not_found") return false;
+  const host = homepage.hostname.toLowerCase();
+  const sibling = host.startsWith("www.") ? host.slice(4) : `www.${host}`;
+  return await resolveHostname(sibling) === "not_found";
+}
+
 async function enrichOneCompany(company: VendorCandidate, job: VendorJob, metrics: Record<string, number>) {
   const website = company.website?.trim();
   if (!website) {
@@ -1084,6 +1099,16 @@ async function enrichOneCompany(company: VendorCandidate, job: VendorJob, metric
   const homepage = normalizeWebsiteUrl(website);
   if (!homepage) throw new Error("Invalid company website URL");
   const homeCheck = await preflightUrl(company.id, homepage.origin, "homepage_discovery");
+  // A domain that does not exist (on either the www or bare form) or a parked
+  // page will not publish disclosures on a retry an hour later. Finish the job
+  // now; the scheduled refresh checks the site again in refreshDays.
+  if (await isWebsiteGone(homepage, homeCheck)) {
+    await withTransaction(async (client) => {
+      await lockVendorJob(job, client);
+      await completeVendorJob(job, "website_unreachable", 0, metrics, client);
+    });
+    return { outcome: "website_unreachable" as const, relationshipsUpserted: 0 };
+  }
   const previous = await queryOne<Record<string, string | null>>(
     "SELECT primary_url, subprocessors_url, trust_url, security_url, dpa_url, privacy_url FROM vendor_trust_profiles WHERE company_id = @id",
     { id: company.id });
@@ -1315,7 +1340,7 @@ export async function enrichCompanyVendors(options?: {
   await enqueueVendorJobs(batchLimit, pilotId);
   const summary: VendorEnrichmentSummary = {
     requested: 0, successCount: 0, failureCount: 0, browserInfraFailureCount: 0, relationshipsUpserted: 0,
-    foundVendorsCount: 0, noPublicDisclosureCount: 0, noWebsiteCount: 0,
+    foundVendorsCount: 0, noPublicDisclosureCount: 0, noWebsiteCount: 0, websiteUnreachableCount: 0,
   };
   let reserved = 0;
   await Promise.all(Array.from({ length: Math.min(getVendorEnrichmentConcurrency(), batchLimit) }, async () => {
@@ -1358,6 +1383,7 @@ export async function enrichCompanyVendors(options?: {
         summary.relationshipsUpserted += result.relationshipsUpserted;
         if (result.outcome === "found_vendors") summary.foundVendorsCount += 1;
         else if (result.outcome === "no_website") summary.noWebsiteCount += 1;
+        else if (result.outcome === "website_unreachable") summary.websiteUnreachableCount += 1;
         else summary.noPublicDisclosureCount += 1;
       } catch (error) {
         const message = errorMessage(controller.signal.aborted ? controller.signal.reason : error);
