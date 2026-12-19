@@ -1,3 +1,5 @@
+import { HOST_OF } from "./domains";
+
 // Additive to the YC Search schema. Two evidence streams feed one graph:
 //   company_vendors          what a company discloses about its own vendors
 //   stack_customer_evidence  what a vendor publishes about its customers
@@ -22,6 +24,8 @@ export const STACK_SCHEMA = `
 ${SLUG_SCHEMA}
 ALTER TABLE vendors ADD COLUMN IF NOT EXISTS stack_category TEXT;
 CREATE INDEX IF NOT EXISTS idx_vendors_stack_category ON vendors(stack_category);
+-- Vendor pages look up the company at the vendor's domain by website host.
+CREATE INDEX IF NOT EXISTS idx_companies_website_host ON companies ((${HOST_OF("website")}));
 
 CREATE TABLE IF NOT EXISTS stack_provider_runs (
   vendor_id BIGINT PRIMARY KEY REFERENCES vendors(id) ON DELETE CASCADE,
