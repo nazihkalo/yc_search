@@ -4,6 +4,7 @@ import { PROVIDERS, STACK_CATEGORIES, type StackCategory } from "./providers";
 import { COMPANY_SOURCES } from "./portfolios";
 import { SECTORS, sectorLabel } from "./sectors";
 import { buildFoundingChart, type YearRow } from "./founding-years";
+import { sameBusinessDomains } from "./domains";
 
 // Page queries read stack_slugs, which the site creates itself if no worker has migrated yet.
 type Params = Parameters<typeof rawQuery>[1];
@@ -113,7 +114,7 @@ export async function getVendor(requested: number) {
       WHERE vendor_id = @id AND kind = 'case_study' AND company_id IS NULL AND resolution <> 'unidentified' GROUP BY LOWER(customer_name) ORDER BY 1`, { id }),
     // The same business as a customer: a company at this vendor's domain with a stack of its own.
     vendor.domain ? queryOne<CompanyRef & { tools: number }>(`SELECT c.id, c.name, ${C_SLUG}, c.website, COUNT(DISTINCT e.vendor_id)::int AS tools FROM companies c JOIN stack_edges e ON e.company_id = c.id
-      WHERE ${HOST_OF("c.website")} = @domain GROUP BY c.id ORDER BY tools DESC, c.id LIMIT 1`, { domain: vendor.domain }) : null,
+      WHERE ${HOST_OF("c.website")} = ANY(string_to_array(@domains, ',')) GROUP BY c.id ORDER BY tools DESC, c.id LIMIT 1`, { domains: sameBusinessDomains(vendor.domain).join(",") }) : null,
   ]);
   return { ...vendor, id, companies: groupEvidence(edges), paired: paired.map((row) => ({ ...row, id: Number(row.id) })), unlinked, asCompany };
 }
@@ -145,7 +146,7 @@ export async function getCompany(id: number) {
     query<{ title: string; url: string; rank: number | null }>(`SELECT DISTINCT ls.title, ls.url, lm.rank FROM company_list_memberships lm JOIN company_list_sources ls ON ls.url = lm.source_url
       WHERE lm.company_id = @id AND ls.url LIKE 'http%' AND ls.title IS NOT NULL ORDER BY ls.title`, { id }),
     company.website ? queryOne<{ id: number; slug: string | null; companies: number }>(`SELECT v.id::int AS id, ${V_SLUG}, COUNT(DISTINCT e.company_id)::int AS companies FROM vendors v JOIN stack_edges e ON e.vendor_id = v.id
-      WHERE v.domain = ${HOST_OF("@website")} GROUP BY v.id`, { website: company.website }) : null,
+      WHERE v.domain = ANY(string_to_array(@domains, ',')) GROUP BY v.id ORDER BY companies DESC LIMIT 1`, { domains: sameBusinessDomains(company.website).join(",") }) : null,
     query<CompanyRef & { shared: number }>(`SELECT c.id, c.name, ${C_SLUG}, c.website, COUNT(DISTINCT b.vendor_id)::int AS shared FROM (SELECT DISTINCT vendor_id FROM stack_edges WHERE company_id = @id) a
       JOIN stack_edges b ON b.vendor_id = a.vendor_id AND b.company_id <> @id JOIN companies c ON c.id = b.company_id
       GROUP BY c.id HAVING COUNT(DISTINCT b.vendor_id) >= 2 ORDER BY shared DESC, c.name LIMIT 8`, { id }),
