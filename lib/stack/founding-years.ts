@@ -6,7 +6,10 @@ export const YEAR_GROUPS = [
   { label: "2016–18", from: 2016, to: 2018 }, { label: "2019–20", from: 2019, to: 2020 },
   ...[2021, 2022, 2023, 2024, 2025, 2026].map((year) => ({ label: String(year), from: year, to: year })),
 ];
-export const MAX_SERIES = 5;
+/** Vendors the chart can name; the palette has this many colors that stay apart. The rest are always "Other". */
+export const MAX_NAMED = 8;
+/** Vendors named before the reader asks for more. */
+export const DEFAULT_NAMED = 4;
 
 export type YearRow = { vendor_id: number; name: string; year: number; batch_dated: boolean; companies: number };
 export type FoundingSeries = { id: number | null; name: string };
@@ -17,11 +20,11 @@ const groupOf = (year: number) => YEAR_GROUPS.findIndex((group) => year >= group
 
 /**
  * `ranked` is the category's vendors in the page's ranking order, so the chart's colors follow the list.
- * The top MAX_SERIES - 1 keep their own series when more exist; the rest fold into "Other".
+ * The top MAX_NAMED keep their own series; the rest fold into "Other". `foldSeries` narrows that for display.
  * `companyRows` gives each group's distinct companies and how many are dated by YC batch, not founding year.
  */
 export function buildFoundingChart(ranked: { id: number; name: string }[], rows: YearRow[], companyRows: { year: number; batch_dated: boolean; companies: number }[]): FoundingChart | null {
-  const kept = ranked.length > MAX_SERIES ? ranked.slice(0, MAX_SERIES - 1) : ranked.slice(0, MAX_SERIES);
+  const kept = ranked.slice(0, MAX_NAMED);
   const series: FoundingSeries[] = kept.map(({ id, name }) => ({ id, name }));
   if (ranked.length > kept.length) series.push({ id: null, name: "Other" });
   const slot = new Map(kept.map(({ id }, index) => [id, index]));
@@ -44,4 +47,18 @@ export function buildFoundingChart(ranked: { id: number; name: string }[], rows:
   const recent = groups.slice(4);
   const recentCompanies = recent.reduce((total, group) => total + group.companies, 0);
   return { series, groups, links, batchDatedRecent: recentCompanies ? recent.reduce((total, group) => total + group.batchDated, 0) / recentCompanies : 0 };
+}
+
+/** How many vendors a chart names at first: all of them up to five, otherwise the top four beside "Other". */
+export function defaultNamed(chart: FoundingChart) {
+  const named = chart.series.filter((series) => series.id !== null).length;
+  return named === chart.series.length && named <= DEFAULT_NAMED + 1 ? named : Math.min(named, DEFAULT_NAMED);
+}
+
+/** The same chart naming only its first `named` vendors, the rest added to "Other". Kept vendors keep their position, so their colors. */
+export function foldSeries(chart: FoundingChart, named: number): FoundingChart {
+  const keep = Math.max(1, Math.floor(named));
+  if (keep >= chart.series.filter((series) => series.id !== null).length) return chart;
+  const sum = (counts: number[]) => counts.slice(keep).reduce((total, count) => total + count, 0);
+  return { ...chart, series: [...chart.series.slice(0, keep), { id: null, name: "Other" }], groups: chart.groups.map((group) => ({ ...group, counts: [...group.counts.slice(0, keep), sum(group.counts)] })) };
 }
