@@ -37,30 +37,6 @@ export type VendorAnalyticsPayload = {
   relationshipTypes: Array<{ relationshipType: string; companyCount: number; relationshipCount: number }>;
 };
 
-type VendorDetailRow = {
-  vendor_id: string | number;
-  canonical_name: string;
-  domain: string | null;
-  vendor_category: string;
-  company_id: number;
-  company_name: string;
-  website: string | null;
-  small_logo_thumb_url: string | null;
-  one_liner: string | null;
-  industry: string | null;
-  batch: string | null;
-  source_kind: string;
-  source_rank: string | number | null;
-  source_list_name: string | null;
-  relationship_type: string;
-  relationship_category: string;
-  confidence: string | number;
-  evidence_url: string | null;
-  evidence_snippet: string | null;
-  source_type: string;
-  last_checked_at: string | Date;
-};
-
 export type VendorDetailPayload = {
   vendor: {
     id: number;
@@ -72,26 +48,25 @@ export type VendorDetailPayload = {
     sourceCounts: Record<string, number>;
     relationshipTypeCounts: Record<string, number>;
   };
+  /** The most notable companies first, at most `limit` of them; `vendor.companyCount` is the full count. */
   companies: Array<{
     id: number;
     name: string;
-    website: string | null;
     logoUrl: string | null;
     oneLiner: string | null;
     industry: string | null;
     batch: string | null;
     sourceKind: string;
     sourceRank: number | null;
-    sourceListName: string | null;
-    relationships: Array<{
+    relationshipTypes: string[];
+    /** One piece of evidence per company: the most confident one with a link. */
+    evidence: {
       relationshipType: string;
-      category: string;
-      confidence: number;
-      evidenceUrl: string | null;
-      evidenceSnippet: string | null;
       sourceType: string;
-      lastCheckedAt: string;
-    }>;
+      confidence: number;
+      url: string | null;
+      snippet: string | null;
+    };
   }>;
 };
 
@@ -346,86 +321,103 @@ export async function getVendorAnalytics(
   };
 }
 
-function incrementRecord(record: Record<string, number>, key: string) {
-  record[key] = (record[key] ?? 0) + 1;
-}
+/** The most companies a public vendor page lists. The heading still states the full count. */
+export const VENDOR_PAGE_LIMIT = 200;
+/** Evidence snippets are cut to this many characters: enough to quote, small enough to list hundreds. */
+const SNIPPET_CHARS = 280;
 
-export async function getVendorDetail(vendorId: number): Promise<VendorDetailPayload | null> {
-  const rows = await query<VendorDetailRow>(`
-    SELECT
-      v.id AS vendor_id,
-      v.canonical_name,
-      v.domain,
-      v.category AS vendor_category,
-      c.id AS company_id,
-      c.name AS company_name,
-      c.website,
-      c.small_logo_thumb_url,
-      c.one_liner,
-      c.industry,
-      c.batch,
-      c.source_kind,
-      c.source_rank,
-      c.source_list_name,
-      cv.relationship_type,
-      cv.category AS relationship_category,
-      cv.confidence,
-      cv.evidence_url,
-      cv.evidence_snippet,
-      cv.source_type,
-      cv.last_checked_at
-    FROM vendors v
-    INNER JOIN company_vendors cv ON cv.vendor_id = v.id
-    INNER JOIN companies c ON c.id = cv.company_id
-    WHERE v.id = @vendor_id
-    ORDER BY
-      c.source_kind ASC,
-      c.source_rank ASC NULLS LAST,
-      c.name ASC,
-      cv.confidence DESC,
-      cv.relationship_type ASC
-  `, { vendor_id: vendorId });
+type VendorTotalsRow = {
+  vendor_id: string | number;
+  canonical_name: string;
+  domain: string | null;
+  vendor_category: string;
+  company_count: number;
+  relationship_count: number;
+};
 
-  const first = rows[0];
+type VendorCompanyRow = {
+  id: number;
+  name: string;
+  small_logo_thumb_url: string | null;
+  one_liner: string | null;
+  industry: string | null;
+  batch: string | null;
+  source_kind: string;
+  source_rank: string | number | null;
+  relationship_types: string[];
+  relationship_type: string;
+  source_type: string;
+  confidence: string | number;
+  evidence_url: string | null;
+  evidence_snippet: string | null;
+};
+
+/**
+ * A vendor with its counts over every company that uses it, and the companies themselves,
+ * the notable ones first. Pass `limit: null` for all of them.
+ */
+export async function getVendorDetail(
+  vendorId: number,
+  { limit = VENDOR_PAGE_LIMIT }: { limit?: number | null } = {},
+): Promise<VendorDetailPayload | null> {
+  const params = { vendor_id: vendorId };
+  const limitSql = limit === null ? "" : `LIMIT ${Math.max(1, Math.floor(limit))}`;
+
+  const [totals, sources, types, companies] = await Promise.all([
+    query<VendorTotalsRow>(`
+      SELECT v.id AS vendor_id, v.canonical_name, v.domain, v.category AS vendor_category,
+             COUNT(DISTINCT cv.company_id)::int AS company_count, COUNT(*)::int AS relationship_count
+      FROM vendors v
+      INNER JOIN company_vendors cv ON cv.vendor_id = v.id
+      INNER JOIN companies c ON c.id = cv.company_id
+      WHERE v.id = @vendor_id
+      GROUP BY v.id
+    `, params),
+    query<{ source_kind: string; count: number }>(`
+      SELECT c.source_kind, COUNT(DISTINCT c.id)::int AS count
+      FROM company_vendors cv
+      INNER JOIN companies c ON c.id = cv.company_id
+      WHERE cv.vendor_id = @vendor_id
+      GROUP BY c.source_kind
+      ORDER BY count DESC, c.source_kind
+    `, params),
+    query<{ relationship_type: string; count: number }>(`
+      SELECT cv.relationship_type, COUNT(*)::int AS count
+      FROM company_vendors cv
+      INNER JOIN companies c ON c.id = cv.company_id
+      WHERE cv.vendor_id = @vendor_id
+      GROUP BY cv.relationship_type
+      ORDER BY count DESC, cv.relationship_type
+    `, params),
+    query<VendorCompanyRow>(`
+      WITH best AS (
+        SELECT DISTINCT ON (cv.company_id)
+          cv.company_id, cv.relationship_type, cv.source_type, cv.confidence, cv.evidence_url,
+          LEFT(cv.evidence_snippet, ${SNIPPET_CHARS}) AS evidence_snippet
+        FROM company_vendors cv
+        WHERE cv.vendor_id = @vendor_id
+        ORDER BY cv.company_id, (cv.evidence_url IS NOT NULL) DESC, cv.confidence DESC, cv.relationship_type
+      ),
+      types AS (
+        SELECT cv.company_id, ARRAY_AGG(DISTINCT cv.relationship_type ORDER BY cv.relationship_type) AS relationship_types
+        FROM company_vendors cv
+        WHERE cv.vendor_id = @vendor_id
+        GROUP BY cv.company_id
+      )
+      SELECT c.id, c.name, c.small_logo_thumb_url, c.one_liner, c.industry, c.batch, c.source_kind, c.source_rank,
+             t.relationship_types, b.relationship_type, b.source_type, b.confidence, b.evidence_url, b.evidence_snippet
+      FROM best b
+      INNER JOIN types t ON t.company_id = b.company_id
+      INNER JOIN companies c ON c.id = b.company_id
+      ORDER BY c.top_company DESC, (c.source_kind = 'yc') DESC, (c.status = 'Active') DESC,
+               c.team_size DESC NULLS LAST, c.source_rank ASC NULLS LAST, c.name
+      ${limitSql}
+    `, params),
+  ]);
+
+  const first = totals[0];
   if (!first) {
     return null;
-  }
-
-  const sourceCompanyIds = new Map<string, Set<number>>();
-  const relationshipTypeCounts: Record<string, number> = {};
-  const companies = new Map<number, VendorDetailPayload["companies"][number]>();
-
-  for (const row of rows) {
-    const sourceSet = sourceCompanyIds.get(row.source_kind) ?? new Set<number>();
-    sourceSet.add(row.company_id);
-    sourceCompanyIds.set(row.source_kind, sourceSet);
-    incrementRecord(relationshipTypeCounts, row.relationship_type);
-
-    const company = companies.get(row.company_id) ?? {
-      id: row.company_id,
-      name: row.company_name,
-      website: row.website,
-      logoUrl: row.small_logo_thumb_url,
-      oneLiner: row.one_liner,
-      industry: row.industry,
-      batch: row.batch,
-      sourceKind: row.source_kind,
-      sourceRank: row.source_rank === null ? null : Number(row.source_rank),
-      sourceListName: row.source_list_name,
-      relationships: [],
-    };
-    company.relationships.push({
-      relationshipType: row.relationship_type,
-      category: row.relationship_category,
-      confidence: Number(row.confidence),
-      evidenceUrl: row.evidence_url,
-      evidenceSnippet: row.evidence_snippet,
-      sourceType: row.source_type,
-      lastCheckedAt: row.last_checked_at instanceof Date
-        ? row.last_checked_at.toISOString()
-        : new Date(row.last_checked_at).toISOString(),
-    });
-    companies.set(row.company_id, company);
   }
 
   return {
@@ -434,11 +426,28 @@ export async function getVendorDetail(vendorId: number): Promise<VendorDetailPay
       name: first.canonical_name,
       domain: first.domain,
       category: first.vendor_category,
-      companyCount: companies.size,
-      relationshipCount: rows.length,
-      sourceCounts: Object.fromEntries([...sourceCompanyIds.entries()].map(([key, value]) => [key, value.size])),
-      relationshipTypeCounts,
+      companyCount: first.company_count,
+      relationshipCount: first.relationship_count,
+      sourceCounts: Object.fromEntries(sources.map((row) => [row.source_kind, row.count])),
+      relationshipTypeCounts: Object.fromEntries(types.map((row) => [row.relationship_type, row.count])),
     },
-    companies: [...companies.values()],
+    companies: companies.map((row) => ({
+      id: row.id,
+      name: row.name,
+      logoUrl: row.small_logo_thumb_url,
+      oneLiner: row.one_liner,
+      industry: row.industry,
+      batch: row.batch,
+      sourceKind: row.source_kind,
+      sourceRank: row.source_rank === null ? null : Number(row.source_rank),
+      relationshipTypes: row.relationship_types,
+      evidence: {
+        relationshipType: row.relationship_type,
+        sourceType: row.source_type,
+        confidence: Number(row.confidence),
+        url: row.evidence_url,
+        snippet: row.evidence_snippet,
+      },
+    })),
   };
 }
