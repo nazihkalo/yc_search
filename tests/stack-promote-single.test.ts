@@ -25,8 +25,13 @@ test("a name that is just the domain label is replaced by the matching part of t
   assert.equal(isDomainSlug("Orbus Software", "orbussoftware.com"), false);
   assert.equal(isDomainSlug("skins", "skins.nl"), true);
   assert.equal(nameFromTitle("Orbus Software | Enterprise Architecture &amp; Business Architecture", "orbussoftware.com"), "Orbus Software");
-  assert.equal(nameFromTitle("Home - HuLoop Automation", "huloop.ai"), null);
+  assert.equal(nameFromTitle("Home - HuLoop Automation", "huloop.ai"), "HuLoop");
   assert.equal(nameFromTitle("Yogaloft Frankfurt &#8211; Move, Stretch", "yogaloft-frankfurt.de"), "Yogaloft Frankfurt");
+  // The brand can sit inside a longer part of the title.
+  assert.equal(nameFromTitle("Stock Photos, Vectors and Royalty Free Images from 123RF", "123rf.com"), "123RF");
+  assert.equal(nameFromTitle("Saskatoon Food Bank & Learning Centre", "saskatoonfoodbank.org"), "Saskatoon Food Bank");
+  assert.equal(nameFromTitle("Marketing Agency for Local Businesses | Blackfeather Digital", "blackfeather.com"), "Blackfeather");
+  assert.equal(nameFromTitle("Just a moment...", "canine.com"), null);
 });
 
 // Response.url is read-only, so a fake response sets it as its own property.
