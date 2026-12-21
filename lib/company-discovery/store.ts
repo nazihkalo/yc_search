@@ -12,7 +12,13 @@ export async function enqueueSource(url: string, kind: "hub" | "list", discovere
   return Boolean(result.rowCount);
 }
 
-export async function persistList(url: string, content: string, list: ExtractedList, publisher: string | null = publisherOf(url)) {
+/**
+ * `distinctNames` lists normalized names already checked to be a different
+ * business from the indexed company of the same name: those members are added
+ * instead of being held as a name conflict.
+ */
+export async function persistList(url: string, content: string, list: ExtractedList, publisher: string | null = publisherOf(url),
+  options: { distinctNames?: Set<string> } = {}) {
   return withTransaction(async (client: PoolClient) => {
     // All discovery imports serialize identity allocation/resolution. The cron
     // holds a separate session lock to prevent overlapping scheduled runs.
@@ -53,7 +59,7 @@ export async function persistList(url: string, content: string, list: ExtractedL
       if ((domain || profile) && matches.length === 0 && profileId === undefined) {
         // A name match with a different/missing domain needs reconciliation,
         // rather than silently duplicating or merging potentially distinct firms.
-        if (names.has(normalizedName(member.name))) {
+        if (names.has(normalizedName(member.name)) && !options.distinctNames?.has(normalizedName(member.name))) {
           resolution = "name_conflict";
         } else {
           let allocated: number | null = null;

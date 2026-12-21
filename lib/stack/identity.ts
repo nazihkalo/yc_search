@@ -4,6 +4,7 @@ import { getDomain } from "tldts";
 import { execute, query } from "../db";
 import { ScrapeRateLimitError } from "../scrape-policy";
 import { fetchPage } from "./crawl";
+import { sameBusinessDomains } from "./domains";
 import type { IndexedCompany } from "./extract";
 import { displayName, loadMergeState, nameParts, namesLegalEntity, planSiteChecks, strict } from "./merge";
 import { enqueue } from "./queue";
@@ -102,13 +103,19 @@ async function loadCompanies() {
  * site moved to an address that carries its own name ("thatch.ai" to
  * "thatch.com") is also listed under the new address.
  */
-export function identityEntries(companies: { id: number; name: string; website: string | null }[], links: Map<number, number>, sites: Map<number, CompanySite>): IndexedCompany[] {
+export function identityEntries(companies: { id: number; name: string; website: string | null }[], links: Map<number, number>, sites: Map<number, CompanySite>,
+  aliases: Map<number, string[]> = new Map()): IndexedCompany[] {
   const owned = new Set(companies.map((company) => domainOf(company.website)).filter(Boolean));
   const entries: IndexedCompany[] = [];
   for (const company of companies) {
     const id = links.get(company.id) ?? company.id;
     entries.push({ id, name: company.name, website: company.website });
-    const site = sites.get(company.id), own = domainOf(company.website);
+    // Other domains of the same business: recorded aliases, and hand-checked DOMAIN_GROUPS.
+    // A domain another company is indexed under stays that company's.
+    const own = domainOf(company.website);
+    const extra = new Set([...(aliases.get(company.id) ?? []), ...(own ? sameBusinessDomains(own).slice(1) : [])]);
+    for (const domain of extra) if (domain !== own && !owned.has(domain)) entries.push({ id, name: company.name, website: `https://${domain}` });
+    const site = sites.get(company.id);
     if (!site?.finalDomain || !site.finalUrl || !own || site.finalDomain === own || PLATFORMS.test(site.finalDomain) || owned.has(site.finalDomain)) continue;
     let root = false;
     try { root = (new URL(site.finalUrl).pathname.replace(/\/+$/, "") || "/") === "/"; } catch { /* unusable address */ }
@@ -120,12 +127,15 @@ export function identityEntries(companies: { id: number; name: string; website: 
 }
 
 export async function indexedCompanies() {
-  const [companies, links, sites] = await Promise.all([
+  const [companies, links, sites, domains] = await Promise.all([
     query<{ id: number; name: string; website: string | null }>("SELECT id, name, website FROM companies"),
     query<{ company_id: number; target_id: number }>("SELECT company_id, target_id FROM stack_company_links WHERE target_id IS NOT NULL"),
     query<{ company_id: number; final_domain: string | null; final_url: string | null }>("SELECT company_id, final_domain, final_url FROM stack_company_sites WHERE error IS NULL AND final_domain IS DISTINCT FROM domain"),
+    query<{ company_id: number; domain: string }>("SELECT company_id, domain FROM stack_company_domains"),
   ]);
-  return identityEntries(companies, new Map(links.map((link) => [link.company_id, link.target_id])), new Map(sites.map((site): [number, CompanySite] => [site.company_id, { finalDomain: site.final_domain, finalUrl: site.final_url }])));
+  const aliases = new Map<number, string[]>();
+  for (const row of domains) aliases.set(row.company_id, [...(aliases.get(row.company_id) ?? []), row.domain]);
+  return identityEntries(companies, new Map(links.map((link) => [link.company_id, link.target_id])), new Map(sites.map((site): [number, CompanySite] => [site.company_id, { finalDomain: site.final_domain, finalUrl: site.final_url }])), aliases);
 }
 
 /** Recomputes which companies count as another; safe to run at any time. A person's rows are never touched. */

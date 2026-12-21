@@ -185,6 +185,17 @@ CREATE TABLE IF NOT EXISTS stack_company_links (
 );
 CREATE INDEX IF NOT EXISTS stack_company_links_target_idx ON stack_company_links (target_id);
 
+-- Another domain of an indexed company, for matching customer evidence: a story
+-- that links notion.so names the company indexed at notion.com. Recorded only
+-- after one site was seen redirecting to the other, or from DOMAIN_GROUPS.
+CREATE TABLE IF NOT EXISTS stack_company_domains (
+  domain TEXT PRIMARY KEY,
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  method TEXT NOT NULL,
+  evidence TEXT,
+  decided_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE OR REPLACE VIEW stack_edges AS
   SELECT COALESCE(l.target_id, cv.company_id) AS company_id, COALESCE(v.stack_merged_into, cv.vendor_id) AS vendor_id, cv.relationship_type AS kind, cv.confidence,
     cv.evidence_url, cv.evidence_snippet AS evidence_text,

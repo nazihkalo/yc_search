@@ -111,6 +111,15 @@ test("ambiguous domains, missing websites and name conflicts stay in review", as
   assert.deepEqual((await db.query("SELECT resolution FROM company_list_memberships ORDER BY rank")).rows.map((r) => r.resolution), ["ambiguous_domain", "missing_website", "name_conflict"]);
 });
 
+test("a name checked to be a different business is added despite the clash", async () => {
+  const db = getDb();
+  await db.query("INSERT INTO companies(id,name,website) VALUES (3,'Other','https://other.dev')");
+  await enqueueSource(source, "list");
+  const members = [{ name: "Other", website: "https://changed.dev/", rank: 1, evidence: "1. Other" }];
+  assert.equal((await persistList(source, content, { ...extracted(), members }, null, { distinctNames: new Set(["other"]) })).inserted, 1);
+  assert.deepEqual((await db.query("SELECT website FROM companies WHERE name='Other' ORDER BY id")).rows.map((r) => r.website), ["https://other.dev", "https://changed.dev/"].sort());
+});
+
 test("ID allocation skips occupied IDs and serial imports dedupe", async () => {
   const db = getDb();
   await db.query("SELECT setval('discovered_company_id_seq',-100,false)");
