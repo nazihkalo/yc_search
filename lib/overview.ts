@@ -7,8 +7,12 @@ export type NamedCount = { name: string; count: number };
 export type TrendingTag = { name: string; recent: number; growth: number };
 
 export type Overview = {
+  /** Every company search covers, YC or not. */
   companies: number;
   founders: number;
+  /** YC companies only (source_kind 'yc'), for copy that says "YC companies". */
+  ycCompanies: number;
+  ycFounders: number;
   hiring: number;
   batchCount: number;
   companiesWithoutBatch: number;
@@ -26,6 +30,8 @@ export type Overview = {
 const EMPTY: Overview = {
   companies: 0,
   founders: 0,
+  ycCompanies: 0,
+  ycFounders: 0,
   hiring: 0,
   batchCount: 0,
   companiesWithoutBatch: 0,
@@ -55,10 +61,12 @@ async function loadOverview(): Promise<Overview> {
   await initializeDatabase();
 
   const [totals, batchRows, industryRows, tagRows] = await Promise.all([
-    queryOne<{ companies: string; founders: string; hiring: string }>(`
+    queryOne<{ companies: string; founders: string; yc_companies: string; yc_founders: string; hiring: string }>(`
       SELECT
         (SELECT COUNT(*) FROM companies)::text AS companies,
         (SELECT COUNT(*) FROM founders)::text AS founders,
+        (SELECT COUNT(*) FROM companies WHERE source_kind = 'yc')::text AS yc_companies,
+        (SELECT COUNT(*) FROM founders f JOIN companies c ON c.id = f.company_id WHERE c.source_kind = 'yc')::text AS yc_founders,
         (SELECT COUNT(*) FROM companies WHERE is_hiring = 1)::text AS hiring
     `),
     query<{ batch: string; n: string }>(`
@@ -139,6 +147,8 @@ async function loadOverview(): Promise<Overview> {
   return {
     companies,
     founders: Number(totals?.founders ?? 0),
+    ycCompanies: Number(totals?.yc_companies ?? 0),
+    ycFounders: Number(totals?.yc_founders ?? 0),
     hiring: Number(totals?.hiring ?? 0),
     batchCount: batches.length,
     companiesWithoutBatch: companies - ycCompanies,
