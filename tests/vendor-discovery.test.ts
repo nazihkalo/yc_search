@@ -47,6 +47,13 @@ test("hosted trust center cards yield vendors outside the seed dictionary", () =
   assert.equal(getVendorCandidateRejectionReason("Exa Trust Center"), "trust_center_navigation");
 });
 
+test("subprocessor table headings are not vendors", () => {
+  for (const heading of ["Entity Name", "Subprocessor Name", "Sub-processor", "Name of the sub-processor", "Subprocessor Entity", "IT"]) {
+    assert.equal(getVendorCandidateRejectionReason(heading), "table_header", heading);
+  }
+  for (const vendor of ["Entity Labs", "ITRS", "Vendr", "Service Titan"]) assert.equal(getVendorCandidateRejectionReason(vendor), null, vendor);
+});
+
 test("a timed-out guessed path does not turn an otherwise completed crawl into an outage", () => {
   const official = new Set(["https://example.com", "https://example.com/legal/vendors"]);
   const checks = [{ url: "https://example.com/subprocessors", status: "timeout" }];

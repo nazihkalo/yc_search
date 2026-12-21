@@ -309,3 +309,36 @@ export async function getFoundingYears(cohort: string, category: string, ranked:
   ]);
   return buildFoundingChart(ranked, rows, companyRows);
 }
+
+export type HistoryYear = { year: number; companies: number; listing: number };
+/** A year needs at least this many companies with a known list to be shown. */
+export const HISTORY_MIN_COMPANIES = 10;
+
+/**
+ * Of the companies whose archived subprocessor list is known at the end of each year, how many name the vendor.
+ * A list holds until the company's next reliable copy, and only while its page was still being archived that year.
+ * Null where the history tables do not exist yet (a database no history was loaded into).
+ */
+export async function getVendorHistory(vendorId: number): Promise<HistoryYear[] | null> {
+  try {
+    const rows = await query<HistoryYear>(`
+      WITH snaps AS (
+        SELECT s.id, COALESCE(l.target_id, s.company_id) AS company_id, s.captured_at, s.reliable
+        FROM stack_history_snapshots s LEFT JOIN stack_company_links l ON l.company_id = s.company_id),
+      spans AS (SELECT company_id, MAX(captured_at) AS last_at FROM snaps GROUP BY 1),
+      years AS (SELECT generate_series(2020, EXTRACT(YEAR FROM NOW())::int) AS year),
+      held AS (
+        SELECT DISTINCT ON (y.year, s.company_id) y.year, s.company_id, s.id
+        FROM years y JOIN snaps s ON s.reliable AND s.captured_at < make_date(y.year + 1, 1, 1)
+        JOIN spans p ON p.company_id = s.company_id AND p.last_at >= make_date(y.year, 1, 1)
+        ORDER BY y.year, s.company_id, s.captured_at DESC)
+      SELECT h.year::int AS year, COUNT(*)::int AS companies,
+        COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM stack_history_vendors hv JOIN vendors v ON v.id = hv.vendor_id
+          WHERE hv.snapshot_id = h.id AND COALESCE(v.stack_merged_into, v.id) = @vendor))::int AS listing
+      FROM held h GROUP BY h.year ORDER BY h.year`, { vendor: vendorId });
+    return rows.filter((row) => row.companies >= HISTORY_MIN_COMPANIES);
+  } catch (error) {
+    if ((error as { code?: string }).code === "42P01") return null; // undefined_table
+    throw error;
+  }
+}

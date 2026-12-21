@@ -38,6 +38,7 @@
     "stack:customers": "tsx scripts/stack-worker.ts --kinds=provider,story,probe,expand,maintain",
     "stack:vendors": "tsx scripts/stack-vendors.ts",
     "stack:entity": "tsx scripts/stack-entity.ts",
+    "stack:history": "tsx scripts/stack-history.ts",
     "stack:dev": "next dev sites/stack --port 3100",
     "stack:build": "next build sites/stack",
     "stack:start": "next start sites/stack --hostname 0.0.0.0 --port ${PORT:-3000}",

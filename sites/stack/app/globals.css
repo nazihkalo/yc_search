@@ -141,6 +141,8 @@ kbd { font: inherit; font-size: 12px; padding: 1px 6px; border: 1px solid var(--
 [data-slot="4"] { fill: var(--s4); background: var(--s4); } [data-slot="5"] { fill: var(--s5); background: var(--s5); } [data-slot="6"] { fill: var(--s6); background: var(--s6); }
 [data-slot="7"] { fill: var(--s7); background: var(--s7); } [data-slot="8"] { fill: var(--s8); background: var(--s8); } [data-slot="other"] { fill: var(--s-other); background: var(--s-other); }
 .founding { margin-top: 40px; padding-top: 22px; border-top: 1px solid var(--ink); }
+/* Vendor pages: the adoption-over-time chart sits between the intro and the company list. */
+.history { margin: 8px 0 36px; }
 .founding-head p { margin-top: 6px; color: var(--soft); max-width: 62ch; }
 .founding-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 16px 0 6px; font-size: 14px; } .founding-legend li { display: flex; align-items: center; gap: 7px; }
 .founding-legend a { text-decoration: none; } .founding-legend a:hover { text-decoration: underline; }

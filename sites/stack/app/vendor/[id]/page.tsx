@@ -3,9 +3,10 @@ import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 
-import { categoryById, getCompanyTags, getVendor, resolveAddress } from "../../../../../lib/stack/queries";
+import { categoryById, getCompanyTags, getVendor, getVendorHistory, resolveAddress } from "../../../../../lib/stack/queries";
 import { CompanyFilter } from "../../../components/company-filter";
 import { EvidenceLinks } from "../../../components/evidence";
+import { HistoryChart } from "../../../components/history-chart";
 import { Logo } from "../../../components/logo";
 import { RoleSwitch } from "../../../components/role-switch";
 import { companyHref, hostOf, idFromToken, plural, vendorHref } from "../../../links";
@@ -27,7 +28,9 @@ export default async function VendorPage({ params }: Props) {
   const vendor = await load((await params).id);
   if (!vendor) notFound();
   const category = vendor.category ? categoryById(vendor.category) : null;
-  const { tags, byCompany } = await getCompanyTags(vendor.id);
+  const [{ tags, byCompany }, history] = await Promise.all([getCompanyTags(vendor.id), getVendorHistory(vendor.id)]);
+  // Shown once enough companies have ever listed the vendor for the shares to mean something.
+  const showHistory = history !== null && history.length >= 3 && Math.max(...history.map((row) => row.listing)) >= 3;
   const labels = new Map(tags.map((tag) => [tag.id, tag.label]));
   return (
     <>
@@ -40,6 +43,7 @@ export default async function VendorPage({ params }: Props) {
           {vendor.asCompany ? <RoleSwitch current="vendor" companyHref={companyHref(vendor.asCompany)} vendorHref={vendorHref(vendor)} tools={vendor.asCompany.tools} users={vendor.companies.length} /> : null}
         </div>
       </section>
+      {showHistory ? <HistoryChart years={history} vendor={vendor.name} /> : null}
       <div className="split">
         <section>
           <h2>Companies</h2>
