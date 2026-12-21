@@ -68,6 +68,8 @@ A customer named by a vendor is linked to a company only when:
 
 Everything else is stored with a reason (`not_indexed`, `unconfirmed_name`, `ambiguous_name`, `ambiguous_domain`, `unidentified`) and stays out of the graph. A customer confirmed by domain on two or more vendors is added to the company index.
 
+Customers that only one vendor publishes stay held by that rule. `scripts/promote-single-vendor-customers.ts` adds them in one pass, after checking each one: the domain must belong to the customer (not a shared host such as `github.io`, nor a government or university site), must not already be indexed by domain or name, and its homepage must answer on its own domain (a site that is parked, gone or redirects to another company's domain, usually an acquirer, is left out; one that blocks bots counts as live). A stored name that is only the domain label (`orbussoftware`) is replaced by the matching part of the homepage title (`Orbus Software`). It writes nothing unless given `--apply`, prints why each held domain was left out, and is safe to run again. The companies it adds are listed as "Companies named in one vendor's customer stories" (`source_kind` `vendor_stories_lists`) and are queued for scraping, embedding and vendor enrichment like any other new company.
+
 No model is used. Crawling honours robots.txt and the per-domain pacing in `lib/scrape-http.ts`.
 
 ## Deploying
