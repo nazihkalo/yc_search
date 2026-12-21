@@ -1,9 +1,10 @@
 // How companies' vendor lists changed over time; see lib/stack/history.ts.
 //
-//   npm run stack:history -- collect <history.jsonl> [--limit N]
+//   npm run stack:history -- collect <history.jsonl> [--limit N] [--min-vendors N]
 //     Reads archived copies of every indexed subprocessor page from the Wayback Machine into a JSONL file.
 //     Read-only and resumable: pages already in the file are skipped. Slow by design: Wayback is asked
-//     about once every 4 seconds, so a full run takes several hours.
+//     about once every 4 seconds, so a full run takes several hours. --min-vendors (default 8) is the
+//     shortest list read; shorter lists are more often partial.
 //   npm run stack:history -- load <history.jsonl> [--write]
 //     Checks the copies, then replaces the stored history of those pages. Without --write it only reports.
 //     Fills in missing table-row counts for copies whose vendor count dropped sharply, and saves them back to the file.
@@ -89,11 +90,11 @@ async function readCopy(capture: Capture, page: Page): Promise<Copy> {
 const listKey = (copy: Copy) => ("vendors" in copy ? [...copy.vendors.map((v) => v.id).sort((a, b) => a - b), ...[...copy.unmatched].sort()].join(",") : `error:${copy.timestamp}`);
 const size = (copy: Copy) => ("vendors" in copy ? copy.vendors.length + copy.unmatched.length : 0);
 
-async function collect(outFile: string, limit: number) {
-  // Every indexed subprocessor page long enough to be a list.
+async function collect(outFile: string, limit: number, minVendors: number) {
+  // Every indexed subprocessor page with at least minVendors vendors.
   const pages = await retry(() => query<Page>(`SELECT e.company_id::text AS company_id, MIN(co.name) AS company, e.evidence_url AS url
     FROM stack_edges e JOIN companies co ON co.id = e.company_id WHERE e.kind = 'subprocessor' AND e.evidence_url LIKE 'http%'
-    GROUP BY 1, 3 HAVING COUNT(DISTINCT e.vendor_id) >= 8 ORDER BY COUNT(DISTINCT e.vendor_id) DESC`));
+    GROUP BY 1, 3 HAVING COUNT(DISTINCT e.vendor_id) >= @min ORDER BY COUNT(DISTINCT e.vendor_id) DESC`, { min: minVendors }));
   const done = new Set(readRows(outFile).map((row) => row.url));
   const todo = pages.filter((page) => !done.has(page.url)).slice(0, limit);
   console.log(`${pages.length} pages, ${done.size} already in ${outFile}, reading ${todo.length}`);
@@ -179,11 +180,16 @@ async function loadHistory(file: string, write: boolean) {
 
 async function main() {
   const [command, file] = process.argv.slice(2);
-  if (!file || !["collect", "load"].includes(command)) throw new Error("usage: stack-history.ts collect|load <history.jsonl> [--limit N] [--write]");
+  if (!file || !["collect", "load"].includes(command)) throw new Error("usage: stack-history.ts collect|load <history.jsonl> [--limit N] [--min-vendors N] [--write]");
   getDb().on("error", (error) => console.warn(`idle database connection dropped: ${error.message}`));
   if (command === "collect") {
-    const at = process.argv.indexOf("--limit");
-    await collect(file, at > 0 ? Number(process.argv[at + 1]) : Infinity);
+    const option = (name: string, fallback: number) => {
+      const at = process.argv.indexOf(name);
+      const value = at > 0 ? Number(process.argv[at + 1]) : fallback;
+      if (!(value > 0)) throw new Error(`${name} needs a positive number`);
+      return value;
+    };
+    await collect(file, option("--limit", Infinity), option("--min-vendors", 8));
   } else {
     const write = process.argv.includes("--write");
     if (write) await initializeDatabase();
