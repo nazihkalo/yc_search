@@ -180,7 +180,12 @@ export async function runIncrementalSync(options?: {
           (async () => {
             const ycResult = await syncYcCompanies();
             const forbesAi50Result = await syncForbesAi50Companies();
-            const websiteScrapeResult = await scrapeCompanies({ limit: scrapeLimit });
+            // With SCRAPE_DEDICATED_WORKER=1 the scrape worker (scripts/scrape-worker.ts) scrapes
+            // websites and embeds companies continuously, so the daily run leaves both to it.
+            const scrapeDedicated = process.env.SCRAPE_DEDICATED_WORKER === "1";
+            const websiteScrapeResult = scrapeDedicated
+              ? { requested: 0, successCount: 0, failureCount: 0, changedContentCount: 0, unchangedContentCount: 0 }
+              : await scrapeCompanies({ limit: scrapeLimit });
             const ycProfileScrapeResult = await scrapeYcCompanyPages({ limit: scrapeLimit });
             const scrapeResult = combineScrapeSummaries(websiteScrapeResult, ycProfileScrapeResult);
             const foundersResult = await extractFounders();
@@ -197,7 +202,9 @@ export async function runIncrementalSync(options?: {
               ? { requested: 0, successCount: 0, failureCount: 0, browserInfraFailureCount: 0, relationshipsUpserted: 0,
                   foundVendorsCount: 0, noPublicDisclosureCount: 0, noWebsiteCount: 0, websiteUnreachableCount: 0 }
               : await enrichCompanyVendors({ limit: scrapeLimit });
-            const embedResult = await embedCompanies({ limit: embedLimit });
+            const embedResult = scrapeDedicated
+              ? { requested: 0, embeddedCount: 0, skippedCount: 0 }
+              : await embedCompanies({ limit: embedLimit });
             return {
               yc: ycResult,
               forbesAi50: forbesAi50Result,

@@ -30,20 +30,35 @@ export type ScrapeSummary = {
   unchangedContentCount: number;
 };
 
-export async function scrapeCompanies(options?: { limit?: number }): Promise<ScrapeSummary> {
+export type ScrapeOptions = {
+  limit?: number;
+  concurrency?: number;
+  /** A failed scrape keeps needs_website_scrape; it is tried again only after this many hours. */
+  retryAfterHours?: number;
+  /** Checked before each company starts, so a stopping worker finishes only what is in flight. */
+  shouldStop?: () => boolean;
+  scrape?: (website: string) => Promise<string>;
+};
+
+export async function scrapeCompanies(options?: ScrapeOptions): Promise<ScrapeSummary> {
   await initializeDatabase();
   const source = WEBSITE_SNAPSHOT_SOURCE;
+  const scrape = options?.scrape ?? scrapeWebsiteMarkdown;
 
   const batchLimit = options?.limit ?? parseLimitArg();
+  // Companies never tried come first, then the oldest attempts. Without the back-off, failed
+  // scrapes (which keep their flag) would be picked again on every pass of a continuous worker.
   const candidates = await query<ScrapeCandidate>(`
-      SELECT id, name, website
-      FROM companies
-      WHERE needs_website_scrape = 1
-        AND website IS NOT NULL
-        AND TRIM(website) != ''
-      ORDER BY id ASC
+      SELECT c.id, c.name, c.website
+      FROM companies c
+      LEFT JOIN website_snapshots s ON s.company_id = c.id AND s.source = @source
+      WHERE c.needs_website_scrape = 1
+        AND c.website IS NOT NULL
+        AND TRIM(c.website) != ''
+        AND (s.scraped_at IS NULL OR s.scraped_at < NOW() - make_interval(hours => @retry_hours::int))
+      ORDER BY s.scraped_at ASC NULLS FIRST, c.id ASC
       LIMIT @limit
-    `, { limit: batchLimit });
+    `, { limit: batchLimit, source, retry_hours: options?.retryAfterHours ?? 20 });
 
   if (candidates.length === 0) {
     console.log("No companies need scraping.");
@@ -56,7 +71,8 @@ export async function scrapeCompanies(options?: { limit?: number }): Promise<Scr
     };
   }
 
-  const limit = pLimit(8);
+  const limit = pLimit(options?.concurrency ?? 8);
+  let requested = 0;
   let successCount = 0;
   let failureCount = 0;
   let changedContentCount = 0;
@@ -66,12 +82,13 @@ export async function scrapeCompanies(options?: { limit?: number }): Promise<Scr
     candidates.map((candidate: ScrapeCandidate) =>
       limit(async () => {
         const website = candidate.website?.trim();
-        if (!website) {
+        if (!website || options?.shouldStop?.()) {
           return;
         }
+        requested += 1;
 
         try {
-          const markdown = await scrapeWebsiteMarkdown(website);
+          const markdown = await scrape(website);
           const contentHash = sha256(markdown);
 
           const previous = await queryOne<{ content_hash: string }>(`
@@ -204,7 +221,7 @@ export async function scrapeCompanies(options?: { limit?: number }): Promise<Scr
   `, { value: new Date().toISOString() });
 
   return {
-    requested: candidates.length,
+    requested,
     successCount,
     failureCount,
     changedContentCount,

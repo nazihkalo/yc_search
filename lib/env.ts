@@ -107,6 +107,10 @@ export function getVendorValidationModel() {
   return value && value.length > 0 ? value : "gpt-6-luna";
 }
 
+export function getScrapeWorkerConcurrency() {
+  return parsePositiveInt(process.env.SCRAPE_WORKER_CONCURRENCY, 8);
+}
+
 export function getVendorEnrichmentConcurrency() {
   return parsePositiveInt(process.env.VENDOR_ENRICHMENT_CONCURRENCY, 3);
 }
