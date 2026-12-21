@@ -16,10 +16,10 @@ export async function AuthLayout({
   const overview = await getOverview();
 
   const facts =
-    overview.companies > 0
+    overview.ycCompanies > 0
       ? [
-          `${overview.companies.toLocaleString("en-US")} companies across ${overview.batchCount} batches`,
-          overview.founders > 0 ? `${overview.founders.toLocaleString("en-US")} founder profiles` : null,
+          `${overview.ycCompanies.toLocaleString("en-US")} YC companies across ${overview.batchCount} batches`,
+          overview.ycFounders > 0 ? `${overview.ycFounders.toLocaleString("en-US")} YC founder profiles` : null,
           overview.hiring > 0 ? `${overview.hiring.toLocaleString("en-US")} companies hiring now` : null,
           "Updated every night from YC's public directory",
         ].filter((fact): fact is string => Boolean(fact))

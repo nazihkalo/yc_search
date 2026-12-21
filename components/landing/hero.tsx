@@ -23,16 +23,19 @@ export function Hero({ overview }: { overview: Overview }) {
           Every YC company, searchable by what it actually does.
         </h1>
         <p className="mt-6 max-w-xl text-[17px] leading-8 text-muted-foreground">
-          {overview.companies > 0 ? (
+          {overview.ycCompanies > 0 ? (
             <>
-              <span className="text-foreground">{n(overview.companies)}</span> companies
-              {overview.founders > 0 ? (
+              <span className="text-foreground">{n(overview.ycCompanies)}</span> YC companies
+              {overview.ycFounders > 0 ? (
                 <>
-                  {" "}and <span className="text-foreground">{n(overview.founders)}</span> founders
+                  {" "}and <span className="text-foreground">{n(overview.ycFounders)}</span> founders
                 </>
               ) : null}{" "}
               from {overview.batchCount} batches{firstYear ? `, ${firstYear} to today` : ""}. Ask in plain
               English, or browse by batch, industry, and tag. Answers cite the actual companies.
+              {overview.companies > overview.ycCompanies
+                ? ` Search also covers ${n(overview.companies - overview.ycCompanies)} startups outside YC.`
+                : null}
             </>
           ) : (
             <>
