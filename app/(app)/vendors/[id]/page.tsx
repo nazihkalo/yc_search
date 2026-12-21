@@ -18,7 +18,8 @@ const loadVendor = cache(getVendorDetail);
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const vendorId = Number((await params).id);
   const detail = Number.isFinite(vendorId) ? await loadVendor(vendorId) : null;
-  if (!detail) return { title: "Vendor not found | YC Search" };
+  // Thrown here, before the page streams, so a missing record answers 404 rather than 200.
+  if (!detail) notFound();
   const { vendor, companies } = detail;
   const description = metaDescription(
     `${companies.length} startups that use ${vendor.name} (${vendor.category}), with the evidence for each, on YC Search.`,

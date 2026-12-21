@@ -18,7 +18,8 @@ const loadFounder = cache(getFounderProfile);
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const founderId = Number((await params).id);
   const founder = Number.isInteger(founderId) && founderId > 0 ? await loadFounder(founderId) : null;
-  if (!founder) return { title: "Founder not found | YC Search" };
+  // Thrown here, before the page streams, so a missing record answers 404 rather than 200.
+  if (!founder) notFound();
   const role = founder.currentPosition ?? founder.title ?? "Founder";
   const yc = founder.company.batch ? ` (YC ${founder.company.batch})` : "";
   const description = metaDescription(
