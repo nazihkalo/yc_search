@@ -11,7 +11,7 @@ import { persistList } from "../lib/company-discovery/store";
 import { closeDb, execute, query } from "../lib/db";
 import { PROMOTED_SOURCE, resolveEvidence } from "../lib/stack/ingest-customers";
 import { decideClash, findClashes, type ClashDecision, type HeldCustomer, type Rival } from "../lib/stack/name-clashes";
-import { checkSite, type SiteCheck } from "../lib/stack/promote-single";
+import { checkSite, isInstitution, type SiteCheck } from "../lib/stack/promote-single";
 import { SINGLE_VENDOR_SOURCE } from "./promote-single-vendor-customers";
 
 const arg = (name: string) => process.argv.find((value) => value.startsWith(`--${name}=`))?.split("=")[1];
@@ -26,7 +26,7 @@ async function main() {
       mode() WITHIN GROUP (ORDER BY customer_name) AS name, COUNT(DISTINCT vendor_id)::int AS vendors
     FROM stack_customer_evidence WHERE resolution = 'not_indexed' AND customer_domain IS NOT NULL
     GROUP BY customer_domain HAVING COUNT(DISTINCT vendor_id) >= @minimum`, { minimum: minimumVendors });
-  const held: HeldCustomer[] = rows.filter((row) => companyDomain(`https://${row.domain}`) === row.domain);
+  const held: HeldCustomer[] = rows.filter((row) => companyDomain(`https://${row.domain}`) === row.domain && !isInstitution(row.domain));
   const companies = await query<Rival>("SELECT id, name, website, status FROM companies");
   const clashes = findClashes(held, companies);
   console.log(`held customers named by ${minimumVendors}+ vendors: ${held.length}, held by a name clash: ${clashes.length}`);

@@ -28,9 +28,9 @@ test("one site landing on the other, or a hand-checked domain group, is the same
 });
 
 test("a live site of its own against a different live site, or a closed company with no site, is a different business", () => {
-  const warp = { domain: "warp.dev", name: "Warp", vendors: 5 };
-  assert.equal(decideClash(warp, site("live", "warp.dev"), [{ id: 3, name: "Warp", website: "https://www.warp.co", status: null }],
-    sites({ "warp.co": site("live", "warp.co") })).action, "add");
+  const render = { domain: "render.com", name: "Render", vendors: 4 };
+  assert.equal(decideClash(render, site("live", "render.com"), [{ id: 3, name: "Render", website: "https://tryrender.ai/", status: null }],
+    sites({ "tryrender.ai": site("live", "tryrender.ai") })).action, "add");
   const modal = { domain: "modal.com", name: "Modal", vendors: 3 };
   assert.equal(decideClash(modal, site("live", "modal.com"), [{ id: 1087, name: "Modal", website: null, status: "Inactive" }], sites({})).action, "add");
 });
@@ -45,6 +45,10 @@ test("anything less certain stays held", () => {
   // The customer's own site is gone or hands off to a third domain.
   assert.equal(decideClash(modal, site("dead", null), [{ id: 1, name: "Modal", website: null, status: "Inactive" }], sites({})).action, "hold");
   assert.equal(decideClash(modal, site("moved", "elsewhere.com"), [{ id: 1, name: "Modal", website: null, status: "Inactive" }], sites({})).action, "hold");
+  // The same name on another suffix is often one brand in another country.
+  assert.deepEqual(decideClash({ domain: "decathlon.com", name: "Decathlon", vendors: 5 }, site("live", "decathlon.com"),
+    [{ id: 4, name: "Decathlon", website: "https://decathlon.fr/", status: null }], sites({ "decathlon.fr": site("live", "decathlon.fr") })),
+  { action: "hold", reason: "same name as decathlon.fr on another suffix" });
   // Two indexed companies both claim it.
   assert.equal(decideClash({ domain: "acme.com", name: "Acme", vendors: 2 }, site("live", "acme.com"),
     [{ id: 1, name: "Acme", website: "https://acme.io", status: null }, { id: 2, name: "Acme", website: "https://acme.co", status: null }],

@@ -51,6 +51,11 @@ export function decideClash(customer: HeldCustomer, customerSite: SiteCheck | un
   if (same.length === 1) return { action: "alias", companyId: same[0].id, reason: `same business as ${same[0].name} (${domainOf(same[0])})` };
   if (same.length > 1) return { action: "hold", reason: "lands on more than one indexed company" };
   if (!live(customerSite) || customerSite?.finalDomain !== customer.domain) return { action: "hold", reason: `customer site ${customerSite?.status ?? "unchecked"}` };
+  // decathlon.com and decathlon.fr, but also bolt.eu and bolt.new: one name on two
+  // suffixes is too often the same brand in another country to call it different.
+  const label = (domain: string) => domain.split(".")[0];
+  const twin = rivals.find((rival) => { const domain = domainOf(rival); return domain && label(domain) === label(customer.domain); });
+  if (twin) return { action: "hold", reason: `same name as ${domainOf(twin)} on another suffix` };
   for (const rival of rivals) {
     const domain = domainOf(rival);
     const rivalSite = domain ? sites.get(domain) : undefined;

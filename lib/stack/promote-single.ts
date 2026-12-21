@@ -14,6 +14,8 @@ export type Candidate = { name: string; domain: string; vendor: string | null };
 // Hosts that serve many unrelated sites, and public institutions, which are not companies.
 const SHARED_HOST = /^(github\.io|notion\.site|webflow\.io|vercel\.app|netlify\.app|herokuapp\.com|substack\.com|medium\.com|carrd\.co|framer\.website|wixsite\.com|wordpress\.com|blogspot\.com|squarespace\.com|myshopify\.com|google\.com|apple\.com)$/;
 const INSTITUTION = /\.(gov|mil|edu)(\.[a-z]{2})?$|\.(ac|gov|govt|edu|k12)\.[a-z]{2}$|^(gov|edu)\.[a-z]{2}$/;
+/** A government, military or university domain: a public institution, not a company. */
+export const isInstitution = (domain: string) => INSTITUTION.test(domain);
 // Labels a story page sometimes leaves in front of the customer's name.
 const STORY_PREFIX = /^(success case|case study|customer story|customer|story)[:\s-]+/i;
 
@@ -35,7 +37,7 @@ export function selectSingleVendorCustomers(rows: HeldEvidence[], knownDomains: 
     const domain = companyDomain(`https://${rawDomain}`);
     // someone.github.io is its own domain to companyDomain; the host it sits on is github.io.
     if (!domain || domain !== rawDomain || SHARED_HOST.test(getDomain(domain) ?? domain)) { skipped.not_a_company_site++; continue; }
-    if (INSTITUTION.test(domain)) { skipped.institution++; continue; }
+    if (isInstitution(domain)) { skipped.institution++; continue; }
     if (knownDomains.has(domain)) { skipped.domain_exists++; continue; }
     const name = [...entry.names].sort((a, b) => b[1] - a[1] || Number(/[A-Z]/.test(b[0])) - Number(/[A-Z]/.test(a[0])))[0][0]
       .replace(STORY_PREFIX, "").trim();
