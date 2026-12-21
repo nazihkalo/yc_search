@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+
+import { SITE_URL } from "../lib/site";
 import { Manrope, JetBrains_Mono, Instrument_Serif } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 import { shadcn } from "@clerk/themes";
@@ -26,6 +28,7 @@ const display = Instrument_Serif({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "YC Search",
   description: "Search every YC company in seconds. Find out who's already building in your space across 20 years of Y Combinator batches.",
   icons: {

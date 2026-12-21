@@ -1,4 +1,6 @@
 import { DetailAnalytics } from "../../../../components/providers/detail-analytics";
+import { cache } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, Building2, Globe2, Layers3 } from "lucide-react";
@@ -9,6 +11,26 @@ import { Button } from "../../../../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../../../components/ui/card";
 import { sourceLabel } from "../../../../lib/company-source";
 import { getVendorDetail } from "../../../../lib/vendor-analytics";
+import { metaDescription } from "../../../../lib/site";
+
+const loadVendor = cache(getVendorDetail);
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const vendorId = Number((await params).id);
+  const detail = Number.isFinite(vendorId) ? await loadVendor(vendorId) : null;
+  if (!detail) return { title: "Vendor not found | YC Search" };
+  const { vendor, companies } = detail;
+  const description = metaDescription(
+    `${companies.length} startups that use ${vendor.name} (${vendor.category}), with the evidence for each, on YC Search.`,
+  );
+  const canonical = `/vendors/${vendorId}`;
+  return {
+    title: `Startups that use ${vendor.name} (${companies.length} companies) | YC Search`,
+    description,
+    alternates: { canonical },
+    openGraph: { title: `Startups that use ${vendor.name}`, description, url: canonical, type: "website", siteName: "YC Search" },
+  };
+}
 
 export default async function VendorPage({
   params,
@@ -25,7 +47,7 @@ export default async function VendorPage({
   }
 
   const safeReturnTo = returnTo && returnTo.startsWith("/") ? returnTo : "/dashboard?tab=vendors";
-  const detail = await getVendorDetail(vendorId);
+  const detail = await loadVendor(vendorId);
   if (!detail) {
     notFound();
   }

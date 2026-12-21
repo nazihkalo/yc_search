@@ -1,0 +1,123 @@
+{
+  "domain": "ycsearch.com",
+  "homepage": {
+    "status": 200,
+    "final_url": "https://ycsearch.com/",
+    "raw_html_text_chars": 2827,
+    "schema_types": [],
+    "canonical": null
+  },
+  "robots_txt": {
+    "status": 200,
+    "paths_checked": [
+      "/",
+      "/blog/",
+      "/docs/",
+      "/pricing"
+    ],
+    "blocked_paths": {}
+  },
+  "crawler_fetch": {
+    "OAI-SearchBot": {
+      "status": 200,
+      "challenged": false
+    },
+    "ChatGPT-User": {
+      "status": 200,
+      "challenged": false
+    },
+    "GPTBot": {
+      "status": 200,
+      "challenged": false
+    },
+    "PerplexityBot": {
+      "status": 200,
+      "challenged": false
+    },
+    "Perplexity-User": {
+      "status": 200,
+      "challenged": false
+    },
+    "ClaudeBot": {
+      "status": 200,
+      "challenged": false
+    },
+    "Claude-User": {
+      "status": 200,
+      "challenged": false
+    },
+    "Googlebot": {
+      "status": 200,
+      "challenged": false
+    },
+    "Bingbot": {
+      "status": 200,
+      "challenged": false
+    },
+    "Meta-ExternalAgent": {
+      "status": 200,
+      "challenged": false
+    },
+    "Amazonbot": {
+      "status": 200,
+      "challenged": false
+    },
+    "DuckAssistBot": {
+      "status": 200,
+      "challenged": false
+    },
+    "MistralAI-User": {
+      "status": 200,
+      "challenged": false
+    }
+  },
+  "crawler_fetch_caveat": "The CDN test sends each crawler's user agent from your own IP address. Cloudflare and other CDNs verify real bots by their IP addresses, so this can be wrong both ways: a CDN may block the fake bot while letting the real one in (common for Googlebot and Bingbot), or let the fake one in while blocking the real one. Confirm a block in the CDN's bot settings or server logs before fixing it.",
+  "llms_txt": {
+    "status": 200,
+    "present": false,
+    "lines": 0
+  },
+  "pricing_page": {
+    "url": "https://ycsearch.com/sign-in?redirect_url=https%3A%2F%2Fycsearch.com%2Fpricing",
+    "status": 200,
+    "raw_html_text_chars": 302,
+    "prices_in_raw_html": []
+  },
+  "sitemap": {
+    "sitemaps_found": [
+      "https://ycsearch.com/sitemap.xml"
+    ],
+    "fetch_errors": [],
+    "urls_counted": 0,
+    "urls_with_lastmod": 0,
+    "newest_lastmod": null,
+    "distinct_lastmod_dates": 0,
+    "note": ""
+  },
+  "subdomain_robots_txt": {},
+  "crawl": [
+    {
+      "url": "https://ycsearch.com/",
+      "status": 200,
+      "text_chars": 2827,
+      "canonical": null,
+      "noindex": false
+    },
+    {
+      "url": "https://ycsearch.com/pricing",
+      "status": 200,
+      "text_chars": 302,
+      "canonical": null,
+      "noindex": false
+    }
+  ],
+  "problems": [
+    "No JSON-LD schema on the homepage (Organization / SoftwareApplication).",
+    "No canonical tag on the homepage.",
+    "No prices found in the raw HTML of /pricing. If the page shows prices, they're in images or JavaScript, so AI can't quote them.",
+    "No sitemap found (checked robots.txt and /sitemap.xml).",
+    "https://ycsearch.com/ has no canonical tag.",
+    "https://ycsearch.com/pricing has no canonical tag."
+  ],
+  "could_not_fetch": []
+}

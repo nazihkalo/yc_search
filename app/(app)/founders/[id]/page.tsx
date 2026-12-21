@@ -1,3 +1,5 @@
+import { cache } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, Briefcase, GraduationCap } from "lucide-react";
@@ -9,6 +11,27 @@ import { Button } from "../../../../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../../../components/ui/card";
 import { badgeStyleFor } from "../../../../lib/colors";
 import { getFounderProfile, type FounderExperience } from "../../../../lib/founder-profile";
+import { absoluteUrl, jsonLd, metaDescription } from "../../../../lib/site";
+
+const loadFounder = cache(getFounderProfile);
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const founderId = Number((await params).id);
+  const founder = Number.isInteger(founderId) && founderId > 0 ? await loadFounder(founderId) : null;
+  if (!founder) return { title: "Founder not found | YC Search" };
+  const role = founder.currentPosition ?? founder.title ?? "Founder";
+  const yc = founder.company.batch ? ` (YC ${founder.company.batch})` : "";
+  const description = metaDescription(
+    founder.summary ?? `${founder.fullName}, ${role} at ${founder.company.name}${yc}. ${founder.company.oneLiner ?? ""}`,
+  );
+  const canonical = `/founders/${founderId}`;
+  return {
+    title: `${founder.fullName}, ${role} at ${founder.company.name}${yc} | YC Search`,
+    description,
+    alternates: { canonical },
+    openGraph: { title: `${founder.fullName} – ${founder.company.name}`, description, url: canonical, type: "profile", siteName: "YC Search" },
+  };
+}
 
 export default async function FounderPage({
   params,
@@ -22,7 +45,7 @@ export default async function FounderPage({
   const founderId = Number(id);
   if (!Number.isInteger(founderId) || founderId <= 0) notFound();
 
-  const founder = await getFounderProfile(founderId);
+  const founder = await loadFounder(founderId);
   if (!founder) notFound();
 
   const backHref = returnTo && returnTo.startsWith("/") ? returnTo : `/companies/${founder.company.id}`;
@@ -39,6 +62,18 @@ export default async function FounderPage({
   return (
     <div className="mx-auto min-h-screen w-full max-w-[1100px] space-y-8 px-4 py-6 sm:px-6 lg:px-8">
       <DetailAnalytics kind="founder" id={founderId} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={jsonLd({
+          "@context": "https://schema.org",
+          "@type": "Person",
+          name: founder.fullName,
+          jobTitle: role,
+          worksFor: { "@type": "Organization", name: founder.company.name, url: founder.company.website ?? undefined },
+          sameAs: links.map((link) => link.url),
+          mainEntityOfPage: absoluteUrl(`/founders/${founderId}`),
+        })}
+      />
       <Button asChild type="button" variant="outline" className="rounded-full border-border/60 bg-background/60 backdrop-blur">
         <Link href={backHref}>
           <ArrowLeft className="size-4" />

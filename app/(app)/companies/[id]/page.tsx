@@ -1,6 +1,9 @@
 import { DetailAnalytics } from "../../../../components/providers/detail-analytics";
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
+import { SignUpButton } from "@clerk/nextjs";
+import { auth } from "@clerk/nextjs/server";
 import { notFound } from "next/navigation";
 import {
   ArrowLeft,
@@ -24,6 +27,8 @@ import { badgeStyleFor, nodeColorFor } from "../../../../lib/colors";
 import { buildCompanyLinks } from "../../../../lib/company-links";
 import { sourceBadgeTone, sourceLabel } from "../../../../lib/company-source";
 import { getCompanyDetail } from "../../../../lib/company-details";
+import { absoluteUrl, jsonLd, metaDescription } from "../../../../lib/site";
+import { facetHref, facetSlug, facetsOf } from "../../../../lib/directory";
 import {
   extractDescriptionFromMarkdown,
   extractImagesFromMarkdown,
@@ -33,6 +38,27 @@ import {
   SimilarCompaniesPanel,
   SimilarCompaniesSkeleton,
 } from "./similar-companies";
+
+// One database read shared by generateMetadata and the page.
+const loadCompany = cache(getCompanyDetail);
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const companyId = Number((await params).id);
+  const company = Number.isFinite(companyId) ? await loadCompany(companyId) : null;
+  if (!company) return { title: "Company not found | YC Search" };
+  const yc = company.batch ? ` (YC ${company.batch})` : "";
+  const summary = company.one_liner?.trim() || company.long_description?.trim() || "";
+  const description = metaDescription(
+    `${company.name}${yc}${summary ? `: ${summary}` : ""}. Founders, tech stack and similar companies on YC Search.`,
+  );
+  const canonical = `/companies/${companyId}`;
+  return {
+    title: `${company.name}${yc}${summary ? ` – ${metaDescription(summary, 70)}` : ""} | YC Search`,
+    description,
+    alternates: { canonical },
+    openGraph: { title: `${company.name}${yc}`, description, url: canonical, type: "website", siteName: "YC Search" },
+  };
+}
 
 export default async function CompanyPage({
   params,
@@ -50,10 +76,18 @@ export default async function CompanyPage({
 
   const safeReturnTo = returnTo && returnTo.startsWith("/") ? returnTo : "/dashboard";
 
-  const company = await getCompanyDetail(companyId);
+  const company = await loadCompany(companyId);
   if (!company) {
     notFound();
   }
+
+  // Profile pages are public. Text scraped from company and founder websites is
+  // their copy, not ours, so it is left out of the HTML served to signed-out visitors.
+  const signedIn = Boolean((await auth()).userId);
+  // Tags with too few companies have no list page, so only those with one are linked.
+  const tagPages = company.source_kind === "yc"
+    ? new Set((await facetsOf("tag")).map((facet) => facet.slug))
+    : new Set<string>();
 
   const quickLinks = buildCompanyLinks({
     website: company.website,
@@ -83,6 +117,20 @@ export default async function CompanyPage({
   return (
     <div className="mx-auto min-h-screen w-full max-w-[1280px] space-y-8 px-4 py-6 sm:px-6 lg:px-8">
       <DetailAnalytics kind="company" id={companyId} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={jsonLd({
+          "@context": "https://schema.org",
+          "@type": "Organization",
+          name: company.name,
+          url: company.website ?? undefined,
+          description: company.one_liner ?? company.long_description ?? undefined,
+          logo: company.small_logo_thumb_url ?? undefined,
+          location: company.all_locations ?? undefined,
+          sameAs: company.url ? [company.url] : undefined,
+          mainEntityOfPage: absoluteUrl(`/companies/${companyId}`),
+        })}
+      />
       <div className="flex items-center justify-between gap-4">
         <Button
           asChild
@@ -102,9 +150,9 @@ export default async function CompanyPage({
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="space-y-8">
-          <DescriptionSection description={description} tags={company.tags} />
+          <DescriptionSection description={description} tags={company.tags} tagPages={tagPages} />
 
-          {(company.content_markdown_crawl4ai || company.scrape_error_crawl4ai) ? (
+          {signedIn && (company.content_markdown_crawl4ai || company.scrape_error_crawl4ai) ? (
             <WebsiteSnapshotCard
               websiteUrl={company.website_url_crawl4ai ?? company.website}
               scrapedAt={company.scraped_at_crawl4ai}
@@ -116,7 +164,9 @@ export default async function CompanyPage({
           {hasYcProfileContent ? (
             <YcProfileSection
               founders={company.yc_profile_founders}
-              enrichedFounders={company.enriched_founders}
+              enrichedFounders={signedIn
+                ? company.enriched_founders
+                : company.enriched_founders.map((founder) => ({ ...founder, siteSnapshot: null }))}
               launches={company.yc_profile_launches}
               news={company.yc_profile_news_items}
               socials={company.yc_profile_socials}
@@ -142,10 +192,27 @@ export default async function CompanyPage({
             </CardHeader>
             <CardContent className="p-0">
               <div className="relative h-[540px] w-full border-t border-border/50">
-                <CompaniesForceGraphTab
-                  baseQueryString={`focusId=${companyId}&maxNodes=40&k=5`}
-                  returnToPath={`/companies/${companyId}`}
-                />
+                {signedIn ? (
+                  <CompaniesForceGraphTab
+                    baseQueryString={`focusId=${companyId}&maxNodes=40&k=5`}
+                    returnToPath={`/companies/${companyId}`}
+                  />
+                ) : (
+                  // The graph API stays behind sign-in, so a visitor from search sees the way in instead.
+                  <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
+                    <p className="max-w-sm text-sm text-muted-foreground">
+                      Sign up free to explore the map of companies like {company.name}.
+                    </p>
+                    <SignUpButton mode="modal">
+                      <button
+                        type="button"
+                        className="h-9 rounded-md bg-foreground px-4 text-sm font-medium text-background transition hover:bg-primary"
+                      >
+                        Explore the map
+                      </button>
+                    </SignUpButton>
+                  </div>
+                )}
               </div>
             </CardContent>
           </Card>
@@ -182,10 +249,12 @@ function Hero({
   company: CompanyDetail;
   quickLinks: ReturnType<typeof buildCompanyLinks>;
 }) {
-  const chips: Array<{ key: string; label: string; accent?: string }> = [];
-  if (company.batch) chips.push({ key: "batch", label: company.batch, accent: `batch:${company.batch}` });
+  const chips: Array<{ key: string; label: string; accent?: string; href?: string }> = [];
+  // Batch and industry chips link to their public list pages; only YC companies have those.
+  const isYc = company.source_kind === "yc";
+  if (company.batch) chips.push({ key: "batch", label: company.batch, accent: `batch:${company.batch}`, href: isYc ? facetHref("batch", company.batch) : undefined });
   if (company.stage) chips.push({ key: "stage", label: company.stage, accent: `stage:${company.stage}` });
-  if (company.industry) chips.push({ key: "industry", label: company.industry, accent: `ind:${company.industry}` });
+  if (company.industry) chips.push({ key: "industry", label: company.industry, accent: `ind:${company.industry}`, href: isYc && company.industry !== "Unspecified" ? facetHref("industry", company.industry) : undefined });
   if (company.status) chips.push({ key: "status", label: company.status, accent: `status:${company.status}` });
   chips.push({ key: "source", label: sourceLabel(company.source_kind), accent: sourceBadgeTone(company.source_kind) });
 
@@ -249,16 +318,23 @@ function Hero({
 
           {chips.length > 0 ? (
             <div className="mt-5 flex flex-wrap gap-2">
-              {chips.map((chip) => (
-                <Badge
-                  key={chip.key}
-                  variant="tinted"
-                  className="border"
-                  style={badgeStyleFor(chip.accent ?? chip.label)}
-                >
-                  {chip.label}
-                </Badge>
-              ))}
+              {chips.map((chip) => {
+                const badge = (
+                  <Badge
+                    key={chip.key}
+                    variant="tinted"
+                    className="border"
+                    style={badgeStyleFor(chip.accent ?? chip.label)}
+                  >
+                    {chip.label}
+                  </Badge>
+                );
+                return chip.href ? (
+                  <Link key={chip.key} href={chip.href} className="transition hover:opacity-80">
+                    {badge}
+                  </Link>
+                ) : badge;
+              })}
             </div>
           ) : null}
 
@@ -274,9 +350,11 @@ function Hero({
 function DescriptionSection({
   description,
   tags,
+  tagPages,
 }: {
   description: string;
   tags: string[];
+  tagPages: Set<string>;
 }) {
   if (!description && tags.length === 0) return null;
 
@@ -302,16 +380,23 @@ function DescriptionSection({
 
       {tags.length > 0 ? (
         <div className="flex flex-wrap gap-2 pt-2">
-          {tags.map((tag) => (
-            <Badge
-              key={`tag-${tag}`}
-              variant="tinted"
-              className="border"
-              style={badgeStyleFor(`tag:${tag}`)}
-            >
-              {tag}
-            </Badge>
-          ))}
+          {tags.map((tag) => {
+            const badge = (
+              <Badge
+                key={`tag-${tag}`}
+                variant="tinted"
+                className="border"
+                style={badgeStyleFor(`tag:${tag}`)}
+              >
+                {tag}
+              </Badge>
+            );
+            return tagPages.has(facetSlug(tag)) ? (
+              <Link key={`tag-${tag}`} href={facetHref("tag", tag)} className="transition hover:opacity-80">
+                {badge}
+              </Link>
+            ) : badge;
+          })}
         </div>
       ) : null}
     </section>

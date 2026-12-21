@@ -11,6 +11,9 @@ export function LandingFooter() {
           <p className="text-xs">Independent project. Not affiliated with Y Combinator. Built on public YC data.</p>
         </div>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <Link href="/batches" className="transition hover:text-foreground">Batches</Link>
+          <Link href="/industries" className="transition hover:text-foreground">Industries</Link>
+          <Link href="/tags" className="transition hover:text-foreground">Tags</Link>
           <Link href="/sign-in" className="transition hover:text-foreground">Sign in</Link>
           <Link href="/sign-up" className="transition hover:text-foreground">Sign up</Link>
           <a
