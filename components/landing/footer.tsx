@@ -14,6 +14,7 @@ export function LandingFooter() {
           <Link href="/batches" className="transition hover:text-foreground">Batches</Link>
           <Link href="/industries" className="transition hover:text-foreground">Industries</Link>
           <Link href="/tags" className="transition hover:text-foreground">Tags</Link>
+          <Link href="/stack" className="transition hover:text-foreground">Tech stack</Link>
           <Link href="/sign-in" className="transition hover:text-foreground">Sign in</Link>
           <Link href="/sign-up" className="transition hover:text-foreground">Sign up</Link>
           <a
