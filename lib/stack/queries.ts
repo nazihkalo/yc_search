@@ -7,6 +7,7 @@ import { buildFoundingChart, type YearRow } from "./founding-years";
 import { HOST_OF, sameBusinessDomains } from "./domains";
 import { GAP_MIN_COMPANIES, generationYears, type GapVendor, type Generations } from "./explore";
 import { PAIR_MIN_SHARED, type PairedVendor } from "./pairing";
+import { OVERLAP_MIN_SHARED, OVERLAP_MIN_TOOLS, rankOverlap, type OverlapCandidate } from "./overlap";
 
 // Page queries read stack_slugs, which the site creates itself if no worker has migrated yet.
 type Params = Parameters<typeof rawQuery>[1];
@@ -417,4 +418,44 @@ export async function getPairing(vendorId: number) {
       JOIN vendors v ON v.id = b.vendor_id WHERE v.stack_category IS NOT NULL GROUP BY v.id HAVING COUNT(DISTINCT b.company_id) >= @min`, { vendorId, min: PAIR_MIN_SHARED }),
   ]);
   return { customers: customers?.n ?? 0, paired };
+}
+
+export type OverlapTool = { id: number; name: string; slug: string | null; domain: string | null };
+export type OverlapCompany = CompanyRef & { shared: number; total: number; tools: OverlapTool[] };
+
+/**
+ * The companies whose categorised tools overlap most with this company's, each with the tools in common, least widely used first.
+ * Null when the company has too few tools for an overlap to mean anything, or nothing comes close.
+ */
+export async function getStackOverlap(companyId: number, limit = 8): Promise<{ tools: number; companies: OverlapCompany[] } | null> {
+  // A tool's weight is the log of how rare it is: one used by every company adds nothing, one used by ten adds a lot.
+  const rows = await query<{ id: string | null; shared: number; total: number; shared_weight: number; total_weight: number }>(`
+    WITH pairs AS MATERIALIZED (SELECT DISTINCT e.company_id, e.vendor_id FROM stack_edges e JOIN vendors v ON v.id = e.vendor_id WHERE v.stack_category IS NOT NULL),
+      weight AS MATERIALIZED (SELECT vendor_id, LN((SELECT COUNT(DISTINCT company_id) FROM pairs)::float / COUNT(*)) AS w FROM pairs GROUP BY 1),
+      weighted AS MATERIALIZED (SELECT p.company_id, p.vendor_id, w.w FROM pairs p JOIN weight w USING (vendor_id)),
+      own AS MATERIALIZED (SELECT vendor_id, w FROM weighted WHERE company_id = @companyId),
+      cand AS MATERIALIZED (SELECT p.company_id, COUNT(*)::int AS shared, SUM(o.w)::float AS shared_weight FROM weighted p JOIN own o USING (vendor_id)
+        WHERE p.company_id <> @companyId GROUP BY 1 HAVING COUNT(*) >= @minShared)
+    SELECT NULL::bigint AS id, 0 AS shared, COUNT(*)::int AS total, 0::float AS shared_weight, COALESCE(SUM(w), 0)::float AS total_weight FROM own
+    UNION ALL SELECT cand.company_id, cand.shared, COUNT(*)::int, cand.shared_weight, SUM(p.w)::float FROM weighted p JOIN cand USING (company_id) GROUP BY cand.company_id, cand.shared, cand.shared_weight`,
+  { companyId, minShared: OVERLAP_MIN_SHARED });
+  const own = rows.find((row) => row.id === null);
+  if (!own || own.total < OVERLAP_MIN_TOOLS) return null;
+  const candidates = rows.flatMap((row): OverlapCandidate[] => row.id === null ? [] : [{ id: Number(row.id), shared: row.shared, total: row.total, sharedWeight: row.shared_weight, totalWeight: row.total_weight }]);
+  const ranked = rankOverlap(candidates, { tools: own.total, weight: own.total_weight }, limit);
+  if (!ranked.length) return null;
+  const ids = inList("c", ranked.map((row) => row.id));
+  const [companies, tools] = await Promise.all([
+    getCompanies(ranked.map((row) => row.id)),
+    query<OverlapTool & { company_id: string }>(`
+      SELECT DISTINCT b.company_id, v.id::int AS id, ${V_NAME} AS name, ${V_SLUG}, v.domain, used.companies
+      FROM stack_edges a JOIN stack_edges b ON b.vendor_id = a.vendor_id JOIN vendors v ON v.id = a.vendor_id
+      JOIN (SELECT vendor_id, COUNT(DISTINCT company_id)::int AS companies FROM stack_edges WHERE vendor_id IN (SELECT vendor_id FROM stack_edges WHERE company_id = @companyId) GROUP BY 1) used ON used.vendor_id = v.id
+      WHERE a.company_id = @companyId AND b.company_id IN (${ids.sql}) AND v.stack_category IS NOT NULL ORDER BY used.companies, name`, { ...ids.params, companyId }),
+  ]);
+  return { tools: own.total, companies: ranked.flatMap((row): OverlapCompany[] => {
+    const company = companies.find((item) => item.id === row.id);
+    return company ? [{ ...company, shared: row.shared, total: row.total,
+      tools: tools.filter((tool) => Number(tool.company_id) === row.id).map(({ id, name, slug, domain }) => ({ id, name, slug, domain })) }] : [];
+  }) };
 }
