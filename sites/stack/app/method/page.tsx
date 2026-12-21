@@ -26,6 +26,8 @@ export default async function MethodPage() {
         <tbody>{held.map((row) => <tr key={row.resolution}><th scope="row">{HELD[row.resolution] ?? row.resolution}</th><td>{n(row.n)}</td></tr>)}</tbody></table>
       <h2>How the index grows</h2>
       <p>Every company with a known stack is also checked as a vendor: if it publishes its own customers, those are read too, and a customer named by two vendors is added to the index. Each pass can therefore reach companies that no list mentions.</p>
+      <h2>How lists are followed over time</h2>
+      <p>Subprocessor pages change as companies add and drop vendors. Archived copies of those pages since 2020 come from the Internet Archive’s Wayback Machine, one per quarter at most, and are read with the same extractor as today’s pages. Where two copies list the same vendors, the copies between them are assumed to as well, so a vendor added and dropped again in between can be missed. A copy with fewer than three vendors, or a long table that yields few, is treated as unreadable and not counted. Only companies that publish a subprocessor list are included, which leans toward larger and more regulated companies.</p>
       <h2>How sectors are assigned</h2>
       <p>A company’s sector comes from Y Combinator’s own labels where they exist, and otherwise from keywords in the company’s description of itself. A company that sells a tool tracked here is also grouped with the other vendors of that tool. Keyword rules misfile some companies, and a company with no description has no sector.</p>
       <h2>What the counts do not show</h2>

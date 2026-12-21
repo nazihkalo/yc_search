@@ -543,6 +543,10 @@ export function getVendorCandidateRejectionReason(value: string) {
   if (/^(about|all|blog|blog and podcasts|careers|company|compliance and ethics|cross industry solutions|customers|data \+ ai summit.*|discover|dive deep|events|faq|get help|integrations and data|learn|learning|migration [&+a-z ]*deployment|open source|overview|partners|platform|press|pricing|privacy|product|resources|security|security and trust|show|solutions|solution accelerators|subprocessors|all subprocessors|terms|updates|view all|why\b.*|more information|next|previous|filter by|results per page|us|usa|uk|eu)$/i.test(cleaned)) {
     return "navigation_or_heading";
   }
+  // Column headings of subprocessor tables ("Entity Name", "Name of the sub-processor") and the "IT" purpose label.
+  if (/^(entity( name)?|(sub-?processors?|vendor|provider|service)( name| entity)?|name of (the )?(sub-?processor|entity|vendor|provider)|third[- ]party (sub-?processors?|vendors?)|it|it services)$/i.test(cleaned)) {
+    return "table_header";
+  }
   if (/^(cloud infrastructure|cloud|billing|security|traffic routing|traffic|user support|analytics|email|fraud|web search|text to speech|text-to-speech|speech-to-text|machine translation|content moderation|fedramp)$/i.test(cleaned)) {
     return "service_or_category_label";
   }

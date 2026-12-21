@@ -196,6 +196,29 @@ CREATE TABLE IF NOT EXISTS stack_company_domains (
   decided_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Archived copies of companies' subprocessor pages (Wayback Machine), read with the
+-- same extractor as today's pages; see lib/stack/history.ts. A copy that is not
+-- reliable (too few vendors, or a table the extractor misread) is kept but not counted.
+CREATE TABLE IF NOT EXISTS stack_history_snapshots (
+  id BIGSERIAL PRIMARY KEY,
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  page_url TEXT NOT NULL,
+  captured_at TIMESTAMPTZ NOT NULL,
+  vendors INTEGER NOT NULL,
+  table_rows INTEGER,
+  reliable BOOLEAN NOT NULL,
+  source TEXT NOT NULL DEFAULT 'wayback',
+  loaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (page_url, captured_at)
+);
+CREATE INDEX IF NOT EXISTS idx_stack_history_snapshots_company ON stack_history_snapshots(company_id, captured_at);
+CREATE TABLE IF NOT EXISTS stack_history_vendors (
+  snapshot_id BIGINT NOT NULL REFERENCES stack_history_snapshots(id) ON DELETE CASCADE,
+  vendor_id BIGINT NOT NULL REFERENCES vendors(id) ON DELETE CASCADE,
+  PRIMARY KEY (snapshot_id, vendor_id)
+);
+CREATE INDEX IF NOT EXISTS idx_stack_history_vendors_vendor ON stack_history_vendors(vendor_id);
+
 CREATE OR REPLACE VIEW stack_edges AS
   SELECT COALESCE(l.target_id, cv.company_id) AS company_id, COALESCE(v.stack_merged_into, cv.vendor_id) AS vendor_id, cv.relationship_type AS kind, cv.confidence,
     cv.evidence_url, cv.evidence_snippet AS evidence_text,
