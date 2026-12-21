@@ -4,7 +4,8 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 
 import { ABSENCE_NOTE, evidenceSentence, lastSeen, reachSentence, topicAnswer, topicQuestion } from "../../../../../../lib/stack/article";
-import { categoryById, countStackCompanies, getCompaniesUsing, getCompany, getReach, getVendors, resolveAddress } from "../../../../../../lib/stack/queries";
+import { categoryById, getCompaniesUsing, getCompany, resolveAddress } from "../../../../../../lib/stack/queries";
+import { countStackCompanies, getReach, getVendors } from "../../../../cached";
 import { coveringTopic, topicBySlug, topicForCategory, topicsForCategories } from "../../../../../../lib/stack/topics";
 import { SITE_URL } from "../../../../brand";
 import { EvidenceLinks } from "../../../../components/evidence";

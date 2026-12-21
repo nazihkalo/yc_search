@@ -1,0 +1,43 @@
+import { unstable_cache } from "next/cache";
+
+import * as q from "../../lib/stack/queries";
+
+// Pages that aggregate the whole graph read through here. Each result is kept for
+// CACHE_SECONDS and refreshed in the background after that, so a busy database
+// delays one refresh instead of every visitor and crawler. The data cache stores
+// JSON, so Maps and Dates are rebuilt on the way out.
+// Kept in the site, not lib/stack: the worker imports lib/stack outside Next.
+const CACHE_SECONDS = 600;
+const cached = <A extends unknown[], R>(key: string, load: (...args: A) => Promise<R>) =>
+  unstable_cache(load, [`stack-${key}-v1`], { revalidate: CACHE_SECONDS });
+
+export const getCohorts = cached("cohorts", q.getCohorts);
+export const getVendors = cached("vendors", (cohort: string, category: string | null = null) => q.getVendors(cohort, category));
+export const getMostDocumented = cached("most-documented", q.getMostDocumented);
+export const countStackCompanies = cached("company-count", q.countStackCompanies);
+export const getFoundingYears = cached("founding-years", q.getFoundingYears);
+
+const categoryCounts = cached("category-counts", async () => [...(await q.getCategoryCounts())]);
+export const getCategoryCounts = async () => new Map(await categoryCounts());
+
+const vendorExamples = cached("vendor-examples", async (cohort: string, category: string, perVendor: number) => [...(await q.getVendorExamples(cohort, category, perVendor))]);
+export const getVendorExamples = async (cohort: string, category: string, perVendor: number) => new Map(await vendorExamples(cohort, category, perVendor));
+
+const allReach = cached("reach", q.getAllReach);
+export async function getReach(vendorIds: number[]) {
+  const wanted = new Set(vendorIds);
+  return new Map((await allReach()).filter((row) => wanted.has(row.id)).map(({ id, ...reach }) => [id, reach]));
+}
+
+const coverage = cached("coverage", q.getCoverage);
+export async function getCoverage() {
+  const result = await coverage();
+  return { ...result, totals: { ...result.totals, latest: result.totals.latest ? new Date(result.totals.latest) : null } };
+}
+
+const sitemapRows = cached("sitemap-rows", q.getSitemapRows);
+export async function getSitemapRows() {
+  const { companies, vendors, categories } = await sitemapRows();
+  const dated = <T extends { updated: Date | string }>(rows: T[]) => rows.map((row) => ({ ...row, updated: new Date(row.updated) }));
+  return { companies: dated(companies), vendors: dated(vendors), categories: dated(categories) };
+}

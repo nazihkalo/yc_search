@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   openGraph: { siteName: BRAND.name, type: "website" },
   twitter: { card: "summary_large_image" },
   title: { default: `${BRAND.name}: ${BRAND.tagline.toLowerCase()}`, template: `%s | ${BRAND.name}` },
-  description: "The databases, models, infrastructure and tools used by leading AI and technology companies, with a public source for every entry.",
+  description: BRAND.description,
 };
 export const viewport: Viewport = { themeColor: [{ media: "(prefers-color-scheme: light)", color: "#ffffff" }, { media: "(prefers-color-scheme: dark)", color: "#121412" }] };
 

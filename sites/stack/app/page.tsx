@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { STACK_CATEGORIES } from "../../../lib/stack/providers";
-import { getCohorts, getMostDocumented, getVendors, validCohort, type VendorRow } from "../../../lib/stack/queries";
+import { validCohort, type VendorRow } from "../../../lib/stack/queries";
+import { getCohorts, getMostDocumented, getVendors } from "../cached";
 import { Cohorts } from "../components/cohorts";
+import { JsonLd, siteData } from "../components/json-ld";
 import { Logo } from "../components/logo";
 import { groupAnchor, Rail } from "../components/rail";
-import { BRAND } from "../brand";
+import { BRAND, SITE_URL } from "../brand";
 import { companyHref, hostOf, plural, vendorHref, withCohort } from "../links";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +28,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
 
   return (
     <>
+      <JsonLd data={siteData({ name: BRAND.name, url: SITE_URL, description: BRAND.description })} />
       <section className="intro">
         <h1>{heading}</h1>
         <p>{plural(total, "company", "companies")} and {plural(vendors.length, "tool")}. Sources are subprocessor lists, customer stories and vendors’ customer pages.</p>

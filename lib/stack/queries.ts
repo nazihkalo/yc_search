@@ -207,17 +207,14 @@ export async function countStackCompanies() {
   return (await queryOne<{ n: number }>("SELECT COUNT(DISTINCT company_id)::int AS n FROM stack_edges"))?.n ?? 0;
 }
 
-/** For each vendor: companies using it, and its rank among vendors of its category. */
-export async function getReach(vendorIds: number[]) {
-  if (!vendorIds.length) return new Map<number, { companies: number; rank: number; of: number }>();
-  const ids = inList("v", vendorIds);
-  const rows = await query<{ id: number; companies: number; rank: number; of: number }>(`
-    SELECT * FROM (
-      SELECT id, companies, RANK() OVER (PARTITION BY category ORDER BY companies DESC)::int AS rank, COUNT(*) OVER (PARTITION BY category)::int AS "of"
-      FROM (SELECT v.id::int AS id, v.stack_category AS category, COUNT(DISTINCT e.company_id)::int AS companies
-            FROM stack_edges e JOIN vendors v ON v.id = e.vendor_id GROUP BY v.id) counts) ranked
-    WHERE id IN (${ids.sql})`, ids.params);
-  return new Map(rows.map((row) => [row.id, { companies: row.companies, rank: row.rank, of: row.of }]));
+export type Reach = { id: number; companies: number; rank: number; of: number };
+const REACH = `SELECT id, companies, RANK() OVER (PARTITION BY category ORDER BY companies DESC)::int AS rank, COUNT(*) OVER (PARTITION BY category)::int AS "of"
+  FROM (SELECT v.id::int AS id, v.stack_category AS category, COUNT(DISTINCT e.company_id)::int AS companies
+        FROM stack_edges e JOIN vendors v ON v.id = e.vendor_id GROUP BY v.id) counts`;
+
+/** For each vendor: companies using it, and its rank among vendors of its category. One scan of every vendor, so a cache can hold it for all pages. */
+export async function getAllReach() {
+  return query<Reach>(REACH);
 }
 
 /** Other companies using any of these vendors, most overlap first. */

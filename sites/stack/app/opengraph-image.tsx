@@ -1,4 +1,4 @@
-import { getVendors } from "../../../lib/stack/queries";
+import { getVendors } from "../cached";
 import { BRAND } from "../brand";
 import { OG_SIZE, shareImage } from "../og";
 import { plural } from "../links";

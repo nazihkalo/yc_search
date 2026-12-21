@@ -1,4 +1,4 @@
-import { getSitemapRows } from "../../lib/stack/queries";
+import { getSitemapRows } from "./cached";
 import { STACK_CATEGORIES } from "../../lib/stack/providers";
 import { topicsForCategories } from "../../lib/stack/topics";
 import { SITE_URL } from "./brand";
