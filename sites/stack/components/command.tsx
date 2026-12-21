@@ -5,6 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } fro
 
 import type { SearchHit } from "../../../lib/stack/queries";
 import { companyHref, hostOf, plural, vendorHref } from "../links";
+import { track } from "./analytics";
 import { Logo } from "./logo";
 
 type Scope = "all" | "vendor" | "company" | "category" | "sector";
@@ -28,13 +29,17 @@ export function Command({ categories, sectors }: { categories: { id: string; lab
   const remote = scope === "all" || scope === "vendor" || scope === "company";
   const key = `${scope}:${term}`;
 
-  const show = () => { if (!dialog.current?.open) { dialog.current?.showModal(); input.current?.select(); } };
+  const show = (via: "keyboard" | "button") => {
+    if (dialog.current?.open) return;
+    dialog.current?.showModal(); input.current?.select();
+    track("search_opened", { surface: "command", via });
+  };
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const typing = event.target instanceof HTMLElement && (event.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName));
       if ((event.key === "k" && (event.metaKey || event.ctrlKey)) || (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey && !event.altKey)) {
         event.preventDefault();
-        if (dialog.current?.open && event.key === "k") dialog.current.close(); else show();
+        if (dialog.current?.open && event.key === "k") dialog.current.close(); else show("keyboard");
       }
     };
     document.addEventListener("keydown", onKey);
@@ -48,8 +53,11 @@ export function Command({ categories, sectors }: { categories: { id: string; lab
       try {
         const response = await fetch(`/api/search?q=${encodeURIComponent(term)}${scope === "all" ? "" : `&type=${scope}`}`, { signal: controller.signal });
         if (!response.ok) throw new Error("Search failed");
-        setResult({ key, hits: await response.json(), failed: false });
-      } catch { if (!controller.signal.aborted) setResult({ key, hits: [], failed: true }); }
+        const hits: SearchHit[] = await response.json();
+        setResult({ key, hits, failed: false });
+        // Counts and lengths only: what someone typed is never sent.
+        if (!hits.length) track("search_no_results", { surface: "command", scope, query_length: term.length });
+      } catch { if (!controller.signal.aborted) { setResult({ key, hits: [], failed: true }); track("search_failed", { surface: "command", scope }); } }
     }, 140);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [term, scope, remote, key]);
@@ -73,6 +81,7 @@ export function Command({ categories, sectors }: { categories: { id: string; lab
   const at = Math.min(active, Math.max(items.length - 1, 0));
   const go = (item: Item | undefined) => {
     if (!item) return;
+    track("search_result_opened", { surface: "command", scope, kind: item.kind, result_href: item.href, position: items.indexOf(item), query_length: term.length });
     dialog.current?.close();
     router.push(item.href);
   };
@@ -83,7 +92,7 @@ export function Command({ categories, sectors }: { categories: { id: string; lab
 
   return (
     <>
-      <button type="button" className="search-open" onClick={show} aria-keyshortcuts={mac ? "Meta+K" : "Control+K"}>
+      <button type="button" className="search-open" onClick={() => show("button")} aria-keyshortcuts={mac ? "Meta+K" : "Control+K"}>
         <span>Search tools, companies, categories</span><kbd>{mac ? "⌘K" : "Ctrl K"}</kbd>
       </button>
       <dialog ref={dialog} className="command" aria-label="Search" onClose={() => { setText(""); setScope("all"); setActive(0); }}

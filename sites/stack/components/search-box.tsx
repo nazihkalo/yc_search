@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import type { SearchHit } from "../../../lib/stack/queries";
 import { companyHref, companyToken, hostOf, plural, vendorHref } from "../links";
+import { track } from "./analytics";
 import { Logo } from "./logo";
 
 /** An inline search, used as the company picker on the compare page when `compareWith` holds the current selection. */
@@ -26,9 +27,11 @@ export function SearchBox({ compareWith }: { compareWith?: string[] }) {
       try {
         const response = await fetch(`/api/search?q=${encodeURIComponent(term)}${picking ? "&type=company" : ""}`, { signal: controller.signal });
         if (!response.ok) throw new Error("Search failed");
-        setResult({ term, hits: await response.json(), failed: false });
+        const hits: SearchHit[] = await response.json();
+        setResult({ term, hits, failed: false });
         setActive(0);
-      } catch { if (!controller.signal.aborted) setResult({ term, hits: [], failed: true }); }
+        if (!hits.length) track("search_no_results", { surface: picking ? "compare" : "inline", query_length: term.length });
+      } catch { if (!controller.signal.aborted) { setResult({ term, hits: [], failed: true }); track("search_failed", { surface: picking ? "compare" : "inline" }); } }
     }, 140);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [term, picking]);
@@ -36,6 +39,7 @@ export function SearchBox({ compareWith }: { compareWith?: string[] }) {
   const hits = (result?.hits ?? []).filter((hit) => !picking || hit.type === "company");
   const go = (hit: SearchHit | undefined) => {
     if (!hit) return;
+    track(picking ? "compare_company_added" : "search_result_opened", { surface: picking ? "compare" : "inline", kind: hit.type, position: hits.indexOf(hit), query_length: term.length, ...(picking ? { compare_count: compareWith.length + 1 } : {}) });
     setOpen(false); setText(""); setResult(null);
     if (picking) {
       const params = new URLSearchParams();

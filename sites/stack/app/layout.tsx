@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { STACK_CATEGORIES } from "../../../lib/stack/providers";
 import { SECTORS } from "../../../lib/stack/sectors";
+import { Analytics } from "../components/analytics";
 import { Command } from "../components/command";
 import { Mark } from "../components/mark";
 import { BRAND, SITE_URL } from "../brand";
@@ -37,6 +38,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <footer className="foot">
           <p>Counts reflect public evidence, not market share. <Link href="/method">How this is collected</Link></p>
         </footer>
+        <Analytics projectKey={process.env.POSTHOG_PROJECT_KEY || ""} host={process.env.POSTHOG_HOST || "https://us.i.posthog.com"} />
       </body>
     </html>
   );

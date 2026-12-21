@@ -85,6 +85,23 @@ On Railway the two services are deployed without a per-service start command: ea
 
 No cron is needed: the worker schedules its own recurring jobs. The Dockerfile builds both Next apps. The worker logs a `stack_health` line every five minutes; alert on `failing` rising or `oldest_ready_seconds` growing past a day.
 
+## Visit analytics
+
+The site sends anonymous visit events to PostHog when the `stack-site` service has `POSTHOG_PROJECT_KEY` (and optionally `POSTHOG_HOST`, default `https://us.i.posthog.com`). Without a key nothing loads. The key is read at build time too, so redeploy after setting it. Code: `sites/stack/components/analytics.tsx`, helpers in `sites/stack/analytics.ts`.
+
+Every event carries `site=whatcompaniesuse`, `page_type` (home, category, vendor, company, compare, method, other), `page_path`, and `cohort` when a list or sector filter is set. Events from anywhere but whatcompaniesuse.com, or from a development build, carry `is_test=true`; exclude them.
+
+| Event | Meaning |
+| --- | --- |
+| `$pageview`, `$pageleave` | Page visits, including in-app navigation and cohort changes. Include the referring domain, search engine and UTM tags of the visit. |
+| `search_opened` | The search dialog opened, `via` keyboard or button. |
+| `search_result_opened` | A result picked from search, with `surface` (command or inline), `kind`, `position` and `query_length`. |
+| `search_no_results`, `search_failed` | A completed search request with no hits, or a failed one. Fired per request while typing, so count people, not events. |
+| `compare_company_added` | A company added from the compare page picker, with `compare_count`. |
+| `outbound_clicked` | A link off the site, with its `domain`; `source_link=true` for evidence sources. |
+
+What is not collected: search text, full URLs, query strings, full referrer URLs, cookies (identity is kept in localStorage), person profiles, autocapture, session replay and heatmaps. PostHog adds approximate location from the IP address.
+
 ## Adding vendors and sources
 
 - A vendor, without a deploy: `npm run stack:vendors -- add --name= --domain= --category=`. A probe finds its customer page and story prefix, then crawling starts. Pass `--url` and `--prefix` to skip the probe.
