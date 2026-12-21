@@ -17,6 +17,7 @@ export default async function MethodPage() {
     <article className="prose">
       <h1>Method</h1>
       <p>{n(totals.edges)} company and tool pairs across {n(totals.companies)} companies and {n(totals.vendors)} tools.{totals.latest ? ` Last updated ${totals.latest.toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" })}.` : ""}</p>
+      {totals.uncategorised ? <p>Another {n(totals.uncategorised)} names read from the same pages are not yet sorted into a category. Some are not tools at all (a service, a team or a stray phrase). Their pairs are counted above, but they are not counted or listed as tools until they are categorised.</p> : null}
       <h2>Where the evidence comes from</h2>
       <p>Companies disclose vendors on their subprocessor, security and privacy pages. Vendors publish customers on their own sites; {crawled} vendor sites are crawled. Each pair links to the page that supports it.</p>
       <table className="ledger"><thead><tr><th scope="col">Evidence</th><th scope="col">Pairs</th></tr></thead>

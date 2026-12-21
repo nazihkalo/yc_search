@@ -36,7 +36,8 @@ export async function getReach(vendorIds: number[]) {
   return new Map((await allReach()).filter((row) => wanted.has(row.id)).map(({ id, ...reach }) => [id, reach]));
 }
 
-const coverage = cached("coverage", q.getCoverage);
+// Renamed when the totals split categorised tools from other names, so no older entry is read back.
+const coverage = cached("coverage-2", q.getCoverage);
 export async function getCoverage() {
   const result = await coverage();
   return { ...result, totals: { ...result.totals, latest: result.totals.latest ? new Date(result.totals.latest) : null } };
