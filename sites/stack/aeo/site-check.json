@@ -1,0 +1,394 @@
+{
+  "domain": "whatcompaniesuse.com",
+  "homepage": {
+    "status": 200,
+    "final_url": "https://whatcompaniesuse.com/",
+    "raw_html_text_chars": 7114,
+    "schema_types": [],
+    "canonical": "https://whatcompaniesuse.com"
+  },
+  "robots_txt": {
+    "status": 200,
+    "paths_checked": [
+      "/",
+      "/blog/",
+      "/docs/",
+      "/pricing"
+    ],
+    "blocked_paths": {}
+  },
+  "crawler_fetch": {
+    "OAI-SearchBot": {
+      "status": 200,
+      "challenged": false
+    },
+    "ChatGPT-User": {
+      "status": 200,
+      "challenged": false
+    },
+    "GPTBot": {
+      "status": 200,
+      "challenged": false
+    },
+    "PerplexityBot": {
+      "status": 200,
+      "challenged": false
+    },
+    "Perplexity-User": {
+      "status": 200,
+      "challenged": false
+    },
+    "ClaudeBot": {
+      "status": 200,
+      "challenged": false
+    },
+    "Claude-User": {
+      "status": 200,
+      "challenged": false
+    },
+    "Googlebot": {
+      "status": 200,
+      "challenged": false
+    },
+    "Bingbot": {
+      "status": 200,
+      "challenged": false
+    },
+    "Meta-ExternalAgent": {
+      "status": 200,
+      "challenged": false
+    },
+    "Amazonbot": {
+      "status": 200,
+      "challenged": false
+    },
+    "DuckAssistBot": {
+      "status": 200,
+      "challenged": false
+    },
+    "MistralAI-User": {
+      "status": 200,
+      "challenged": false
+    }
+  },
+  "crawler_fetch_caveat": "The CDN test sends each crawler's user agent from your own IP address. Cloudflare and other CDNs verify real bots by their IP addresses, so this can be wrong both ways: a CDN may block the fake bot while letting the real one in (common for Googlebot and Bingbot), or let the fake one in while blocking the real one. Confirm a block in the CDN's bot settings or server logs before fixing it.",
+  "llms_txt": {
+    "status": 404,
+    "present": false,
+    "lines": 0
+  },
+  "pricing_page": {
+    "url": "https://whatcompaniesuse.com/pricing",
+    "status": 404,
+    "raw_html_text_chars": 0,
+    "prices_in_raw_html": []
+  },
+  "sitemap": {
+    "sitemaps_found": [
+      "https://whatcompaniesuse.com/sitemap.xml",
+      "https://whatcompaniesuse.com/sitemaps/0.xml",
+      "https://whatcompaniesuse.com/sitemaps/1.xml",
+      "https://whatcompaniesuse.com/sitemaps/2.xml",
+      "https://whatcompaniesuse.com/sitemaps/3.xml",
+      "https://whatcompaniesuse.com/sitemaps/4.xml",
+      "https://whatcompaniesuse.com/sitemaps/5.xml",
+      "https://whatcompaniesuse.com/sitemaps/6.xml"
+    ],
+    "fetch_errors": [],
+    "urls_counted": 66280,
+    "urls_with_lastmod": 66278,
+    "newest_lastmod": "2026-12-21",
+    "distinct_lastmod_dates": 20,
+    "note": "counted from up to 8 sitemap files"
+  },
+  "subdomain_robots_txt": {},
+  "crawl": [
+    {
+      "url": "https://whatcompaniesuse.com/",
+      "status": 200,
+      "text_chars": 7114,
+      "canonical": "https://whatcompaniesuse.com",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/pricing",
+      "status": 404,
+      "text_chars": 0,
+      "canonical": null,
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/vendor/guide",
+      "status": 200,
+      "text_chars": 3819,
+      "canonical": "https://whatcompaniesuse.com/vendor/guide",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/category/product-analytics-cdp-event-infrastructure",
+      "status": 200,
+      "text_chars": 12841,
+      "canonical": "https://whatcompaniesuse.com/category/product-analytics-cdp-event-infrastructure",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/vendor/customer-io",
+      "status": 200,
+      "text_chars": 13384,
+      "canonical": "https://whatcompaniesuse.com/vendor/customer-io",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/vendor/product-fruits",
+      "status": 200,
+      "text_chars": 2946,
+      "canonical": "https://whatcompaniesuse.com/vendor/product-fruits",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/vendor/product-school",
+      "status": 200,
+      "text_chars": 3532,
+      "canonical": "https://whatcompaniesuse.com/vendor/product-school",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/vendor/customer-dynamics",
+      "status": 200,
+      "text_chars": 2111,
+      "canonical": "https://whatcompaniesuse.com/vendor/customer-dynamics",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/vendor/crunched-vs-claude",
+      "status": 200,
+      "text_chars": 30493,
+      "canonical": "https://whatcompaniesuse.com/vendor/crunched-vs-claude",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/method",
+      "status": 200,
+      "text_chars": 19851,
+      "canonical": null,
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/vendor/kp",
+      "status": 200,
+      "text_chars": 2131,
+      "canonical": "https://whatcompaniesuse.com/vendor/kp",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/category/aeo",
+      "status": 200,
+      "text_chars": 4391,
+      "canonical": "https://whatcompaniesuse.com/category/aeo",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/vendor/s3",
+      "status": 200,
+      "text_chars": 2051,
+      "canonical": "https://whatcompaniesuse.com/vendor/s3",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/category/crm",
+      "status": 200,
+      "text_chars": 6559,
+      "canonical": "https://whatcompaniesuse.com/category/crm",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/vendor/12",
+      "status": 200,
+      "text_chars": 2042,
+      "canonical": "https://whatcompaniesuse.com/vendor/12",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/category/fpa",
+      "status": 200,
+      "text_chars": 4601,
+      "canonical": "https://whatcompaniesuse.com/category/fpa",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/vendor/it",
+      "status": 200,
+      "text_chars": 1811,
+      "canonical": "https://whatcompaniesuse.com/vendor/it",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/category/seo",
+      "status": 200,
+      "text_chars": 3147,
+      "canonical": "https://whatcompaniesuse.com/category/seo",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/vendor/qu",
+      "status": 200,
+      "text_chars": 2329,
+      "canonical": "https://whatcompaniesuse.com/vendor/qu",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/category/cloud",
+      "status": 200,
+      "text_chars": 12418,
+      "canonical": "https://whatcompaniesuse.com/category/cloud",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/vendor/q4",
+      "status": 200,
+      "text_chars": 2072,
+      "canonical": "https://whatcompaniesuse.com/vendor/q4",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/category/app-db",
+      "status": 200,
+      "text_chars": 5055,
+      "canonical": "https://whatcompaniesuse.com/category/app-db",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/vendor/cm",
+      "status": 200,
+      "text_chars": 2179,
+      "canonical": "https://whatcompaniesuse.com/vendor/cm",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/category/devops",
+      "status": 200,
+      "text_chars": 4913,
+      "canonical": "https://whatcompaniesuse.com/category/devops",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/vendor/mx",
+      "status": 200,
+      "text_chars": 1979,
+      "canonical": "https://whatcompaniesuse.com/vendor/mx",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/category/llmops",
+      "status": 200,
+      "text_chars": 4584,
+      "canonical": "https://whatcompaniesuse.com/category/llmops",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/vendor/0x",
+      "status": 200,
+      "text_chars": 2957,
+      "canonical": "https://whatcompaniesuse.com/vendor/0x",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/category/neocloud",
+      "status": 200,
+      "text_chars": 4603,
+      "canonical": "https://whatcompaniesuse.com/category/neocloud",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/vendor/h1",
+      "status": 200,
+      "text_chars": 2882,
+      "canonical": "https://whatcompaniesuse.com/vendor/h1",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/category/paid-ads",
+      "status": 200,
+      "text_chars": 3120,
+      "canonical": "https://whatcompaniesuse.com/category/paid-ads",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/vendor/exa",
+      "status": 200,
+      "text_chars": 10592,
+      "canonical": "https://whatcompaniesuse.com/vendor/exa",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/category/payments",
+      "status": 200,
+      "text_chars": 8607,
+      "canonical": "https://whatcompaniesuse.com/category/payments",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/vendor/ory",
+      "status": 200,
+      "text_chars": 4021,
+      "canonical": "https://whatcompaniesuse.com/vendor/ory",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/category/pipelines",
+      "status": 200,
+      "text_chars": 4710,
+      "canonical": "https://whatcompaniesuse.com/category/pipelines",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/vendor/orb",
+      "status": 200,
+      "text_chars": 9279,
+      "canonical": "https://whatcompaniesuse.com/vendor/orb",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/category/workflows",
+      "status": 200,
+      "text_chars": 4192,
+      "canonical": "https://whatcompaniesuse.com/category/workflows",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/vendor/ibm",
+      "status": 200,
+      "text_chars": 35331,
+      "canonical": "https://whatcompaniesuse.com/vendor/ibm",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/category/compliance",
+      "status": 200,
+      "text_chars": 12561,
+      "canonical": "https://whatcompaniesuse.com/category/compliance",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/vendor/box",
+      "status": 200,
+      "text_chars": 6310,
+      "canonical": "https://whatcompaniesuse.com/vendor/box",
+      "noindex": false
+    },
+    {
+      "url": "https://whatcompaniesuse.com/category/agent-tools",
+      "status": 200,
+      "text_chars": 4495,
+      "canonical": "https://whatcompaniesuse.com/category/agent-tools",
+      "noindex": false
+    }
+  ],
+  "problems": [
+    "No JSON-LD schema on the homepage (Organization / SoftwareApplication).",
+    "/pricing returned 404. If pricing lives elsewhere, rerun with --pricing <path>.",
+    "https://whatcompaniesuse.com/pricing returned 404.",
+    "https://whatcompaniesuse.com/method has no canonical tag."
+  ],
+  "could_not_fetch": []
+}

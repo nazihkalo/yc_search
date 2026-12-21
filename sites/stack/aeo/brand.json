@@ -1,0 +1,90 @@
+{
+  "brand": "What Companies Use",
+  "aliases": [
+    "whatcompaniesuse",
+    "whatcompaniesuse.com",
+    "WhatCompaniesUse"
+  ],
+  "domain": "whatcompaniesuse.com",
+  "sells": "free public directory of which software vendors leading tech and AI companies use, with a public source for every entry",
+  "description": "What Companies Use shows the databases, models, infrastructure and tools used by leading AI and technology companies (Forbes AI 50, Cloud 100, Y Combinator and more), built from subprocessor lists, customer stories and vendors' own customer pages, with a link to the source for every tool.",
+  "buyers": "engineers choosing a stack, founders benchmarking peers, sales and GTM teams at dev-tool and infra vendors building lists of companies that use a competitor, and investors or analysts sizing a vendor's adoption",
+  "market": "US",
+  "devtool": false,
+  "audiences": [
+    {
+      "title": "Engineers choosing a stack",
+      "blurb": "engineers and CTOs who want to see what database, LLM or infra peers actually run before picking one"
+    },
+    {
+      "title": "Founders benchmarking",
+      "blurb": "startup founders checking what comparable or admired companies use"
+    },
+    {
+      "title": "Vendor sales and GTM",
+      "blurb": "sales, marketing and RevOps at infra and dev-tool companies looking for accounts that use a competitor (technographic lists)"
+    },
+    {
+      "title": "Investors and analysts",
+      "blurb": "VCs and analysts sizing a vendor's adoption among top startups"
+    }
+  ],
+  "not_confused_with": [],
+  "competitors": {
+    "BuiltWith": "builtwith.com",
+    "Wappalyzer": "wappalyzer.com",
+    "StackShare": "stackshare.io",
+    "HG Insights": "hginsights.com",
+    "Similarweb": {
+      "domain": "similarweb.com",
+      "aliases": [
+        "SimilarTech",
+        "Similarweb Technographics"
+      ]
+    },
+    "TheirStack": "theirstack.com",
+    "Bloomberry": "bloomberry.com",
+    "Crustdata": "crustdata.com",
+    "6sense": {
+      "domain": "6sense.com",
+      "aliases": [
+        "Slintel"
+      ]
+    },
+    "ZoomInfo": "zoominfo.com",
+    "Apollo": {
+      "domain": "apollo.io",
+      "aliases": [
+        "Apollo.io"
+      ]
+    },
+    "Datanyze": "datanyze.com",
+    "Enlyft": "enlyft.com",
+    "Himalayas": "himalayas.app",
+    "WhatRuns": "whatruns.com",
+    "urlscan.io": "urlscan.io",
+    "CRFT Lookup": {
+      "domain": "crft.studio",
+      "aliases": [
+        "CRFT"
+      ]
+    },
+    "Coresignal": "coresignal.com",
+    "Netcraft": "netcraft.com",
+    "Sumble": "sumble.com",
+    "Hunter": {
+      "domain": "hunter.io",
+      "aliases": [
+        "Hunter.io",
+        "Hunter TechLookup"
+      ]
+    },
+    "webappanalyzer": {
+      "domain": "github.com/enthec/webappanalyzer",
+      "aliases": [
+        "webappanalyzer"
+      ]
+    }
+  },
+  "_notes": "Vendor customer pages (e.g. a vendor's own /customers page) and subprocessor lists are a source type, not a competitor brand: track them as cited domains, not here. TheirStack, Bloomberry, Crustdata and Himalayas were added from a 2026-12-21 web search for tech-stack lookup ('<company> tech stack' pages and 'BuiltWith alternatives' lists). Added after the 2026-12-21 Claude baseline (recommended in 2+ answers): WhatRuns, urlscan.io, CRFT Lookup, Coresignal, Netcraft, Sumble, Hunter, webappanalyzer."
+}
