@@ -321,7 +321,7 @@ export async function getVendorAnalytics(
 }
 
 /** The most companies a public vendor page lists. The heading still states the full count. */
-export const VENDOR_PAGE_LIMIT = 200;
+export const VENDOR_PAGE_LIMIT = 100;
 
 type VendorTotalsRow = {
   vendor_id: string | number;

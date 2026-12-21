@@ -41,12 +41,13 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   // Thrown here, before the page streams, so a missing record answers 404 rather than 200.
   if (!detail) notFound();
   const { vendor } = detail;
+  const companies = `${fmt(vendor.companyCount)} ${vendor.companyCount === 1 ? "company" : "companies"}`;
   const description = metaDescription(
-    `${vendor.companyCount} startups that use ${vendor.name} (${vendor.category}), with the evidence for each, on YC Search.`,
+    `${vendor.companyCount === 1 ? "1 startup that uses" : `${fmt(vendor.companyCount)} startups that use`} ${vendor.name} (${vendor.category}), with the evidence for each, on YC Search.`,
   );
   const canonical = `/vendors/${vendorId}`;
   return {
-    title: `Startups that use ${vendor.name} (${vendor.companyCount} companies) | YC Search`,
+    title: `Startups that use ${vendor.name} (${companies}) | YC Search`,
     description,
     alternates: { canonical },
     openGraph: { title: `Startups that use ${vendor.name}`, description, url: canonical, type: "website", siteName: "YC Search" },
