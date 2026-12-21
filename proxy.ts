@@ -1,28 +1,17 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 
-const isPublicRoute = createRouteMatcher([
-  "/",
-  // Public profile pages and the files crawlers read, so AI engines and search can see and cite them.
-  "/companies/(.*)",
-  "/founders/(.*)",
-  "/vendors/(.*)",
-  "/batches(.*)",
-  "/industries(.*)",
-  "/tags(.*)",
-  "/robots.txt",
-  "/sitemap.xml",
-  "/sitemaps/(.*)",
-  "/llms.txt",
-  "/sign-in(.*)",
-  "/sign-up(.*)",
+// Pages are public unless listed here: profile and list pages are what search and AI
+// engines cite, and a path that matches no page must reach Next.js so it answers 404,
+// not a redirect to sign-in. A new page that needs a signed-in user must be added here.
+const isPrivatePage = createRouteMatcher(["/dashboard(.*)"]);
+
+// API routes are private unless listed here.
+const isPublicApi = createRouteMatcher([
   "/api/webhooks/clerk(.*)",
   "/api/sync(.*)",
   "/api/landing-chat(.*)",
-  "/logos/(.*)",
   "/api/images/(.*)",
-  "/video/(.*)",
-  "/favicon.ico",
 ]);
 
 const isApiRoute = createRouteMatcher(["/api/(.*)"]);
@@ -129,14 +118,15 @@ function redirectToAppSignIn(req: Request) {
 
 export default clerkMiddleware(
   async (auth, req) => {
-    if (isPublicRoute(req)) {
+    const isApi = isApiRoute(req);
+    if (isApi ? isPublicApi(req) : !isPrivatePage(req)) {
       return NextResponse.next();
     }
 
     const { userId } = await auth();
 
     if (!userId) {
-      if (isApiRoute(req)) {
+      if (isApi) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
       }
       return redirectToAppSignIn(req);

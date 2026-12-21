@@ -45,7 +45,8 @@ const loadCompany = cache(getCompanyDetail);
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const companyId = Number((await params).id);
   const company = Number.isFinite(companyId) ? await loadCompany(companyId) : null;
-  if (!company) return { title: "Company not found | YC Search" };
+  // Thrown here, before the page streams, so a missing record answers 404 rather than 200.
+  if (!company) notFound();
   const yc = company.batch ? ` (YC ${company.batch})` : "";
   const summary = company.one_liner?.trim() || company.long_description?.trim() || "";
   const description = metaDescription(

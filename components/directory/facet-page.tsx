@@ -33,7 +33,8 @@ function membership(facet: Facet) {
 
 export async function facetMetadata(kind: FacetKind, slug: string): Promise<Metadata> {
   const facet = await findFacet(kind, slug);
-  if (!facet) return { title: "Not found | YC Search" };
+  // Thrown here, before the page streams, so a missing record answers 404 rather than 200.
+  if (!facet) notFound();
   const canonical = facetHref(kind, facet.name);
   const description = metaDescription(
     `${fmt(facet.count)} Y Combinator companies ${membership(facet)}: what each one does, its batch and whether it is hiring.`,
