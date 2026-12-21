@@ -18,7 +18,8 @@ export async function sitemapEntries(): Promise<Entry[]> {
   return [
     { path: "/" }, { path: "/method" },
     ...categories.filter((category) => known.has(category.id)).map((category) => ({ path: `/category/${category.id}`, updated: category.updated })),
-    ...vendors.map((vendor) => ({ path: vendorHref(vendor), updated: vendor.updated })),
+    // An uncategorised vendor is a name read from a document and not yet reviewed ("Guide", "12"): its page is noindex.
+    ...vendors.filter((vendor) => vendor.category && known.has(vendor.category)).map((vendor) => ({ path: vendorHref(vendor), updated: vendor.updated })),
     ...companies.flatMap((company) => [
       { path: companyHref(company), updated: company.updated },
       ...topicsForCategories(company.categories).map((topic) => ({ path: companyTopicHref(company, topic), updated: company.updated })),
