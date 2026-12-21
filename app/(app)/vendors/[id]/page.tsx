@@ -162,47 +162,30 @@ export default async function VendorPage({
 
           <ol className="divide-y divide-border/50 rounded-2xl border border-border/60 bg-card/70">
             {companies.map((company) => (
-              <li key={company.id} className="flex gap-3 p-4">
+              // Kept lean: 200 of these rows are sent twice, as HTML and in the RSC payload.
+              <li key={company.id} className="flex items-start gap-4 p-4">
                 <CompanyLogo name={company.name} logoUrl={company.logoUrl} />
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Link
-                      href={`/companies/${company.id}?returnTo=${encodeURIComponent(`/vendors/${vendor.id}`)}`}
-                      className="font-semibold text-foreground transition hover:text-primary"
-                    >
+                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <Link href={`/companies/${company.id}`} className="font-semibold text-foreground hover:text-primary">
                       {company.name}
                     </Link>
-                    <Badge variant="outline">{sourceLabel(company.sourceKind)}</Badge>
-                    {company.batch ? <Badge variant="muted">{company.batch}</Badge> : null}
-                    {company.industry ? <Badge variant="muted">{company.industry}</Badge> : null}
+                    <span className="text-xs text-muted-foreground">
+                      {[sourceLabel(company.sourceKind), company.batch, company.industry].filter(Boolean).join(" · ")}
+                    </span>
                   </div>
-                  {company.oneLiner ? (
-                    <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{company.oneLiner}</p>
-                  ) : null}
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    {company.relationshipTypes.map((type) => type.replace(/_/g, " ")).join(", ")}
-                    {" · "}
-                    {company.evidence.sourceType.replace(/_/g, " ")}, {(company.evidence.confidence * 100).toFixed(0)}% confidence
+                  {company.oneLiner ? <p className="mt-1 text-sm text-muted-foreground">{company.oneLiner}</p> : null}
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {`${company.relationshipTypes.map((type) => type.replace(/_/g, " ")).join(", ")}, ${Math.round(company.evidence.confidence * 100)}% confidence`}
                     {company.evidence.url ? (
                       <>
                         {" · "}
-                        <a
-                          href={company.evidence.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-0.5 text-primary hover:underline"
-                        >
+                        <a href={company.evidence.url} target="_blank" rel="noreferrer" className="text-primary hover:underline">
                           Evidence
-                          <ArrowUpRight className="size-3" />
                         </a>
                       </>
                     ) : null}
                   </p>
-                  {company.evidence.snippet ? (
-                    <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground/80">
-                      {company.evidence.snippet}
-                    </p>
-                  ) : null}
                 </div>
               </li>
             ))}
@@ -286,16 +269,12 @@ function CompanyLogo({ name, logoUrl }: { name: string; logoUrl: string | null }
   if (logoUrl) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={logoUrl}
-        alt={`${name} logo`}
-        className="size-11 shrink-0 rounded-xl border border-border/60 bg-background/70 object-cover"
-      />
+      <img src={logoUrl} alt="" loading="lazy" className="size-10 shrink-0 rounded-lg border border-border/60 object-cover" />
     );
   }
 
   return (
-    <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-background/70 text-sm font-semibold text-muted-foreground">
+    <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border/60 text-xs font-semibold text-muted-foreground">
       {name.slice(0, 2).toUpperCase()}
     </div>
   );

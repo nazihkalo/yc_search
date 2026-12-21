@@ -65,7 +65,6 @@ export type VendorDetailPayload = {
       sourceType: string;
       confidence: number;
       url: string | null;
-      snippet: string | null;
     };
   }>;
 };
@@ -323,8 +322,6 @@ export async function getVendorAnalytics(
 
 /** The most companies a public vendor page lists. The heading still states the full count. */
 export const VENDOR_PAGE_LIMIT = 200;
-/** Evidence snippets are cut to this many characters: enough to quote, small enough to list hundreds. */
-const SNIPPET_CHARS = 280;
 
 type VendorTotalsRow = {
   vendor_id: string | number;
@@ -349,7 +346,6 @@ type VendorCompanyRow = {
   source_type: string;
   confidence: string | number;
   evidence_url: string | null;
-  evidence_snippet: string | null;
 };
 
 /**
@@ -392,8 +388,7 @@ export async function getVendorDetail(
     query<VendorCompanyRow>(`
       WITH best AS (
         SELECT DISTINCT ON (cv.company_id)
-          cv.company_id, cv.relationship_type, cv.source_type, cv.confidence, cv.evidence_url,
-          LEFT(cv.evidence_snippet, ${SNIPPET_CHARS}) AS evidence_snippet
+          cv.company_id, cv.relationship_type, cv.source_type, cv.confidence, cv.evidence_url
         FROM company_vendors cv
         WHERE cv.vendor_id = @vendor_id
         ORDER BY cv.company_id, (cv.evidence_url IS NOT NULL) DESC, cv.confidence DESC, cv.relationship_type
@@ -405,7 +400,7 @@ export async function getVendorDetail(
         GROUP BY cv.company_id
       )
       SELECT c.id, c.name, c.small_logo_thumb_url, c.one_liner, c.industry, c.batch, c.source_kind, c.source_rank,
-             t.relationship_types, b.relationship_type, b.source_type, b.confidence, b.evidence_url, b.evidence_snippet
+             t.relationship_types, b.relationship_type, b.source_type, b.confidence, b.evidence_url
       FROM best b
       INNER JOIN types t ON t.company_id = b.company_id
       INNER JOIN companies c ON c.id = b.company_id
@@ -446,7 +441,6 @@ export async function getVendorDetail(
         sourceType: row.source_type,
         confidence: Number(row.confidence),
         url: row.evidence_url,
-        snippet: row.evidence_snippet,
       },
     })),
   };
