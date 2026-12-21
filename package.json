@@ -18,6 +18,7 @@
     "sync:vendors": "tsx scripts/enrich-company-vendors.ts",
     "vendor:worker": "tsx scripts/vendor-worker.ts",
     "scrape:worker": "tsx scripts/scrape-worker.ts",
+    "scrape:work": "tsx scripts/scrape-worker.ts --continuous",
     "vendor:pilot": "tsx scripts/vendor-pilot.ts",
     "test:vendors": "tsx --test tests/vendor-*.test.ts",
     "test:crawl4ai:sample": "tsx scripts/test-crawl4ai-sample.ts",
