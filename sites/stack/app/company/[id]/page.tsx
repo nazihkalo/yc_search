@@ -5,13 +5,14 @@ import { cache } from "react";
 
 import { STACK_CATEGORIES } from "../../../../../lib/stack/providers";
 import { ABSENCE_NOTE, companyFaq, stackSummary, topicQuestion } from "../../../../../lib/stack/article";
-import { getCompany, resolveAddress } from "../../../../../lib/stack/queries";
+import { getCompany, getStackOverlap, resolveAddress } from "../../../../../lib/stack/queries";
 import { topicsForCategories } from "../../../../../lib/stack/topics";
 import { SITE_URL } from "../../../brand";
 import { JsonLd, breadcrumbData, faqData } from "../../../components/json-ld";
 import { EvidenceLinks } from "../../../components/evidence";
 import { Logo } from "../../../components/logo";
 import { RoleSwitch } from "../../../components/role-switch";
+import { StackOverlap } from "../../../components/stack-overlap";
 import { companyHref, companyToken, companyTopicHref, hostOf, idFromToken, plural, vendorHref } from "../../../links";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +43,8 @@ export default async function CompanyPage({ params }: Props) {
   const company = await load((await params).id);
   if (!company) notFound();
   const host = hostOf(company.website);
+  // Ranked by how uncommon the shared tools are. A company with too few tools keeps the plain shared-count list in the margin.
+  const overlap = await getStackOverlap(company.id);
   const sections = [...STACK_CATEGORIES.map((category) => ({ id: category.id as string, label: category.label, tools: company.stack.filter((tool) => tool.category === category.id) })),
     { id: "other", label: "Other vendors", tools: company.stack.filter((tool) => !tool.category) }].filter((section) => section.tools.length);
   return (
@@ -89,7 +92,15 @@ export default async function CompanyPage({ params }: Props) {
               ))}</ul>
             </>
           ) : null}
-          {company.similar.length ? (
+          {overlap ? (
+            <>
+              <h2>Closest stacks</h2>
+              <ol className="paired">{overlap.companies.slice(0, 5).map((other) => (
+                <li key={other.id}><Link href={companyHref(other)}><Logo domain={hostOf(other.website)} /><span className="name">{other.name}</span><span className="count">{other.shared} shared</span></Link></li>
+              ))}</ol>
+              <p className="jump-to"><a href="#overlap">See what they share</a></p>
+            </>
+          ) : company.similar.length ? (
             <>
               <h2>Closest stacks</h2>
               <ol className="paired">{company.similar.map((other) => (
@@ -108,6 +119,14 @@ export default async function CompanyPage({ params }: Props) {
           ) : null}
         </aside>
       </div>
+      {overlap ? (
+        <section className="block" id="overlap">
+          <h2>Stack overlap</h2>
+          <p className="lede">The companies whose known tools come closest to {company.name}’s {overlap.tools}. Uncommon tools count for more than ones nearly everyone uses,
+            so the order is not simply the number shared. Each row names the least common tools the two have in common.</p>
+          <StackOverlap company={company} tools={overlap.tools} rows={overlap.companies} />
+        </section>
+      ) : null}
     </>
   );
 }
