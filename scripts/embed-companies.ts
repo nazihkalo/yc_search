@@ -174,9 +174,23 @@ export type EmbedSummary = {
   skippedCount: number;
 };
 
-export async function embedCompanies(options?: { limit?: number }): Promise<EmbedSummary> {
+export type EmbedOptions = {
+  limit?: number;
+  /**
+   * Leave out companies whose website has never been scraped but is queued for it, so a
+   * company is embedded once with its site content instead of once before and once after.
+   */
+  awaitScrape?: boolean;
+  shouldStop?: () => boolean;
+  embed?: (input: string) => Promise<number[]>;
+};
+
+export async function embedCompanies(options?: EmbedOptions): Promise<EmbedSummary> {
   await initializeDatabase();
-  const openai = getOpenAiClient();
+  const embed = options?.embed ?? (async (input: string) => {
+    const response = await getOpenAiClient().embeddings.create({ model: EMBEDDING_MODEL, input });
+    return response.data[0]?.embedding ?? [];
+  });
 
   const batchLimit = options?.limit ?? parseLimitArg();
   const candidates = await query<EmbedCandidate>(`
@@ -209,10 +223,14 @@ export async function embedCompanies(options?: { limit?: number }): Promise<Embe
       LEFT JOIN website_snapshots s_yc_profile
         ON s_yc_profile.company_id = c.id AND s_yc_profile.source = @yc_profile_source
       WHERE c.needs_embed = 1
+        AND (NOT @await_scrape OR NOT (
+          c.needs_website_scrape = 1 AND COALESCE(TRIM(c.website), '') != '' AND s_website.company_id IS NULL
+        ))
       ORDER BY c.id ASC
       LIMIT @limit
     `, {
     limit: batchLimit,
+    await_scrape: options?.awaitScrape ?? false,
     website_source: WEBSITE_SNAPSHOT_SOURCE,
     yc_profile_source: YC_PROFILE_SNAPSHOT_SOURCE,
   });
@@ -295,6 +313,7 @@ export async function embedCompanies(options?: { limit?: number }): Promise<Embe
   await Promise.all(
     candidates.map((candidate: EmbedCandidate) =>
       limit(async () => {
+        if (options?.shouldStop?.()) return;
         const founderContext = formatFounderContext(foundersByCompany.get(candidate.id) ?? []);
         const vendorContext = formatVendorContext(vendorsByCompany.get(candidate.id) ?? []);
         const embeddingText = buildEmbeddingText(candidate, founderContext, vendorContext);
@@ -314,11 +333,7 @@ export async function embedCompanies(options?: { limit?: number }): Promise<Embe
           return;
         }
 
-        const response = await openai.embeddings.create({
-          model: EMBEDDING_MODEL,
-          input: embeddingText,
-        });
-        const vector = response.data[0]?.embedding ?? [];
+        const vector = await embed(embeddingText);
 
         await execute(`
           INSERT INTO company_embeddings (

@@ -171,6 +171,15 @@ background extraction only when `SYNC_FOUNDER_BACKGROUND_LIMIT` is set (cap per 
 
 This keeps scraping and embedding one-time unless company data/content changes.
 
+The daily sync scrapes and embeds at most `SYNC_SCRAPE_LIMIT` and `SYNC_EMBED_LIMIT` companies
+per run. To keep up with large imports, run the scrape worker instead
+(`npm run scrape:worker -- --continuous`, Railway config in `railway.scrape-worker.json`) and set
+`SCRAPE_DEDICATED_WORKER=1` on the sync service, which then leaves website scrapes and embeddings
+to the worker. Run one replica: the worker does not claim rows, so two would scrape the same
+companies. It takes companies never tried first, retries a failed site after 20 hours, embeds a
+company only once its first scrape has been tried, and scrapes `SCRAPE_WORKER_CONCURRENCY`
+(default 8) sites at a time. Unset the flag before stopping the worker.
+
 ### Migrating existing SQLite data
 
 If you already have local SQLite data, import it into Postgres once:

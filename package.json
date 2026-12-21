@@ -17,6 +17,7 @@
     "sync:scrape:yc-profile": "tsx scripts/scrape-yc-company-pages.ts",
     "sync:vendors": "tsx scripts/enrich-company-vendors.ts",
     "vendor:worker": "tsx scripts/vendor-worker.ts",
+    "scrape:worker": "tsx scripts/scrape-worker.ts",
     "vendor:pilot": "tsx scripts/vendor-pilot.ts",
     "test:vendors": "tsx --test tests/vendor-*.test.ts",
     "test:crawl4ai:sample": "tsx scripts/test-crawl4ai-sample.ts",
@@ -44,7 +45,8 @@
     "stack:start": "next start sites/stack --hostname 0.0.0.0 --port ${PORT:-3000}",
     "test:stack": "tsx --test tests/stack-*.test.ts",
     "scrape:compare": "tsx scripts/compare-scraping.ts",
-    "test:scraping": "tsx --test tests/scrape-*.test.ts"
+    "test:scraping": "tsx --test tests/scrape-*.test.ts",
+    "test:sync": "tsx --test tests/sync-*.test.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.120",
