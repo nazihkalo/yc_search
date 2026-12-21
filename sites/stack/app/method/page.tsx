@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 
-import { EVIDENCE_LABEL, getCoverage } from "../../../../lib/stack/queries";
+import { EVIDENCE_LABEL } from "../../../../lib/stack/queries";
+import { getCoverage } from "../../cached";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Method", description: "Where the data comes from, how companies are matched, and what the counts do not show." };
+export const metadata: Metadata = { title: "Method", description: "Where the data comes from, how companies are matched, and what the counts do not show.", alternates: { canonical: "/method" } };
 const n = (value: number) => value.toLocaleString("en-US");
 const HELD: Record<string, string> = {
   not_indexed: "The customer is not in the company index", unconfirmed_name: "The name matches a company, but that company’s domain does not confirm it",

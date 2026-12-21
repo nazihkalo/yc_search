@@ -2,11 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { categoryById, getCategoryCounts, getCohorts, getFoundingYears, getVendorExamples, getVendors, validCohort } from "../../../../../lib/stack/queries";
+import { categoryById, validCohort } from "../../../../../lib/stack/queries";
+import { getCategoryCounts, getCohorts, getFoundingYears, getVendorExamples, getVendors } from "../../../cached";
 import { Cohorts } from "../../../components/cohorts";
+import { JsonLd, breadcrumbData, itemListData } from "../../../components/json-ld";
 import { FoundingChart } from "../../../components/founding-chart";
 import { Logo } from "../../../components/logo";
 import { Rail } from "../../../components/rail";
+import { SITE_URL } from "../../../brand";
 import { companyHref, plural, vendorHref, withCohort } from "../../../links";
 
 export const dynamic = "force-dynamic";
@@ -43,6 +46,8 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   };
   return (
     <>
+      <JsonLd data={breadcrumbData([{ name: "Home", url: SITE_URL }, { name: category.label, url: `${SITE_URL}/category/${category.id}` }])} />
+      {vendors.length ? <JsonLd data={itemListData(`${category.label} used by leading companies`, vendors.slice(0, 50).map((vendor) => ({ name: vendor.name, url: SITE_URL + vendorHref(vendor) })))} /> : null}
       <section className="intro"><h1>{category.label}</h1><p>Ranked by the number of companies with public evidence of use. <Link href={withCohort("/", `sector:tool:${category.id}`)}>See what these vendors use themselves</Link>{founding ? <>, or <a href="#founding-title">by founding year</a></> : null}.</p></section>
       <Cohorts cohorts={cohorts} current={cohort} path={`/category/${category.id}`} />
       <div className="browse">

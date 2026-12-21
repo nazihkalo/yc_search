@@ -1,4 +1,5 @@
-import { categoryById, getVendors } from "../../../../../lib/stack/queries";
+import { categoryById } from "../../../../../lib/stack/queries";
+import { getVendors } from "../../../cached";
 import { OG_SIZE, shareImage } from "../../../og";
 import { plural } from "../../../links";
 

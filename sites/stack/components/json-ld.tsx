@@ -12,3 +12,18 @@ export const breadcrumbData = (items: { name: string; url: string }[]) => ({
   "@context": "https://schema.org", "@type": "BreadcrumbList",
   itemListElement: items.map((item, index) => ({ "@type": "ListItem", position: index + 1, name: item.name, item: item.url })),
 });
+
+/** Who publishes the site and what it is, for the homepage. */
+export const siteData = (site: { name: string; url: string; description: string }) => ({
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "Organization", "@id": `${site.url}/#organization`, name: site.name, url: site.url, logo: `${site.url}/icon.svg` },
+    { "@type": "WebSite", "@id": `${site.url}/#website`, name: site.name, url: site.url, description: site.description, publisher: { "@id": `${site.url}/#organization` }, inLanguage: "en" },
+  ],
+});
+
+/** A ranked list of pages, in the order the page shows them. */
+export const itemListData = (name: string, items: { name: string; url: string }[]) => ({
+  "@context": "https://schema.org", "@type": "ItemList", name, numberOfItems: items.length,
+  itemListElement: items.map((item, index) => ({ "@type": "ListItem", position: index + 1, name: item.name, url: item.url })),
+});

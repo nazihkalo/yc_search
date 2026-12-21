@@ -7,8 +7,10 @@ import { categoryById, getCompanyTags, getVendor, getVendorHistory, resolveAddre
 import { CompanyFilter } from "../../../components/company-filter";
 import { EvidenceLinks } from "../../../components/evidence";
 import { HistoryChart } from "../../../components/history-chart";
+import { JsonLd, breadcrumbData, itemListData } from "../../../components/json-ld";
 import { Logo } from "../../../components/logo";
 import { RoleSwitch } from "../../../components/role-switch";
+import { SITE_URL } from "../../../brand";
 import { companyHref, hostOf, idFromToken, plural, vendorHref } from "../../../links";
 
 export const dynamic = "force-dynamic";
@@ -34,6 +36,8 @@ export default async function VendorPage({ params }: Props) {
   const labels = new Map(tags.map((tag) => [tag.id, tag.label]));
   return (
     <>
+      <JsonLd data={breadcrumbData([{ name: "Home", url: SITE_URL }, ...(category ? [{ name: category.label, url: `${SITE_URL}/category/${category.id}` }] : []), { name: `Who uses ${vendor.name}`, url: SITE_URL + vendorHref(vendor) }])} />
+      {vendor.companies.length ? <JsonLd data={itemListData(`Companies using ${vendor.name}`, vendor.companies.slice(0, 50).map((company) => ({ name: company.name, url: SITE_URL + companyHref(company) })))} /> : null}
       <section className="intro entity">
         <Logo domain={vendor.domain} size={48} />
         <div>

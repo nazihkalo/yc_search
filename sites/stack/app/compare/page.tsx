@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { STACK_CATEGORIES } from "../../../../lib/stack/providers";
-import { getCompanies, getMostDocumented, getStack } from "../../../../lib/stack/queries";
+import { getCompanies, getStack } from "../../../../lib/stack/queries";
+import { getMostDocumented } from "../../cached";
 import { Logo } from "../../components/logo";
 import { SearchBox } from "../../components/search-box";
 import { companyHref, companyToken, hostOf, idFromToken, vendorHref } from "../../links";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Compare stacks", description: "Put company stacks side by side and see which tools they share." };
+export const metadata: Metadata = { title: "Compare stacks", description: "Put company stacks side by side and see which tools they share.", alternates: { canonical: "/compare" } };
 const MAX = 4;
 
 export default async function ComparePage({ searchParams }: { searchParams: Promise<{ c?: string | string[] }> }) {
