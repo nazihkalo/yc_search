@@ -144,6 +144,8 @@ export const PROVIDERS: Provider[] = [
   p("app-db", "Redis", "redis.io", "https://redis.io/customers/", "/customers/"),
   p("app-db", "Upstash", "upstash.com", "https://upstash.com/customers", "/customers/"),
   p("app-db", "Tiger Data", "tigerdata.com", "https://www.tigerdata.com/case-studies", "/case-studies/", ["Timescale", "TimescaleDB"]),
+  // No customer page to crawl; listed so subprocessor mentions of PostgreSQL get a category (the shared seed files it under "infrastructure", which maps to none).
+  p("app-db", "PostgreSQL", "postgresql.org", undefined, undefined, ["Postgres"]),
 
   p("pipelines", "dbt Labs", "getdbt.com", "https://www.getdbt.com/case-studies", "/case-studies/", ["dbt"]),
   p("pipelines", "Fivetran", "fivetran.com", "https://www.fivetran.com/case-studies", "/case-studies/"),

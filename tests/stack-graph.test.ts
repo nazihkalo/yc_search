@@ -164,6 +164,19 @@ dbTest("both evidence streams form one graph, and well-evidenced customers join 
   assert.deepEqual(tagged.tags.find((tag) => tag.id === "yc"), { id: "yc", label: "Y Combinator", kind: "list", companies: 1 });
 });
 
+dbTest("PostgreSQL found on trust pages is an application database, under either spelling", async () => {
+  const db = getDb();
+  await db.query(`INSERT INTO companies (id, name, website, source_kind) VALUES (1, 'OpenAI', 'https://openai.com', 'yc')`);
+  // As the trust-page pipeline stores them: the shared seed files PostgreSQL under "infrastructure", which has no site category.
+  const rows = (await db.query(`INSERT INTO vendors (canonical_name, normalized_name, domain, category) VALUES ('PostgreSQL', 'postgresql', 'postgresql.org', 'infrastructure'), ('Postgres', 'postgres', NULL, 'infrastructure') RETURNING id`)).rows;
+  await db.query(`INSERT INTO company_vendors (company_id, vendor_id, raw_vendor_name, relationship_type, confidence, evidence_url, source_type, evidence_snippet)
+    VALUES (1, $1, 'PostgreSQL', 'subprocessor', 0.9, 'https://openai.com/subprocessors', 'crawl4ai_trust', 'PostgreSQL | database')`, [rows[0].id]);
+  const ids = await syncProviders();
+  assert.equal(ids.get("PostgreSQL"), Number(rows[0].id));
+  assert.deepEqual((await db.query("SELECT stack_category FROM vendors ORDER BY id")).rows.slice(0, 2).map((row) => row.stack_category), ["app-db", "app-db"]);
+  assert.deepEqual((await getVendors("all", "app-db")).map((vendor) => [vendor.name, vendor.companies]), [["PostgreSQL", 1]]);
+});
+
 dbTest("every page gets a readable address that is never reused, and old addresses redirect", async () => {
   const db = getDb();
   await db.query(`INSERT INTO companies (id, name, website, source_kind) VALUES (1, 'Mercury', 'https://mercury.com', 'yc'), (2, 'Mercury', 'https://mercury.ai', 'yc'), (3, 'Lonely', 'https://lonely.dev', 'yc')`);
