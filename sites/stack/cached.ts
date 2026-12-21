@@ -13,7 +13,11 @@ const cached = <A extends unknown[], R>(key: string, load: (...args: A) => Promi
 
 export const getCohorts = cached("cohorts", q.getCohorts);
 export const getVendors = cached("vendors", (cohort: string, category: string | null = null) => q.getVendors(cohort, category));
-export const getMostDocumented = cached("most-documented", q.getMostDocumented);
+export const getMostDocumented = cached("deepest-stacks", q.getMostDocumented);
+// Dates are taken inside the loaders: an argument would become part of the cache key.
+export const getGenerations = cached("generations", () => q.getGenerations());
+export const getYoungDocumented = cached("young-documented", (limit: number) => q.getYoungDocumented(limit));
+export const getRecentlyAdded = cached("recently-added", (limit: number) => q.getRecentlyAdded(limit));
 export const countStackCompanies = cached("company-count", q.countStackCompanies);
 export const getFoundingYears = cached("founding-years", q.getFoundingYears);
 
