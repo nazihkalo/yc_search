@@ -89,7 +89,7 @@ No cron is needed: the worker schedules its own recurring jobs. The Dockerfile b
 
 The site sends anonymous visit events to PostHog when the `stack-site` service has `POSTHOG_PROJECT_KEY` (and optionally `POSTHOG_HOST`, default `https://us.i.posthog.com`). Without a key nothing loads. The key is read at build time too, so redeploy after setting it. Code: `sites/stack/components/analytics.tsx`, helpers in `sites/stack/analytics.ts`.
 
-Every event carries `site=whatcompaniesuse`, `page_type` (home, category, vendor, company, compare, method, other), `page_path`, and `cohort` when a list or sector filter is set. Events from anywhere but whatcompaniesuse.com, or from a development build, carry `is_test=true`; exclude them.
+Every event carries `site=whatcompaniesuse`, `$pathname` (for PostHog Web analytics), `page_type` (home, category, vendor, company, compare, method, other), `page_path`, and `cohort` when a list or sector filter is set. Events from anywhere but whatcompaniesuse.com, or from a development build, carry `is_test=true`; exclude them.
 
 | Event | Meaning |
 | --- | --- |
