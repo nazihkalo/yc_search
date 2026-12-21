@@ -7,6 +7,7 @@ import { SECTORS } from "../../../lib/stack/sectors";
 import { Analytics } from "../components/analytics";
 import { Command } from "../components/command";
 import { Mark } from "../components/mark";
+import { THEME_SCRIPT, ThemeToggle } from "../components/theme-toggle";
 import { BRAND, SITE_URL } from "../brand";
 import "./globals.css";
 
@@ -23,7 +24,8 @@ export const viewport: Viewport = { themeColor: [{ media: "(prefers-color-scheme
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={archivo.variable}>
+    <html lang="en" className={archivo.variable} suppressHydrationWarning>
+      <head><script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} /></head>
       <body>
         <a className="skip" href="#main">Skip to content</a>
         <header className="top">
@@ -33,6 +35,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <Link href="/compare">Compare</Link>
             <Link href="/method">Method</Link>
           </nav>
+          <ThemeToggle />
         </header>
         <main id="main">{children}</main>
         <footer className="foot">

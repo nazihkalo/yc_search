@@ -5,6 +5,7 @@ import { COMPANY_SOURCES } from "./portfolios";
 import { SECTORS, sectorLabel } from "./sectors";
 import { buildFoundingChart, type YearRow } from "./founding-years";
 import { HOST_OF, sameBusinessDomains } from "./domains";
+import { GAP_MIN_COMPANIES, generationYears, type GapVendor, type Generations } from "./explore";
 
 // Page queries read stack_slugs, which the site creates itself if no worker has migrated yet.
 type Params = Parameters<typeof rawQuery>[1];
@@ -157,7 +158,7 @@ export async function getCompany(id: number) {
 }
 
 export async function getMostDocumented(cohort: string, limit: number) {
-  return query<CompanyRef & { vendors: number }>(`SELECT c.id, c.name, ${C_SLUG}, c.website, COUNT(DISTINCT e.vendor_id)::int AS vendors FROM stack_edges e JOIN companies c ON c.id = e.company_id
+  return query<CompanyRef & { vendors: number; categories: number }>(`SELECT c.id, c.name, ${C_SLUG}, c.website, COUNT(DISTINCT e.vendor_id)::int AS vendors, COUNT(DISTINCT v.stack_category)::int AS categories FROM stack_edges e JOIN companies c ON c.id = e.company_id
     JOIN vendors v ON v.id = e.vendor_id WHERE v.stack_category IS NOT NULL AND ${COHORT_FILTER} GROUP BY c.id ORDER BY vendors DESC, c.name LIMIT @limit`, { cohort, limit });
 }
 
@@ -338,4 +339,55 @@ export async function getVendorHistory(vendorId: number): Promise<HistoryYear[] 
     if ((error as { code?: string }).code === "42P01") return null; // undefined_table
     throw error;
   }
+}
+
+const CATEGORISED = `stack_edges e JOIN vendors v ON v.id = e.vendor_id JOIN companies c ON c.id = e.company_id WHERE v.stack_category IS NOT NULL`;
+
+/** Each tool's companies among the recently founded and among the long established: the landing page's generation gap. */
+export async function getGenerations(now = new Date()): Promise<Generations> {
+  const years = generationYears(now);
+  const era = `CASE WHEN ${FOUNDING_YEAR} >= @youngFrom THEN 'young' WHEN ${FOUNDING_YEAR} <= @oldUntil THEN 'old' END`;
+  const [totals, vendors] = await Promise.all([
+    queryOne<{ young: number; old: number; dated: number }>(`
+      SELECT COUNT(*) FILTER (WHERE era = 'young')::int AS young, COUNT(*) FILTER (WHERE era = 'old')::int AS old, COUNT(*)::int AS dated
+      FROM (SELECT DISTINCT c.id, ${era} AS era FROM ${CATEGORISED} AND ${FOUNDING_YEAR} IS NOT NULL) companies`, years),
+    query<GapVendor>(`
+      SELECT v.id::int AS id, ${V_NAME} AS name, ${V_SLUG}, v.domain,
+        COUNT(DISTINCT c.id) FILTER (WHERE ${era} = 'young')::int AS young, COUNT(DISTINCT c.id) FILTER (WHERE ${era} = 'old')::int AS old
+      FROM ${CATEGORISED} AND ${FOUNDING_YEAR} IS NOT NULL
+      GROUP BY v.id HAVING COUNT(DISTINCT c.id) FILTER (WHERE ${era} IS NOT NULL) >= @min`, { ...years, min: GAP_MIN_COMPANIES }),
+  ]);
+  return { ...years, young: totals?.young ?? 0, old: totals?.old ?? 0, dated: totals?.dated ?? 0, vendors };
+}
+
+export type FeedCompany = CompanyRef & { vendors: number; year: number | null; added: Date | string; tools: { name: string; domain: string }[] };
+const FEED_TOOLS = 7;
+const FEED_COLUMNS = `c.id, c.name, ${C_SLUG}, c.website, ${FOUNDING_YEAR} AS year, COUNT(DISTINCT e.vendor_id)::int AS vendors, MIN(e.first_seen_at) AS added`;
+
+/** Adds each company's most widely used tools, for the row of logos beside it. */
+async function withTools(rows: Omit<FeedCompany, "tools">[]): Promise<FeedCompany[]> {
+  if (!rows.length) return [];
+  const ids = inList("c", rows.map((row) => Number(row.id)));
+  const tools = await query<{ company_id: number; name: string; domain: string }>(`
+    SELECT company_id, name, domain FROM (
+      SELECT e.company_id, ${V_NAME} AS name, v.domain, ROW_NUMBER() OVER (PARTITION BY e.company_id ORDER BY p.n DESC, v.id) AS place
+      FROM (SELECT DISTINCT company_id, vendor_id FROM stack_edges WHERE company_id IN (${ids.sql})) e
+      JOIN vendors v ON v.id = e.vendor_id
+      JOIN (SELECT vendor_id, COUNT(DISTINCT company_id) AS n FROM stack_edges GROUP BY 1) p ON p.vendor_id = e.vendor_id
+      WHERE v.stack_category IS NOT NULL AND v.domain IS NOT NULL) ranked
+    WHERE place <= @per ORDER BY company_id, place`, { ...ids.params, per: FEED_TOOLS });
+  return rows.map((row) => ({ ...row, tools: tools.filter((tool) => Number(tool.company_id) === Number(row.id)).map(({ name, domain }) => ({ name, domain })) }));
+}
+
+/** Companies founded in the last four calendar years with the most tools on record. */
+export async function getYoungDocumented(limit: number, now = new Date()) {
+  return withTools(await query<Omit<FeedCompany, "tools">>(`SELECT ${FEED_COLUMNS} FROM ${CATEGORISED} AND ${FOUNDING_YEAR} >= @since
+    GROUP BY c.id ORDER BY vendors DESC, c.name LIMIT @limit`, { since: now.getUTCFullYear() - 3, limit }));
+}
+
+/** Companies whose first evidence arrived in the last `days` days, with enough tools to be worth opening. */
+export async function getRecentlyAdded(limit: number, days = 14, minTools = 5) {
+  return withTools(await query<Omit<FeedCompany, "tools">>(`SELECT ${FEED_COLUMNS} FROM ${CATEGORISED}
+    GROUP BY c.id HAVING MIN(e.first_seen_at) > NOW() - make_interval(days => @days) AND COUNT(DISTINCT e.vendor_id) >= @minTools
+    ORDER BY vendors DESC, c.name LIMIT @limit`, { limit, days, minTools }));
 }
