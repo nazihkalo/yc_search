@@ -43,13 +43,15 @@ export function Analytics({ projectKey, host }: { projectKey: string; host: stri
       save_referrer: true,
       save_campaign_params: true,
       // Domains of referrers stay; their full addresses (search terms, private paths) do not.
-      property_denylist: ["$referrer", "$initial_referrer", "$search_keyword", "$initial_current_url", "$pathname"],
+      property_denylist: ["$referrer", "$initial_referrer", "$search_keyword", "$initial_current_url"],
       before_send: (event) => {
         if (!event) return null;
         event.properties = {
           ...pageInfo(window.location.pathname, window.location.search),
           ...event.properties,
           $current_url: cleanUrl(window.location.href),
+          // PostHog's Web analytics reads paths from $pathname; page_path is the same value for our own insights.
+          $pathname: window.location.pathname,
           page_path: window.location.pathname,
           site: "whatcompaniesuse",
           is_test: process.env.NODE_ENV !== "production" || !/whatcompaniesuse\.com$/.test(window.location.hostname),
