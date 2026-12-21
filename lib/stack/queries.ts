@@ -187,9 +187,12 @@ export async function searchGraph(text: string, only: SearchHit["type"] | null =
 }
 
 export async function getCoverage() {
-  const totals = await queryOne<{ companies: number; indexed: number; vendors: number; edges: number; latest: Date | null }>(`
-    SELECT COUNT(DISTINCT company_id)::int AS companies, (SELECT COUNT(*)::int FROM companies) AS indexed, COUNT(DISTINCT vendor_id)::int AS vendors,
-      COUNT(DISTINCT (company_id, vendor_id))::int AS edges, MAX(last_seen_at) AS latest FROM stack_edges`);
+  // "Tools" are categorised vendors, as on the homepage and in every list; uncategorised names are counted apart.
+  const totals = await queryOne<{ companies: number; indexed: number; vendors: number; uncategorised: number; edges: number; latest: Date | null }>(`
+    SELECT COUNT(DISTINCT e.company_id)::int AS companies, (SELECT COUNT(*)::int FROM companies) AS indexed,
+      COUNT(DISTINCT e.vendor_id) FILTER (WHERE v.stack_category IS NOT NULL)::int AS vendors,
+      COUNT(DISTINCT e.vendor_id) FILTER (WHERE v.stack_category IS NULL)::int AS uncategorised,
+      COUNT(DISTINCT (e.company_id, e.vendor_id))::int AS edges, MAX(e.last_seen_at) AS latest FROM stack_edges e JOIN vendors v ON v.id = e.vendor_id`);
   const [kinds, held, sources] = await Promise.all([
     query<{ kind: EvidenceKind; edges: number }>("SELECT kind, COUNT(DISTINCT (company_id, vendor_id))::int AS edges FROM stack_edges GROUP BY 1 ORDER BY 2 DESC"),
     query<{ resolution: string; n: number }>("SELECT resolution, COUNT(*)::int AS n FROM stack_customer_evidence WHERE company_id IS NULL GROUP BY 1 ORDER BY 2 DESC"),
