@@ -27,6 +27,9 @@ export const getCategoryCounts = async () => new Map(await categoryCounts());
 const vendorExamples = cached("vendor-examples", async (cohort: string, category: string, perVendor: number) => [...(await q.getVendorExamples(cohort, category, perVendor))]);
 export const getVendorExamples = async (cohort: string, category: string, perVendor: number) => new Map(await vendorExamples(cohort, category, perVendor));
 
+const pairingBase = cached("pairing-base", q.getPairingBase);
+export const getPairingBase = async () => { const base = await pairingBase(); return { companies: base.companies, totals: new Map(base.totals) }; };
+
 const allReach = cached("reach", q.getAllReach);
 export async function getReach(vendorIds: number[]) {
   const wanted = new Set(vendorIds);

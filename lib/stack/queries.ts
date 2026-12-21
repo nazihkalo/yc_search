@@ -6,6 +6,7 @@ import { SECTORS, sectorLabel } from "./sectors";
 import { buildFoundingChart, type YearRow } from "./founding-years";
 import { HOST_OF, sameBusinessDomains } from "./domains";
 import { GAP_MIN_COMPANIES, generationYears, type GapVendor, type Generations } from "./explore";
+import { PAIR_MIN_SHARED, type PairedVendor } from "./pairing";
 
 // Page queries read stack_slugs, which the site creates itself if no worker has migrated yet.
 type Params = Parameters<typeof rawQuery>[1];
@@ -390,4 +391,30 @@ export async function getRecentlyAdded(limit: number, days = 14, minTools = 5) {
   return withTools(await query<Omit<FeedCompany, "tools">>(`SELECT ${FEED_COLUMNS} FROM ${CATEGORISED}
     GROUP BY c.id HAVING MIN(e.first_seen_at) > NOW() - make_interval(days => @days) AND COUNT(DISTINCT e.vendor_id) >= @minTools
     ORDER BY vendors DESC, c.name LIMIT @limit`, { limit, days, minTools }));
+}
+
+/** A company can show a pairing only if two or more of its tools are known. */
+const MULTI_TOOL = "SELECT company_id FROM stack_edges GROUP BY company_id HAVING COUNT(DISTINCT vendor_id) >= 2";
+
+/** Among companies with two or more known tools: how many there are, and how many use each categorised vendor. One scan, so a cache can hold it for every tool page. */
+export async function getPairingBase() {
+  const rows = await query<{ id: number | null; companies: number }>(`
+    WITH multi AS (${MULTI_TOOL})
+    SELECT NULL::int AS id, COUNT(*)::int AS companies FROM multi
+    UNION ALL SELECT v.id::int, COUNT(DISTINCT e.company_id)::int FROM stack_edges e JOIN multi m ON m.company_id = e.company_id JOIN vendors v ON v.id = e.vendor_id
+    WHERE v.stack_category IS NOT NULL GROUP BY v.id`);
+  return { companies: rows.find((row) => row.id === null)?.companies ?? 0, totals: rows.flatMap((row) => row.id === null ? [] : [[row.id, row.companies] as [number, number]]) };
+}
+
+/** A vendor's customers that have another known tool, and every categorised tool enough of them share. */
+export async function getPairing(vendorId: number) {
+  const [customers, paired] = await Promise.all([
+    queryOne<{ n: number }>(`SELECT COUNT(*)::int AS n FROM (SELECT DISTINCT company_id FROM stack_edges WHERE vendor_id = @vendorId) a
+      WHERE EXISTS (SELECT 1 FROM stack_edges b WHERE b.company_id = a.company_id AND b.vendor_id <> @vendorId)`, { vendorId }),
+    query<PairedVendor>(`
+      SELECT v.id::int AS id, ${V_NAME} AS name, ${V_SLUG}, v.domain, v.stack_category AS category, COUNT(DISTINCT b.company_id)::int AS shared
+      FROM (SELECT DISTINCT company_id FROM stack_edges WHERE vendor_id = @vendorId) a JOIN stack_edges b ON b.company_id = a.company_id AND b.vendor_id <> @vendorId
+      JOIN vendors v ON v.id = b.vendor_id WHERE v.stack_category IS NOT NULL GROUP BY v.id HAVING COUNT(DISTINCT b.company_id) >= @min`, { vendorId, min: PAIR_MIN_SHARED }),
+  ]);
+  return { customers: customers?.n ?? 0, paired };
 }
