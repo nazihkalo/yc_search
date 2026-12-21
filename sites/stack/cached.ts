@@ -39,7 +39,8 @@ export async function getCoverage() {
   return { ...result, totals: { ...result.totals, latest: result.totals.latest ? new Date(result.totals.latest) : null } };
 }
 
-const sitemapRows = cached("sitemap-rows", q.getSitemapRows);
+// Renamed when the rows gained vendor categories, so no entry without them is read back.
+const sitemapRows = cached("sitemap-rows-2", q.getSitemapRows);
 export async function getSitemapRows() {
   const { companies, vendors, categories } = await sitemapRows();
   const dated = <T extends { updated: Date | string }>(rows: T[]) => rows.map((row) => ({ ...row, updated: new Date(row.updated) }));

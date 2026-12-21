@@ -23,7 +23,10 @@ const load = cache(async (token: string) => {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const vendor = await load((await params).id);
-  return vendor ? { title: `Who uses ${vendor.name}`, description: `${plural(vendor.companies.length, "company", "companies")} with public evidence of using ${vendor.name}, and what they run beside it.`, alternates: { canonical: vendorHref(vendor) } } : {};
+  if (!vendor) return {};
+  return { title: `Who uses ${vendor.name}`, description: `${plural(vendor.companies.length, "company", "companies")} with public evidence of using ${vendor.name}, and what they run beside it.`, alternates: { canonical: vendorHref(vendor) },
+    // Uncategorised vendors are names read from documents and not yet reviewed, many of them not tools ("Guide", "12"). Kept off the index, and out of the sitemap, until categorised.
+    robots: vendor.category && categoryById(vendor.category) ? undefined : { index: false } };
 }
 
 export default async function VendorPage({ params }: Props) {

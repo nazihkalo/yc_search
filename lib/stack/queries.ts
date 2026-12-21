@@ -234,7 +234,7 @@ export async function getSitemapRows() {
     query<{ id: number; name: string; slug: string | null; updated: Date; categories: string[] | null }>(`
       SELECT c.id, c.name, ${C_SLUG}, MAX(e.last_seen_at) AS updated, ARRAY_AGG(DISTINCT v.stack_category) FILTER (WHERE v.stack_category IS NOT NULL) AS categories
       FROM stack_edges e JOIN companies c ON c.id = e.company_id JOIN vendors v ON v.id = e.vendor_id GROUP BY c.id ORDER BY c.id`),
-    query<{ id: number; name: string; slug: string | null; updated: Date }>(`SELECT v.id::int AS id, ${V_NAME} AS name, ${V_SLUG}, MAX(e.last_seen_at) AS updated
+    query<{ id: number; name: string; slug: string | null; category: string | null; updated: Date }>(`SELECT v.id::int AS id, ${V_NAME} AS name, ${V_SLUG}, v.stack_category AS category, MAX(e.last_seen_at) AS updated
       FROM stack_edges e JOIN vendors v ON v.id = e.vendor_id GROUP BY v.id ORDER BY v.id`),
     query<{ id: string; updated: Date }>(`SELECT v.stack_category AS id, MAX(e.last_seen_at) AS updated FROM stack_edges e JOIN vendors v ON v.id = e.vendor_id
       WHERE v.stack_category IS NOT NULL GROUP BY 1 ORDER BY 1`),
