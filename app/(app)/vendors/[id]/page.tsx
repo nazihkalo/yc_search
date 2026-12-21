@@ -2,6 +2,8 @@ import { DetailAnalytics } from "../../../../components/providers/detail-analyti
 import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SignInButton } from "@clerk/nextjs";
+import { auth } from "@clerk/nextjs/server";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, Building2, Globe2, Layers3 } from "lucide-react";
 
@@ -11,23 +13,40 @@ import { Button } from "../../../../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../../../components/ui/card";
 import { sourceLabel } from "../../../../lib/company-source";
 import { getStack, stackCategoryHref } from "../../../../lib/yc-stack";
-import { getVendorDetail } from "../../../../lib/vendor-analytics";
+import { getVendorDetail, VENDOR_PAGE_LIMIT, type VendorDetailPayload } from "../../../../lib/vendor-analytics";
 import { metaDescription } from "../../../../lib/site";
 
-const loadVendor = cache(getVendorDetail);
+// Visitors, crawlers and AI fetchers get the most notable companies; the largest vendors have
+// thousands, which made the page tens of MB. Signed-in users get every company.
+const loadVendor = cache((vendorId: number, all: boolean) =>
+  getVendorDetail(vendorId, { limit: all ? null : VENDOR_PAGE_LIMIT }),
+);
+
+async function isSignedIn() {
+  return Boolean((await auth()).userId);
+}
+
+const fmt = (value: number) => value.toLocaleString("en-US");
+
+/** "1,204 YC companies and 310 others": the split an answer about this vendor can quote. */
+function ycSplit(vendor: VendorDetailPayload["vendor"]) {
+  const yc = vendor.sourceCounts.yc ?? 0;
+  const other = vendor.companyCount - yc;
+  return `${fmt(yc)} Y Combinator ${yc === 1 ? "company" : "companies"} and ${fmt(other)} ${other === 1 ? "other" : "others"}`;
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const vendorId = Number((await params).id);
-  const detail = Number.isFinite(vendorId) ? await loadVendor(vendorId) : null;
+  const detail = Number.isFinite(vendorId) ? await loadVendor(vendorId, await isSignedIn()) : null;
   // Thrown here, before the page streams, so a missing record answers 404 rather than 200.
   if (!detail) notFound();
-  const { vendor, companies } = detail;
+  const { vendor } = detail;
   const description = metaDescription(
-    `${companies.length} startups that use ${vendor.name} (${vendor.category}), with the evidence for each, on YC Search.`,
+    `${vendor.companyCount} startups that use ${vendor.name} (${vendor.category}), with the evidence for each, on YC Search.`,
   );
   const canonical = `/vendors/${vendorId}`;
   return {
-    title: `Startups that use ${vendor.name} (${companies.length} companies) | YC Search`,
+    title: `Startups that use ${vendor.name} (${vendor.companyCount} companies) | YC Search`,
     description,
     alternates: { canonical },
     openGraph: { title: `Startups that use ${vendor.name}`, description, url: canonical, type: "website", siteName: "YC Search" },
@@ -50,12 +69,14 @@ export default async function VendorPage({
   }
 
   const safeReturnTo = returnTo && returnTo.startsWith("/") ? returnTo : "/dashboard?tab=vendors";
-  const detail = await loadVendor(vendorId);
+  const signedIn = await isSignedIn();
+  const detail = await loadVendor(vendorId, signedIn);
   if (!detail) {
     notFound();
   }
 
   const { vendor, companies } = detail;
+  const hidden = vendor.companyCount - companies.length;
 
   return (
     <main className="mx-auto min-h-screen w-full max-w-[1180px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
@@ -129,91 +150,80 @@ export default async function VendorPage({
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
         <section className="space-y-3">
-          <div>
+          <div className="space-y-1">
             <h2 className="text-lg font-semibold">Companies using {vendor.name}</h2>
             <p className="text-sm text-muted-foreground">
-              Each row is backed by trust, legal, privacy, security, or detected technology evidence.
+              {fmt(vendor.companyCount)} {vendor.companyCount === 1 ? "company uses" : "companies use"} {vendor.name}:{" "}
+              {ycSplit(vendor)}. Each is backed by trust, legal, privacy, security, or detected technology
+              evidence, linked below.
+              {hidden > 0 ? ` Showing the ${fmt(companies.length)} most notable.` : ""}
             </p>
           </div>
 
-          {companies.map((company) => (
-            <Card key={company.id} className="border-border/60 bg-card/80">
-              <CardContent className="p-4">
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="flex min-w-0 gap-3">
-                    <CompanyLogo name={company.name} logoUrl={company.logoUrl} />
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Link
-                          href={`/companies/${company.id}?returnTo=${encodeURIComponent(`/vendors/${vendor.id}`)}`}
-                          className="font-semibold text-foreground transition hover:text-primary"
-                        >
-                          {company.name}
-                        </Link>
-                        <Badge variant="outline">{sourceLabel(company.sourceKind)}</Badge>
-                        {company.sourceRank ? (
-                          <Badge variant="muted">#{company.sourceRank}</Badge>
-                        ) : null}
-                      </div>
-                      {company.oneLiner ? (
-                        <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{company.oneLiner}</p>
-                      ) : null}
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {company.industry ? <Badge variant="muted">{company.industry}</Badge> : null}
-                        {company.batch ? <Badge variant="muted">{company.batch}</Badge> : null}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex shrink-0 flex-wrap gap-1.5 sm:justify-end">
-                    {company.relationships.slice(0, 3).map((relationship) => (
-                      <Badge
-                        key={`${relationship.relationshipType}-${relationship.evidenceUrl ?? ""}`}
-                        variant={relationship.relationshipType === "subprocessor" ? "default" : "secondary"}
-                      >
-                        {relationship.relationshipType.replace(/_/g, " ")}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="mt-4 space-y-2">
-                  {company.relationships.map((relationship) => (
-                    <div
-                      key={`${company.id}-${relationship.relationshipType}-${relationship.evidenceUrl ?? relationship.sourceType}`}
-                      className="rounded-xl border border-border/50 bg-background/50 p-3"
+          <ol className="divide-y divide-border/50 rounded-2xl border border-border/60 bg-card/70">
+            {companies.map((company) => (
+              <li key={company.id} className="flex gap-3 p-4">
+                <CompanyLogo name={company.name} logoUrl={company.logoUrl} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/companies/${company.id}?returnTo=${encodeURIComponent(`/vendors/${vendor.id}`)}`}
+                      className="font-semibold text-foreground transition hover:text-primary"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap gap-1.5">
-                          <Badge variant="muted">{relationship.category}</Badge>
-                          <Badge variant="outline">{relationship.sourceType.replace(/_/g, " ")}</Badge>
-                        </div>
-                        <span className="text-xs text-muted-foreground">
-                          {(relationship.confidence * 100).toFixed(0)}% confidence
-                        </span>
-                      </div>
-                      {relationship.evidenceSnippet ? (
-                        <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-muted-foreground">
-                          {relationship.evidenceSnippet}
-                        </p>
-                      ) : null}
-                      {relationship.evidenceUrl ? (
+                      {company.name}
+                    </Link>
+                    <Badge variant="outline">{sourceLabel(company.sourceKind)}</Badge>
+                    {company.batch ? <Badge variant="muted">{company.batch}</Badge> : null}
+                    {company.industry ? <Badge variant="muted">{company.industry}</Badge> : null}
+                  </div>
+                  {company.oneLiner ? (
+                    <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{company.oneLiner}</p>
+                  ) : null}
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {company.relationshipTypes.map((type) => type.replace(/_/g, " ")).join(", ")}
+                    {" · "}
+                    {company.evidence.sourceType.replace(/_/g, " ")}, {(company.evidence.confidence * 100).toFixed(0)}% confidence
+                    {company.evidence.url ? (
+                      <>
+                        {" · "}
                         <a
-                          href={relationship.evidenceUrl}
+                          href={company.evidence.url}
                           target="_blank"
                           rel="noreferrer"
-                          className="mt-2 inline-flex items-center gap-1 text-sm text-primary hover:underline"
+                          className="inline-flex items-center gap-0.5 text-primary hover:underline"
                         >
                           Evidence
-                          <ArrowUpRight className="size-3.5" />
+                          <ArrowUpRight className="size-3" />
                         </a>
-                      ) : null}
-                    </div>
-                  ))}
+                      </>
+                    ) : null}
+                  </p>
+                  {company.evidence.snippet ? (
+                    <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground/80">
+                      {company.evidence.snippet}
+                    </p>
+                  ) : null}
                 </div>
-              </CardContent>
-            </Card>
-          ))}
+              </li>
+            ))}
+          </ol>
+
+          {hidden > 0 ? (
+            <div className="flex flex-col items-start gap-3 rounded-2xl border border-border/60 bg-card/70 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm text-muted-foreground">
+                {fmt(hidden)} more {hidden === 1 ? "company uses" : "companies use"} {vendor.name}. Sign in free to see
+                all {fmt(vendor.companyCount)}.
+              </p>
+              <SignInButton mode="modal">
+                <button
+                  type="button"
+                  className="h-9 shrink-0 rounded-md bg-foreground px-4 text-sm font-medium text-background transition hover:bg-primary"
+                >
+                  See all companies
+                </button>
+              </SignInButton>
+            </div>
+          ) : null}
         </section>
 
         <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
