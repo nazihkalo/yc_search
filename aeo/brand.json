@@ -1,6 +1,9 @@
 {
   "brand": "YC Search",
-  "aliases": ["ycsearch", "ycsearch.com"],
+  "aliases": [
+    "ycsearch",
+    "ycsearch.com"
+  ],
   "domain": "ycsearch.com",
   "sells": "AI search and intelligence over every Y Combinator company, founder and vendor",
   "description": "YC Search lets you search every Y Combinator company and founder in plain English, by idea, batch, industry or tag, with company profiles that include founders, tech stack and similar companies.",
@@ -8,21 +11,76 @@
   "market": "US",
   "devtool": false,
   "audiences": [
-    {"title": "Founders validating an idea", "blurb": "pre-seed founders and YC applicants checking who is already building their idea"},
-    {"title": "Startup job seekers", "blurb": "engineers and operators choosing a YC startup to join"},
-    {"title": "Selling to startups", "blurb": "founders, sales and GTM teams building lead lists of YC companies"},
-    {"title": "Investors and analysts", "blurb": "scouts, angels and analysts tracking batches and categories"}
+    {
+      "title": "Founders validating an idea",
+      "blurb": "pre-seed founders and YC applicants checking who is already building their idea"
+    },
+    {
+      "title": "Startup job seekers",
+      "blurb": "engineers and operators choosing a YC startup to join"
+    },
+    {
+      "title": "Selling to startups",
+      "blurb": "founders, sales and GTM teams building lead lists of YC companies"
+    },
+    {
+      "title": "Investors and analysts",
+      "blurb": "scouts, angels and analysts tracking batches and categories"
+    }
   ],
   "not_confused_with": [
-    {"name": "YC's own startup directory", "domain": "ycombinator.com", "terms": ["ycombinator.com/companies", "Startup Directory"]}
+    {
+      "name": "YC's own startup directory",
+      "domain": "ycombinator.com",
+      "terms": [
+        "ycombinator.com/companies",
+        "Startup Directory"
+      ]
+    }
   ],
   "competitors": {
-    "YC Startup Directory": {"domain": "ycombinator.com", "aliases": ["YC directory", "Y Combinator directory", "ycombinator.com/companies"]},
+    "YC Startup Directory": {
+      "domain": "ycombinator.com",
+      "aliases": [
+        "YC directory",
+        "Y Combinator directory",
+        "ycombinator.com/companies"
+      ]
+    },
     "Work at a Startup": "workatastartup.com",
-    "ExploreYC": {"domain": "exploreyc.com", "aliases": ["YC Company Explorer"]},
-    "YC Has It": {"domain": "ychasit.com", "aliases": ["yc has it"]},
+    "ExploreYC": {
+      "domain": "exploreyc.com",
+      "aliases": [
+        "YC Company Explorer"
+      ]
+    },
+    "YC Has It": {
+      "domain": "ychasit.com",
+      "aliases": [
+        "yc has it"
+      ]
+    },
     "Crunchbase": "crunchbase.com",
-    "Harmonic": "harmonic.ai"
+    "Harmonic": "harmonic.ai",
+    "yc-oss API": {
+      "domain": "yc-oss.github.io",
+      "aliases": [
+        "yc-oss"
+      ]
+    },
+    "Apify": "apify.com",
+    "Crustdata": "crustdata.com",
+    "VCBacked": "vcbacked.co",
+    "Dealroom": "dealroom.co",
+    "PitchBook": "pitchbook.com",
+    "Tracxn": "tracxn.com",
+    "YC Founder Directory": {
+      "domain": "ycombinator.com",
+      "aliases": [
+        "ycombinator.com/founders",
+        "Founder Directory"
+      ]
+    }
   },
   "_unverified": "ExploreYC and YC Has It domains are guesses from listing names; check before scoring."
 }
