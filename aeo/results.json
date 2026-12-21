@@ -1,0 +1,1683 @@
+{
+  "brand": "YC Search",
+  "summary": {
+    "answers": 24,
+    "brand_named": "0/24",
+    "own_site_cited": "0/24",
+    "named_first": "0/24",
+    "by_engine": {
+      "claude": {
+        "named": "0/24",
+        "own_site_cited": "0/24",
+        "recommended": "0/24"
+      }
+    },
+    "by_type": {
+      "alternatives": {
+        "named": "0/4",
+        "own_site_cited": "0/4",
+        "recommended": "0/4"
+      },
+      "best": {
+        "named": "0/6",
+        "own_site_cited": "0/6",
+        "recommended": "0/6"
+      },
+      "howto": {
+        "named": "0/4",
+        "own_site_cited": "0/4",
+        "recommended": "0/4"
+      },
+      "persona": {
+        "named": "0/4",
+        "own_site_cited": "0/4",
+        "recommended": "0/4"
+      },
+      "price": {
+        "named": "0/3",
+        "own_site_cited": "0/3",
+        "recommended": "0/3"
+      },
+      "vs": {
+        "named": "0/3",
+        "own_site_cited": "0/3",
+        "recommended": "0/3"
+      }
+    },
+    "by_words": {
+      "buyer": {
+        "named": "0/16",
+        "own_site_cited": "0/16",
+        "recommended": "0/16"
+      },
+      "category": {
+        "named": "0/8",
+        "own_site_cited": "0/8",
+        "recommended": "0/8"
+      }
+    },
+    "times_named_per_brand": {
+      "YC Startup Directory": 15,
+      "Apify": 11,
+      "Crunchbase": 11,
+      "ExploreYC": 8,
+      "Dealroom": 7,
+      "yc-oss API": 6,
+      "Harmonic": 6,
+      "Crustdata": 5,
+      "YC Founder Directory": 5,
+      "PitchBook": 5,
+      "YC Has It": 3,
+      "Tracxn": 3,
+      "VCBacked": 3,
+      "Work at a Startup": 1
+    },
+    "top_cited_third_party_domains": [
+      [
+        "producthunt.com",
+        10
+      ],
+      [
+        "github.com",
+        9
+      ],
+      [
+        "dev.to",
+        8
+      ],
+      [
+        "blog.brightcoding.dev",
+        5
+      ],
+      [
+        "huggingface.co",
+        4
+      ],
+      [
+        "cbinsights.com",
+        4
+      ],
+      [
+        "seedtable.com",
+        3
+      ],
+      [
+        "roundfunded.com",
+        3
+      ],
+      [
+        "techcrunch.com",
+        3
+      ],
+      [
+        "pipeline.zoominfo.com",
+        3
+      ],
+      [
+        "whu.edu",
+        2
+      ],
+      [
+        "pub.towardsai.net",
+        2
+      ],
+      [
+        "saashub.com",
+        2
+      ],
+      [
+        "papermark.com",
+        2
+      ],
+      [
+        "g2.com",
+        2
+      ]
+    ],
+    "answers_naming_no_tracked_brand": [
+      "claude/p21",
+      "claude/p22"
+    ],
+    "recommended_names_matching_no_tracked_brand": {
+      "Product Hunt": 2,
+      "Rocketlist": 1,
+      "Trieve": 1,
+      "Launch YC": 1,
+      "Wellfound": 1,
+      "Top Startups": 1,
+      "Startup Ranking": 1,
+      "Open Startup List": 1,
+      "YCUniverse": 1,
+      "Frontrun": 1,
+      "aVenture": 1,
+      "Kaggle": 1,
+      "Wikidata": 1,
+      "YC Vibe Check": 1,
+      "DevHunt": 1,
+      "LinkedIn Sales Navigator": 1
+    },
+    "recommended_lists_filled": "24/24",
+    "brand_recommended": "0/24",
+    "brand_mentioned_not_recommended": "0/24",
+    "brand_recommended_first": "0/24",
+    "brand_positions_when_recommended": [],
+    "share_of_voice": {
+      "YC Startup Directory": "13.4%",
+      "ExploreYC": "9.8%",
+      "Crunchbase": "9.8%",
+      "yc-oss API": "7.3%",
+      "Apify": "7.3%",
+      "Dealroom": "6.1%",
+      "PitchBook": "4.9%",
+      "YC Founder Directory": "3.7%",
+      "YC Has It": "3.7%",
+      "Tracxn": "3.7%",
+      "Crustdata": "3.7%",
+      "Harmonic": "3.7%",
+      "Product Hunt": "2.4%",
+      "VCBacked": "2.4%",
+      "Rocketlist": "1.2%",
+      "Trieve": "1.2%",
+      "Launch YC": "1.2%",
+      "Wellfound": "1.2%",
+      "Top Startups": "1.2%",
+      "Startup Ranking": "1.2%",
+      "Open Startup List": "1.2%",
+      "YCUniverse": "1.2%",
+      "Frontrun": "1.2%",
+      "aVenture": "1.2%",
+      "Kaggle": "1.2%",
+      "Wikidata": "1.2%",
+      "YC Vibe Check": "1.2%",
+      "DevHunt": "1.2%",
+      "LinkedIn Sales Navigator": "1.2%"
+    },
+    "recommended_no_vendor": [
+      "claude/p08",
+      "claude/p21",
+      "claude/p22"
+    ],
+    "skipped_files": []
+  },
+  "answers": [
+    {
+      "engine": "claude",
+      "id": "b01",
+      "prompt": "what is YC Search (ycsearch.com)",
+      "type": "branded",
+      "words": "category",
+      "named_in_order": [
+        "YC Search",
+        "ExploreYC"
+      ],
+      "brand_named": true,
+      "brand_position_among_named": 1,
+      "own_site_cited": true,
+      "cited_domains": [
+        "github.com",
+        "news.ycombinator.com",
+        "producthunt.com",
+        "ycombinator.com",
+        "ycsearch.com"
+      ],
+      "cited_urls": [
+        "https://github.com/hirajanwin/ycvibecheck",
+        "https://news.ycombinator.com/item?id=35989",
+        "https://news.ycombinator.com/item?id=93864",
+        "https://www.producthunt.com/posts/exploreyc-2",
+        "https://www.ycombinator.com/companies/industry/Search",
+        "https://ycsearch.com"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": null,
+      "label": null
+    },
+    {
+      "engine": "claude",
+      "id": "b02",
+      "prompt": "how much does ycsearch.com cost",
+      "type": "branded",
+      "words": "category",
+      "named_in_order": [
+        "YC Search",
+        "YC Startup Directory"
+      ],
+      "brand_named": true,
+      "brand_position_among_named": 1,
+      "own_site_cited": true,
+      "cited_domains": [
+        "ycsearch.com"
+      ],
+      "cited_urls": [
+        "https://ycsearch.com/",
+        "https://ycsearch.com/pricing"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": null,
+      "label": null
+    },
+    {
+      "engine": "claude",
+      "id": "b03",
+      "prompt": "does YC Search show founders and tech stacks for yc companies",
+      "type": "branded",
+      "words": "category",
+      "named_in_order": [
+        "YC Search"
+      ],
+      "brand_named": true,
+      "brand_position_among_named": 1,
+      "own_site_cited": true,
+      "cited_domains": [
+        "apify.com",
+        "producthunt.com",
+        "ycombinator.com",
+        "ycsearch.com"
+      ],
+      "cited_urls": [
+        "https://apify.com/scrapepilot/yc-startup-jobs-scraper----companies-jobs-founders.md",
+        "https://www.producthunt.com/products/yc-company-explorer",
+        "https://www.ycombinator.com/companies/airbnb",
+        "https://www.ycombinator.com/companies/industry/developer-tools",
+        "https://ycsearch.com/"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": null,
+      "label": null
+    },
+    {
+      "engine": "claude",
+      "id": "b04",
+      "prompt": "YC Search vs the official YC startup directory",
+      "type": "branded",
+      "words": "category",
+      "named_in_order": [
+        "YC Startup Directory",
+        "YC Search",
+        "YC Founder Directory"
+      ],
+      "brand_named": true,
+      "brand_position_among_named": 2,
+      "own_site_cited": true,
+      "cited_domains": [
+        "apify.com",
+        "github.com",
+        "trieve.ai",
+        "ycombinator.com",
+        "ycsearch.com"
+      ],
+      "cited_urls": [
+        "https://apify.com/gubidonius/yc-companies.md",
+        "https://github.com/nazihkalo/yc_search",
+        "https://www.trieve.ai/blog/history-of-hnsearch/",
+        "https://www.ycombinator.com/blog/the-yc-directory",
+        "https://www.ycombinator.com/blog/the-yc-founder-directory",
+        "https://www.ycombinator.com/companies",
+        "https://ycsearch.com/"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": null,
+      "label": null
+    },
+    {
+      "engine": "claude",
+      "id": "b05",
+      "prompt": "is ycsearch.com good for validating a startup idea",
+      "type": "branded",
+      "words": "category",
+      "named_in_order": [
+        "YC Search",
+        "Crunchbase",
+        "ExploreYC"
+      ],
+      "brand_named": true,
+      "brand_position_among_named": 1,
+      "own_site_cited": true,
+      "cited_domains": [
+        "exploreyc.com",
+        "findyc.com",
+        "github.com",
+        "news.ycombinator.com",
+        "producthunt.com",
+        "ycsearch.com"
+      ],
+      "cited_urls": [
+        "https://exploreyc.com/tools",
+        "https://github.com/ghalicroco/yc-atlas",
+        "https://news.ycombinator.com/item?id=93864",
+        "https://www.findyc.com/",
+        "https://www.producthunt.com/products/yc-company-explorer",
+        "https://ycsearch.com/"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": null,
+      "label": null
+    },
+    {
+      "engine": "claude",
+      "id": "p01",
+      "prompt": "best way to search all y combinator companies",
+      "type": "best",
+      "words": "category",
+      "named_in_order": [
+        "YC Startup Directory",
+        "yc-oss API",
+        "Apify",
+        "Crustdata"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "apify.com",
+        "blog.brightcoding.dev",
+        "crustdata.com",
+        "huggingface.co",
+        "leadmagic.io",
+        "ycombinator.com"
+      ],
+      "cited_urls": [
+        "https://apify.com/everyotherfriday/yc-companies.md",
+        "https://apify.com/fetch_cat/y-combinator-companies-scraper.md",
+        "https://apify.com/gubidonius/yc-companies",
+        "https://blog.brightcoding.dev/2026/11/30/yc-ossapi-the-revolutionary-gateway-to-5690-yc-companies",
+        "https://crustdata.com/tools/yc-companies/new-this-week",
+        "https://huggingface.co/datasets/shreyaspimpalgaonkar/ycombinator_s24/viewer/default/train?p=1",
+        "https://leadmagic.io/datasets/yc-companies",
+        "https://www.ycombinator.com/blog/the-yc-directory",
+        "https://www.ycombinator.com/companies?batch=Fall%202025&isHiring=true&tags=Healthcare&tags=B2B"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "YC Startup Directory",
+        "yc-oss API"
+      ],
+      "recommended_as_matched": [
+        "YC Startup Directory",
+        "yc-oss API"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p02",
+      "prompt": "best yc startup database with founder info",
+      "type": "best",
+      "words": "category",
+      "named_in_order": [
+        "YC Founder Directory",
+        "Apify",
+        "YC Startup Directory",
+        "Crunchbase",
+        "PitchBook"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "apify.com",
+        "dev.to",
+        "huggingface.co",
+        "producthunt.com",
+        "rocketlist.ai",
+        "ycombinator.com"
+      ],
+      "cited_urls": [
+        "https://apify.com/gubidonius/yc-founders",
+        "https://apify.com/scrapesage/ycombinator-scraper",
+        "https://apify.com/themineworks/y-combinator-scraper",
+        "https://dev.to/devil_scrapes/y-combinator-companies-scraper-full-yc-directory-to-json-for-31k-2n0l",
+        "https://huggingface.co/datasets/calebheinzman/YC_Founders",
+        "https://rocketlist.ai/yc-founders",
+        "https://www.producthunt.com/products/yc-company-explorer",
+        "https://www.ycombinator.com/blog/the-yc-founder-directory"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "YC Founder Directory",
+        "Rocketlist",
+        "Apify"
+      ],
+      "recommended_as_matched": [
+        "YC Founder Directory",
+        "Rocketlist",
+        "Apify"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p03",
+      "prompt": "ai search engine for yc startups",
+      "type": "best",
+      "words": "category",
+      "named_in_order": [
+        "YC Startup Directory",
+        "YC Has It",
+        "ExploreYC",
+        "Apify"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "apify.com",
+        "awesome.ecosyste.ms",
+        "completeaitraining.com",
+        "firecrawl.dev",
+        "github.com",
+        "producthunt.com",
+        "sourceforge.net",
+        "ycombinator.com"
+      ],
+      "cited_urls": [
+        "https://apify.com/fetch_cat/y-combinator-companies-scraper",
+        "https://apify.com/gubidonius/yc-companies.md",
+        "https://awesome.ecosyste.ms/projects/github.com%2Fdevflowinc%2Fyc-companies",
+        "https://completeaitraining.com/ai-tools/yc-has-it/",
+        "https://github.com/hirajanwin/ycvibecheck",
+        "https://sourceforge.net/software/product/ExploreYC/",
+        "https://www.firecrawl.dev/articles/claude/y-combinator-companies",
+        "https://www.producthunt.com/p/yc-company-explorer/improved-search-validate-your-idea-against-all-6-8k-companies",
+        "https://www.producthunt.com/posts/yc-has-it",
+        "https://www.producthunt.com/products/yc-company-explorer",
+        "https://www.ycombinator.com/companies/industry/Search"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "YC Has It",
+        "ExploreYC",
+        "Trieve"
+      ],
+      "recommended_as_matched": [
+        "YC Has It",
+        "ExploreYC",
+        "Trieve"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p04",
+      "prompt": "how do i find out if someone already built my startup idea",
+      "type": "best",
+      "words": "buyer",
+      "named_in_order": [
+        "Crunchbase",
+        "PitchBook",
+        "YC Has It"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "frontendmasters.com",
+        "hubspot.com",
+        "preuve.ai",
+        "producthunt.com",
+        "startups.com",
+        "stoneandchalk.com.au",
+        "trendhunter.com",
+        "whu.edu"
+      ],
+      "cited_urls": [
+        "https://frontendmasters.com/courses/product-launch/finding-competitors",
+        "https://preuve.ai/blog/how-to-know-if-your-startup-idea-already-exists",
+        "https://www.hubspot.com/startups/scaling-smarter/how-to-validate-startup-idea",
+        "https://www.producthunt.com/posts/prexist",
+        "https://www.producthunt.com/products/does-it-exist",
+        "https://www.producthunt.com/products/whoelse",
+        "https://www.startups.com/library/playbooks/idea-validation/research-plan",
+        "https://www.stoneandchalk.com.au/articles/how-to-do-market-research-on-your-startup-idea",
+        "https://www.trendhunter.com/trends/exist-yet",
+        "https://www.whu.edu/en/news-insights/whu-magazine/article/yc-has-it-startup-idea-competitor-research/"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Product Hunt",
+        "Crunchbase",
+        "PitchBook",
+        "YC Startup Directory",
+        "YC Has It"
+      ],
+      "recommended_as_matched": [
+        "Product Hunt",
+        "Crunchbase",
+        "PitchBook",
+        "YC Startup Directory",
+        "YC Has It"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p05",
+      "prompt": "i want to see every startup working on ai agents for finance, where do i look",
+      "type": "best",
+      "words": "buyer",
+      "named_in_order": [
+        "Crunchbase",
+        "PitchBook",
+        "Tracxn",
+        "Dealroom",
+        "YC Startup Directory"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "a16z.com",
+        "antler.co",
+        "cbinsights.com",
+        "citi.com",
+        "dealroom.co",
+        "fourweekmba.com",
+        "inc42.com",
+        "mastercard.com",
+        "newcomer.co",
+        "research.cbinsights.com",
+        "seedtable.com",
+        "sifted.eu",
+        "theaiinsider.tech",
+        "ycombinator.com"
+      ],
+      "cited_urls": [
+        "https://a16z.com/newsletter/agent-payments-stack/",
+        "https://cbinsights.com/research/report/agentic-commerce-market-map/",
+        "https://dealroom.co/charts/ai-agent-spending-market-map",
+        "https://fourweekmba.com/ai-a16z-agent-economy-map-111-infra-logos-vs-81-consumer-apps/",
+        "https://inc42.com/startups/fintech-startups-to-watch-startups-that-caught-our-eye-in-november/",
+        "https://research.cbinsights.com/400-ai-agent-market-map",
+        "https://seedtable.com/best-financial-automation-startups",
+        "https://sifted.eu/articles/europes-ai-fintech-market-mapped-94-startups-automating-the-business-of-money/",
+        "https://theaiinsider.tech/2026/06/11/the-top-15-ai-fintech-insurtech-compliance-scale-ups-you-need-to-know-in-2026/",
+        "https://www.antler.co/blog/ai-market-map-fintech",
+        "https://www.cbinsights.com/research/ai-agent-market-map-2025",
+        "https://www.citi.com/ventures/perspectives/opinion/agentic-commerce-why-startups-are-key.html",
+        "https://www.mastercard.com/global/en/news-and-trends/stories/2026/agentic-commerce-startups.html",
+        "https://www.newcomer.co/p/market-map-89-vc-backed-startups",
+        "https://www.ycombinator.com/companies/industry/FinOps",
+        "https://www.ycombinator.com/companies/industry/finance-and-accounting",
+        "https://ycombinator.com/companies/industry/fintech"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Crunchbase",
+        "PitchBook",
+        "Tracxn",
+        "Dealroom",
+        "YC Startup Directory"
+      ],
+      "recommended_as_matched": [
+        "Crunchbase",
+        "PitchBook",
+        "Tracxn",
+        "Dealroom",
+        "YC Startup Directory"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p06",
+      "prompt": "how do people research what the latest yc batch is building",
+      "type": "best",
+      "words": "buyer",
+      "named_in_order": [
+        "YC Startup Directory",
+        "yc-oss API",
+        "Crustdata",
+        "Apify"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "apify.com",
+        "blog.brightcoding.dev",
+        "cbinsights.com",
+        "crustdata.com",
+        "extruct.ai",
+        "github.com",
+        "huggingface.co",
+        "news.ycombinator.com",
+        "pinggy.io",
+        "pub.towardsai.net",
+        "roundfunded.com",
+        "seedtable.com",
+        "streamlinefeed.co.ke",
+        "techcrunch.com",
+        "thevccorner.com",
+        "timewell.jp",
+        "wing.vc",
+        "ycombinator.com"
+      ],
+      "cited_urls": [
+        "https://apify.com/haketa/ycombinator-companies-scraper",
+        "https://blog.brightcoding.dev/2026/11/30/yc-ossapi-the-revolutionary-gateway-to-5690-yc-companies",
+        "https://cbinsights.com/research/y-combinator-fall2025/",
+        "https://crustdata.com/tools/yc-companies/new-this-week",
+        "https://github.com/pirate/yclist",
+        "https://huggingface.co/datasets/shreyaspimpalgaonkar/ycombinator_s24/viewer/default/train",
+        "https://news.ycombinator.com/launches",
+        "https://pinggy.io/blog/what_yc_is_funding_in_2026/",
+        "https://pub.towardsai.net/i-analyzed-every-yc-company-from-winter-2024-to-winter-2026-heres-what-s-actually-changing-2e9d9d40d0da",
+        "https://seedtable.com/investors/y-combinator/batch/s26",
+        "https://streamlinefeed.co.ke/news/yc-fall-2026-cohort-targets-the-work-behind-ai",
+        "https://techcrunch.com/2022/06/29/y-combinator-announces-launch-yc-a-way-for-its-portfolio-to-shout-to-the-public",
+        "https://techcrunch.com/2025/09/15/the-9-most-sought-after-startups-from-yc-demo-day",
+        "https://techcrunch.com/2026/06/18/the-11-standout-startups-from-ycs-demo-day-according-to-vcs/",
+        "https://timewell.jp/en/columns/yc-summer-2026-batch-analysis",
+        "https://www.extruct.ai/data-room/ycombinator-companies-f26/",
+        "https://www.roundfunded.com/en/yc-startups",
+        "https://www.thevccorner.com/p/yc-w26-demo-day-2026-complete-breakdown",
+        "https://www.wing.vc/content/yc-w24-demo-day-the-implications-for-enterprise-tech",
+        "https://www.ycombinator.com/blog/feed",
+        "https://www.ycombinator.com/blog/launch-yc-the-launchpad-for-yc-startups",
+        "https://www.ycombinator.com/blog/tag/company-launch",
+        "https://www.ycombinator.com/companies/industry/AI"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "YC Startup Directory",
+        "Launch YC",
+        "yc-oss API",
+        "Crustdata"
+      ],
+      "recommended_as_matched": [
+        "YC Startup Directory",
+        "Launch YC",
+        "yc-oss API",
+        "Crustdata"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p07",
+      "prompt": "im applying to yc, how do i check if a yc company already did my idea",
+      "type": "persona",
+      "words": "buyer",
+      "named_in_order": [
+        "YC Startup Directory",
+        "ExploreYC",
+        "Crunchbase"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "apify.com",
+        "news.ycombinator.com",
+        "producthunt.com",
+        "techcrunch.com",
+        "whu.edu",
+        "ycombinator.com"
+      ],
+      "cited_urls": [
+        "https://apify.com/gubidonius/yc-companies.md",
+        "https://news.ycombinator.com/item?id=78753",
+        "https://news.ycombinator.com/item?id=9954075",
+        "https://techcrunch.com/2024/09/30/y-combinator-is-being-criticized-after-it-backed-an-ai-startup-that-admits-it-basically-cloned-another-ai-startup",
+        "https://techcrunch.com/2024/11/22/y-combinator-often-backs-startups-that-duplicate-other-yc-companies-data-shows-its-not-just-ai-code-editors/",
+        "https://www.producthunt.com/posts/exploreyc-2",
+        "https://www.producthunt.com/products/yc-company-explorer",
+        "https://www.whu.edu/en/news-insights/whu-magazine/article/yc-has-it-startup-idea-competitor-research/",
+        "https://www.ycombinator.com/blog/the-yc-directory",
+        "https://www.ycombinator.com/companies/industry/Search",
+        "https://ycombinator.com/faq"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "YC Startup Directory",
+        "ExploreYC",
+        "Crunchbase"
+      ],
+      "recommended_as_matched": [
+        "YC Startup Directory",
+        "ExploreYC",
+        "Crunchbase"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p08",
+      "prompt": "how to pick a yc startup to join as a senior engineer",
+      "type": "persona",
+      "words": "buyer",
+      "named_in_order": [
+        "Work at a Startup"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "carta.com",
+        "fastcompany.com",
+        "hackernoon.com",
+        "lennysnewsletter.com",
+        "standout.work",
+        "techcrunch.com",
+        "thestartuplawblog.com",
+        "underdog.io",
+        "valueaddvc.com",
+        "wellfound.com",
+        "ycombinator.com"
+      ],
+      "cited_urls": [
+        "https://carta.com/data/linkedin-startup-equity-negotiation-tips-january-hiring/",
+        "https://hackernoon.com/how-to-choose-a-startup-to-work-for-by-thinking-like-an-investor-5567345a82c7",
+        "https://standout.work/blog/how-to-evaluate-a-startup-offer",
+        "https://techcrunch.com/2015/05/28/startup-job-offers-and-how-to-interview-founders",
+        "https://techcrunch.com/2017/04/25/an-engineers-guide-to-picking-a-startup",
+        "https://underdog.io/blog/how-to-evaluate-startup-equity-offers",
+        "https://underdog.io/blog/what-is-liquidation-preference",
+        "https://valueaddvc.com/blog/yc-batch-outcomes-the-exit-data-behind-y-combinators-top-companies",
+        "https://wellfound.com/blog/30-questions-to-ask-before-joining-a-startup",
+        "https://www.fastcompany.com/91279425/y-combinator-startup-accelerator-identity-crisis",
+        "https://www.lennysnewsletter.com/p/pulling-back-the-curtain-on-the-magic",
+        "https://www.thestartuplawblog.com/startup-employee-equity-negotiation/",
+        "https://www.ycombinator.com/blog/ask-a-female-engineer-2",
+        "https://www.ycombinator.com/blog/how-to-pick-the-right-startup-to-work-for",
+        "https://www.ycombinator.com/blog/yc-portfolio-stats"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [],
+      "recommended_as_matched": [],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p09",
+      "prompt": "free way to get a list of yc companies by industry for sales prospecting",
+      "type": "persona",
+      "words": "buyer",
+      "named_in_order": [
+        "yc-oss API",
+        "YC Startup Directory",
+        "Apify"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "apify.com",
+        "dev.to",
+        "github.com",
+        "sys.stdin",
+        "yc-oss.github.io",
+        "ycombinator.com"
+      ],
+      "cited_urls": [
+        "https://apify.com/everyotherfriday/yc-companies.md",
+        "https://apify.com/haketa/ycombinator-companies-scraper",
+        "https://dev.to/devil_scrapes/y-combinator-companies-scraper-full-yc-directory-to-json-for-31k-2n0l",
+        "https://github.com/akshaybhalotia/yc_company_scraper",
+        "https://github.com/yc-oss/api",
+        "https://www.ycombinator.com/companies?industry=Fintech",
+        "https://yc-oss.github.io/api/industries/banking-and-exchange.json",
+        "https://yc-oss.github.io/api/industries/consumer-finance.json",
+        "https://yc-oss.github.io/api/industries/credit-and-lending.json",
+        "https://yc-oss.github.io/api/industries/fintech.json",
+        "https://yc-oss.github.io/api/industries/payments.json",
+        "https://yc-oss.github.io/api/meta.json"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "yc-oss API"
+      ],
+      "recommended_as_matched": [
+        "yc-oss API"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p10",
+      "prompt": "tool for vcs to track every yc batch and category",
+      "type": "persona",
+      "words": "category",
+      "named_in_order": [
+        "yc-oss API",
+        "ExploreYC",
+        "Apify",
+        "Dealroom",
+        "Harmonic",
+        "Crustdata",
+        "VCBacked"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "apify.com",
+        "blog.brightcoding.dev",
+        "crustdata.com",
+        "dealroom.co",
+        "dev.to",
+        "harmonic.ai",
+        "producthunt.com",
+        "roundfunded.com",
+        "seedtable.com",
+        "vcbacked.co",
+        "ycombinator.com"
+      ],
+      "cited_urls": [
+        "https://apify.com/everyotherfriday/yc-companies.md",
+        "https://apify.com/fetch_cat/y-combinator-companies-scraper",
+        "https://apify.com/gubidonius/yc-companies.md",
+        "https://apify.com/obsidian937/yc-companies-scraper",
+        "https://blog.brightcoding.dev/2026/11/30/yc-ossapi-the-revolutionary-gateway-to-5690-yc-companies",
+        "https://crustdata.com/tools/yc-companies",
+        "https://dealroom.co/yc-batches/",
+        "https://dev.to/nexgendata/track-yc-demo-day-companies-in-real-time-with-code-494k",
+        "https://harmonic.ai/blog/best-directories-for-startup-research-in-2026",
+        "https://harmonic.ai/case-study/flybridge",
+        "https://seedtable.com/companies/y-combinator",
+        "https://www.producthunt.com/products/yc-company-explorer",
+        "https://www.roundfunded.com/en/yc-startups/summer-2026",
+        "https://www.vcbacked.co/yc-startups",
+        "https://www.ycombinator.com/blog/the-yc-directory"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "yc-oss API",
+        "ExploreYC",
+        "Apify",
+        "Dealroom",
+        "Harmonic"
+      ],
+      "recommended_as_matched": [
+        "yc-oss API",
+        "ExploreYC",
+        "Apify",
+        "Dealroom",
+        "Harmonic"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p11",
+      "prompt": "alternatives to the yc startup directory",
+      "type": "alternatives",
+      "words": "buyer",
+      "named_in_order": [
+        "YC Startup Directory",
+        "Crunchbase",
+        "Dealroom",
+        "PitchBook",
+        "Tracxn",
+        "ExploreYC"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "alternativeto.net",
+        "dev.to",
+        "gappsy.com",
+        "producthunt.com",
+        "saashub.com",
+        "startupa.ge",
+        "startupog.com",
+        "startupstash.com"
+      ],
+      "cited_urls": [
+        "https://alternativeto.net/software/y-combinator",
+        "https://dev.to/_41cda9e439997374d9a9f/i-manually-checked-100-startup-launch-directories-here-are-16-free-ones-to-start-with-1mgg",
+        "https://startupa.ge/blog/best-startup-directories-launch",
+        "https://startupog.com/blog/best-startup-directories-2026-15-platforms-to-boost-reach",
+        "https://startupstash.com/best-startup-directories/",
+        "https://www.gappsy.com/directories/startup-databases/",
+        "https://www.producthunt.com/products/y-combinator/alternatives",
+        "https://www.saashub.com/the-y-combinator-database-alternatives"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Crunchbase",
+        "Wellfound",
+        "Dealroom",
+        "PitchBook",
+        "Tracxn",
+        "Top Startups",
+        "Startup Ranking",
+        "Open Startup List",
+        "Product Hunt",
+        "ExploreYC"
+      ],
+      "recommended_as_matched": [
+        "Crunchbase",
+        "Wellfound",
+        "Dealroom",
+        "PitchBook",
+        "Tracxn",
+        "Top Startups",
+        "Startup Ranking",
+        "Open Startup List",
+        "Product Hunt",
+        "ExploreYC"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p12",
+      "prompt": "crunchbase alternative for researching yc startups",
+      "type": "alternatives",
+      "words": "buyer",
+      "named_in_order": [
+        "Crunchbase",
+        "YC Startup Directory",
+        "VCBacked",
+        "ExploreYC",
+        "Apify",
+        "Harmonic",
+        "Crustdata",
+        "PitchBook",
+        "Dealroom"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "apify.com",
+        "crustdata.com",
+        "dev.to",
+        "github.com",
+        "harmonic.ai",
+        "papermark.com",
+        "producthunt.com",
+        "vcbacked.co",
+        "ycombinator.com"
+      ],
+      "cited_urls": [
+        "https://apify.com/haketa/ycombinator-companies-scraper",
+        "https://crustdata.com/blog/crunchbase-alternatives",
+        "https://crustdata.com/tools/yc-companies",
+        "https://dev.to/nexgendata/crunchbase-pro-alternative-4-free-sources-for-real-time-funding-data-1n2",
+        "https://github.com/pirate/yclist",
+        "https://harmonic.ai/blog/top-crunchbase-competitors-and-alternatives-in-2026",
+        "https://www.papermark.com/blog/crunchbase-alternatives",
+        "https://www.producthunt.com/products/yc-company-explorer",
+        "https://www.producthunt.com/products/ycuniverse/alternatives",
+        "https://www.vcbacked.co/blog/yc-companies-database",
+        "https://www.ycombinator.com/companies"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "YC Startup Directory",
+        "VCBacked",
+        "YCUniverse",
+        "ExploreYC",
+        "Apify",
+        "Harmonic",
+        "Crustdata",
+        "PitchBook",
+        "Dealroom"
+      ],
+      "recommended_as_matched": [
+        "YC Startup Directory",
+        "VCBacked",
+        "YCUniverse",
+        "ExploreYC",
+        "Apify",
+        "Harmonic",
+        "Crustdata",
+        "PitchBook",
+        "Dealroom"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p13",
+      "prompt": "cheaper alternative to harmonic for startup research",
+      "type": "alternatives",
+      "words": "buyer",
+      "named_in_order": [
+        "Crunchbase",
+        "Harmonic",
+        "VCBacked",
+        "Dealroom",
+        "Tracxn"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "aventure.vc",
+        "blog.mean.ceo",
+        "botmemo.com",
+        "cottonguide.org",
+        "crustdata.com",
+        "frontrun.vc",
+        "g2.com",
+        "gitdealflow.com",
+        "multiples.vc",
+        "openbenchmarks.com",
+        "peony.ink",
+        "pipeline.zoominfo.com",
+        "pricingsaas.com",
+        "prospeo.io",
+        "tomba.io",
+        "trustradius.com",
+        "vcbacked.co"
+      ],
+      "cited_urls": [
+        "https://aventure.vc/pages/alternatives/harmonic",
+        "https://blog.mean.ceo/dealroom-vs-crunchbase/",
+        "https://botmemo.com/harmonic-review",
+        "https://cottonguide.org/tools/harmonic-ai/",
+        "https://crustdata.com/blog/crunchbase-alternatives",
+        "https://gitdealflow.com/answers/free-harmonic-ai-alternative-2026",
+        "https://multiples.vc/compare/crunchbase-alternatives",
+        "https://openbenchmarks.com/company-funding/harmonic-alternatives",
+        "https://pipeline.zoominfo.com/sales/crunchbase-pricing",
+        "https://pricingsaas.com/companies/harmonic",
+        "https://prospeo.io/s/crunchbase-alternatives",
+        "https://prospeo.io/s/harmonic-pricing-reviews-pros-and-cons",
+        "https://tomba.io/blog/harmonic-alternatives",
+        "https://www.frontrun.vc/blog/harmonic-alternatives/",
+        "https://www.g2.com/products/crunchbase/pricing",
+        "https://www.peony.ink/blog/top-10-crunchbase-alternatives-in-2025",
+        "https://www.trustradius.com/compare-products/crunchbase-vs-tracxn",
+        "https://www.vcbacked.co/alternatives/harmonic",
+        "https://www.vcbacked.co/blog/harmonic-alternatives"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Crunchbase",
+        "Frontrun",
+        "VCBacked",
+        "aVenture",
+        "Dealroom",
+        "Tracxn"
+      ],
+      "recommended_as_matched": [
+        "Crunchbase",
+        "Frontrun",
+        "VCBacked",
+        "aVenture",
+        "Dealroom",
+        "Tracxn"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p14",
+      "prompt": "something better than searching ycombinator.com/companies",
+      "type": "alternatives",
+      "words": "buyer",
+      "named_in_order": [
+        "yc-oss API",
+        "YC Startup Directory",
+        "Apify",
+        "ExploreYC",
+        "YC Founder Directory",
+        "Harmonic",
+        "Crunchbase"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "apify.com",
+        "blog.brightcoding.dev",
+        "dev.to",
+        "github.com",
+        "harmonic.ai",
+        "hn.svelte.dev",
+        "producthunt.com",
+        "ycombinator.com"
+      ],
+      "cited_urls": [
+        "https://apify.com/clearpath/ycombinator-api-scraper",
+        "https://apify.com/fetch_cat/y-combinator-companies-scraper.md",
+        "https://apify.com/rel8ble/yc-companies-scraper.md",
+        "https://blog.brightcoding.dev/2026/11/30/yc-ossapi-the-revolutionary-gateway-to-5690-yc-companies",
+        "https://dev.to/devil_scrapes/y-combinator-companies-scraper-full-yc-directory-to-json-for-31k-2n0l",
+        "https://github.com/akshaybhalotia/yc_company_scraper",
+        "https://harmonic.ai/blog/best-directories-for-startup-research-in-2026",
+        "https://hn.svelte.dev/item/48610224",
+        "https://www.producthunt.com/posts/exploreyc-2",
+        "https://www.producthunt.com/products/yc-company-explorer",
+        "https://www.ycombinator.com/blog/the-yc-founder-directory"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "yc-oss API",
+        "Apify",
+        "ExploreYC",
+        "YC Founder Directory"
+      ],
+      "recommended_as_matched": [
+        "yc-oss API",
+        "Apify",
+        "ExploreYC",
+        "YC Founder Directory"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p15",
+      "prompt": "crunchbase vs yc directory for finding early stage startups",
+      "type": "vs",
+      "words": "category",
+      "named_in_order": [
+        "YC Startup Directory",
+        "Crunchbase",
+        "Harmonic"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "about.crunchbase.com",
+        "dev.to",
+        "flowjam.com",
+        "harmonic.ai",
+        "hustlefund.vc",
+        "netrows.com",
+        "pipeline.zoominfo.com",
+        "privateequitylist.com",
+        "saashub.com",
+        "ycombinator.com"
+      ],
+      "cited_urls": [
+        "https://about.crunchbase.com/blog/pitchbook-vs-crunchbase",
+        "https://about.crunchbase.com/blog/starter-pro-or-enterprise-a-guide-to-finding-the-right-crunchbase-plan-for-you",
+        "https://dev.to/nexgendata/how-vc-associates-source-pre-seed-deals-before-crunchbase-hears-about-them-180j",
+        "https://harmonic.ai/blog/best-directories-for-startup-research-in-2026",
+        "https://harmonic.ai/blog/harmonic-vs-crunchbase",
+        "https://pipeline.zoominfo.com/sales/crunchbase-pricing",
+        "https://privateequitylist.com/intelligence/crunchbase-pricing",
+        "https://www.flowjam.com/blog/yc-startup-directory-the-ultimate-list-guide-2025",
+        "https://www.hustlefund.vc/post/startup-company-databases-for-investors",
+        "https://www.netrows.com/blog/best-ycombinator-startup-data-apis-2026",
+        "https://www.saashub.com/compare-crunchbase-vs-the-y-combinator-database",
+        "https://www.ycombinator.com/blog/the-yc-directory"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "YC Startup Directory",
+        "Crunchbase"
+      ],
+      "recommended_as_matched": [
+        "YC Startup Directory",
+        "Crunchbase"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p16",
+      "prompt": "harmonic vs crunchbase for startup sourcing",
+      "type": "vs",
+      "words": "category",
+      "named_in_order": [
+        "Harmonic",
+        "Crunchbase"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "about.crunchbase.com",
+        "cbinsights.com",
+        "crustdata.com",
+        "dev.to",
+        "g2.com",
+        "harmonic.ai",
+        "multiples.vc",
+        "pipeline.zoominfo.com",
+        "pitchbook.com",
+        "prospeo.io",
+        "syncgtm.com",
+        "vcbacked.co",
+        "vcbeast.com"
+      ],
+      "cited_urls": [
+        "https://about.crunchbase.com/pricing",
+        "https://crustdata.com/blog/crunchbase-alternatives",
+        "https://dev.to/agenthustler/crunchbase-api-in-2026-free-tier-gone-what-startup-data-hunters-do-now-1177",
+        "https://harmonic.ai/blog/harmonic-vs-crunchbase",
+        "https://multiples.vc/compare/harmonic-api-alternatives",
+        "https://pipeline.zoominfo.com/sales/crunchbase-pricing",
+        "https://pitchbook.com/compare/pitchbook-vs-harmonic",
+        "https://prospeo.io/s/harmonic-pricing-reviews-pros-and-cons",
+        "https://syncgtm.com/blog/crunchbase-pro-review-2026",
+        "https://vcbeast.com/vendors/harmonic",
+        "https://www.cbinsights.com/compare/crunchbase-vs-harmonicai",
+        "https://www.g2.com/products/crunchbase/pricing",
+        "https://www.vcbacked.co/blog/best-vc-deal-sourcing-platforms"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Harmonic",
+        "Crunchbase"
+      ],
+      "recommended_as_matched": [
+        "Harmonic",
+        "Crunchbase"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p17",
+      "prompt": "exploreyc vs yc directory",
+      "type": "vs",
+      "words": "category",
+      "named_in_order": [
+        "YC Startup Directory",
+        "ExploreYC",
+        "YC Founder Directory"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "apify.com",
+        "chatgate.ai",
+        "producthunt.com",
+        "slashdot.org",
+        "ycombinator.com"
+      ],
+      "cited_urls": [
+        "https://apify.com/gubidonius/yc-companies.md",
+        "https://chatgate.ai/post/exploreyc",
+        "https://slashdot.org/software/p/ExploreYC/",
+        "https://www.producthunt.com/p/yc-company-explorer/improved-search-validate-your-idea-against-all-6-8k-companies",
+        "https://www.producthunt.com/p/yc-company-explorer/just-shipped-the-thing-people-kept-asking-for-export-of-raw-y-combinator-data",
+        "https://www.producthunt.com/posts/exploreyc-2",
+        "https://www.producthunt.com/products/yc-company-explorer",
+        "https://www.ycombinator.com/blog/the-yc-directory",
+        "https://www.ycombinator.com/blog/the-yc-founder-directory",
+        "https://www.ycombinator.com/companies/industry/engineering-product-and-design"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "YC Startup Directory",
+        "ExploreYC"
+      ],
+      "recommended_as_matched": [
+        "YC Startup Directory",
+        "ExploreYC"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p18",
+      "prompt": "free startup database with founder names",
+      "type": "price",
+      "words": "category",
+      "named_in_order": [
+        "Crunchbase",
+        "Apify",
+        "Dealroom",
+        "YC Startup Directory"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "apify.com",
+        "baselight.app",
+        "data.crunchbase.com",
+        "dealroom.co",
+        "github.com",
+        "hn.svelte.dev",
+        "hustlefund.vc",
+        "papermark.com",
+        "stork.ai",
+        "tinystartups.com",
+        "vcbacked.co",
+        "wikidata.org"
+      ],
+      "cited_urls": [
+        "https://apify.com/axlymxp/yc-companies-founders-scraper",
+        "https://apify.com/datacach/y-combinator-companies-listing-scraper",
+        "https://baselight.app/u/kaggle/dataset/ashishraut64_indian_startups_top_300",
+        "https://baselight.app/u/kaggle/dataset/joebeachcapital_startups",
+        "https://data.crunchbase.com/docs/legacy-csv-export",
+        "https://dealroom.co/for-founders",
+        "https://github.com/akshaybhalotia/yc_company_scraper",
+        "https://hn.svelte.dev/item/48610224",
+        "https://tinystartups.com/tools/wellfound",
+        "https://www.hustlefund.vc/post/startup-company-databases-for-investors",
+        "https://www.papermark.com/blog/crunchbase-alternatives.md",
+        "https://www.stork.ai/en/startupwiki",
+        "https://www.vcbacked.co/startup-database",
+        "https://www.wikidata.org/wiki/Property:P112"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "YC Startup Directory",
+        "Crunchbase",
+        "Kaggle",
+        "Wikidata"
+      ],
+      "recommended_as_matched": [
+        "YC Startup Directory",
+        "Crunchbase",
+        "Kaggle",
+        "Wikidata"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p19",
+      "prompt": "is there a free tool to search yc companies by what they do",
+      "type": "price",
+      "words": "buyer",
+      "named_in_order": [
+        "YC Startup Directory",
+        "YC Has It",
+        "ExploreYC"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "chatgate.ai",
+        "flowjam.com",
+        "github.com",
+        "producthunt.com",
+        "slashdot.org",
+        "ycombinator.com"
+      ],
+      "cited_urls": [
+        "https://chatgate.ai/post/yc-has-it",
+        "https://github.com/hirajanwin/ycvibecheck",
+        "https://slashdot.org/software/p/ExploreYC/",
+        "https://www.flowjam.com/blog/yc-startup-directory-the-ultimate-list-guide-2025",
+        "https://www.producthunt.com/posts/yc-has-it",
+        "https://www.producthunt.com/products/yc-company-explorer",
+        "https://www.ycombinator.com/blog/the-yc-directory",
+        "https://www.ycombinator.com/companies/industry/Search"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "YC Has It",
+        "YC Startup Directory",
+        "YC Vibe Check",
+        "ExploreYC"
+      ],
+      "recommended_as_matched": [
+        "YC Has It",
+        "YC Startup Directory",
+        "YC Vibe Check",
+        "ExploreYC"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p20",
+      "prompt": "cheapest way to export a list of yc companies and founders",
+      "type": "price",
+      "words": "buyer",
+      "named_in_order": [
+        "yc-oss API",
+        "Apify",
+        "YC Founder Directory"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "apify.com",
+        "blog.brightcoding.dev",
+        "github.com",
+        "huggingface.co",
+        "yc-oss.github.io"
+      ],
+      "cited_urls": [
+        "https://apify.com/apivault_labs/yc-companies-scraper",
+        "https://apify.com/datacach/yc-founders-scraper.md",
+        "https://apify.com/haketa/ycombinator-companies-scraper.md",
+        "https://apify.com/tortuga/ycombinator-scraper",
+        "https://blog.brightcoding.dev/2026/11/30/yc-ossapi-the-revolutionary-gateway-to-5690-yc-companies",
+        "https://github.com/yc-oss/api",
+        "https://huggingface.co/datasets/calebheinzman/YC_Founders",
+        "https://yc-oss.github.io/api/companies/all.json",
+        "https://yc-oss.github.io/api/meta.json"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "yc-oss API",
+        "Apify"
+      ],
+      "recommended_as_matched": [
+        "yc-oss API",
+        "Apify"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p21",
+      "prompt": "which yc companies are building software for independent pharmacies",
+      "type": "howto",
+      "words": "buyer",
+      "named_in_order": [],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "cbinsights.com",
+        "dograh.com",
+        "innovation-village.com",
+        "sully.ai",
+        "ycombinator.com"
+      ],
+      "cited_urls": [
+        "https://innovation-village.com/remedial-health-joins-y-combinator-raises-1-million-pre-seed-funding-to-digitize-africas-neighbourhood-pharmacies/",
+        "https://sully.ai/blog/top-3-ai-pharmacists-in-2025",
+        "https://www.cbinsights.com/company/useremedy",
+        "https://www.dograh.com/hub/blogs/best-ai-voice-agents-pharmacies",
+        "https://www.ycombinator.com/companies/hey-revia",
+        "https://www.ycombinator.com/companies/industry/healthcare-it",
+        "https://www.ycombinator.com/companies/medme-health",
+        "https://www.ycombinator.com/companies/pharmie-ai",
+        "https://www.ycombinator.com/companies/playgent",
+        "https://www.ycombinator.com/companies/remedial-health",
+        "https://www.ycombinator.com/companies/remedy",
+        "https://www.ycombinator.com/companies/wattson-health",
+        "https://www.ycombinator.com/launches/JDW-wattson-health-pharmacy-automation-to-increase-rx-throughput-accuracy",
+        "https://www.ycombinator.com/launches/O8s-pharmie-ai-your-ai-pharmacy-technician"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": true,
+      "recommended": [],
+      "recommended_as_matched": [],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p22",
+      "prompt": "what tech stack do yc startups use",
+      "type": "howto",
+      "words": "buyer",
+      "named_in_order": [],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "besthub.dev",
+        "coderscreen.com",
+        "cut-the-saas.com",
+        "github.com",
+        "medium.com",
+        "pub.towardsai.net",
+        "ycombinator.com"
+      ],
+      "cited_urls": [
+        "https://besthub.dev/articles/y-combinator-analysis-programming-languages-and-frameworks-popularity-among-startups-3183a23181d3",
+        "https://coderscreen.com/blog/does-using-ai-pay-at-yc-startups",
+        "https://cut-the-saas.com/teardowns/yc-company-tool-stack",
+        "https://github.com/lucianghinda/programming-languages-in-startups",
+        "https://medium.com/@david.nelson1_80288/in-demand-the-skills-yc-companies-want-in-2024-0e0c809bd8fa",
+        "https://pub.towardsai.net/i-analyzed-every-yc-company-from-winter-2024-to-winter-2026-heres-what-s-actually-changing-2e9d9d40d0da",
+        "https://www.ycombinator.com/blog/yc-tech-stacks"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": true,
+      "recommended": [],
+      "recommended_as_matched": [],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p23",
+      "prompt": "how many yc companies are working on dev tools and which batches",
+      "type": "howto",
+      "words": "buyer",
+      "named_in_order": [
+        "YC Startup Directory"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "devhunt.org",
+        "foundertrace.com",
+        "gianseehra.me",
+        "roundfunded.com",
+        "sameernanda.com",
+        "techstartupslist.com",
+        "ycombinator.com"
+      ],
+      "cited_urls": [
+        "https://devhunt.org/yc",
+        "https://foundertrace.com/industries/developer-tools/",
+        "https://sameernanda.com/yc-w26-batch-analysis/",
+        "https://www.gianseehra.me/yc-report/",
+        "https://www.roundfunded.com/en/yc-startups/tag/developer-tools",
+        "https://www.techstartupslist.com/startups/batch/w26",
+        "https://www.ycombinator.com/companies/industry/developer-tools"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "YC Startup Directory",
+        "DevHunt"
+      ],
+      "recommended_as_matched": [
+        "YC Startup Directory",
+        "DevHunt"
+      ],
+      "label": "not_named"
+    },
+    {
+      "engine": "claude",
+      "id": "p24",
+      "prompt": "how to find yc founders who used to work at stripe",
+      "type": "howto",
+      "words": "buyer",
+      "named_in_order": [
+        "Crustdata",
+        "Dealroom",
+        "YC Founder Directory",
+        "Apify"
+      ],
+      "brand_named": false,
+      "brand_position_among_named": null,
+      "own_site_cited": false,
+      "cited_domains": [
+        "apify.com",
+        "business.linkedin.com",
+        "crustdata.com",
+        "dealroom.co",
+        "joinvalley.co",
+        "ycombinator.com"
+      ],
+      "cited_urls": [
+        "https://apify.com/datacach/yc-founders-scraper",
+        "https://apify.com/tortuga/ycombinator-scraper",
+        "https://business.linkedin.com/sell/sales-navigator/advanced-search-filters",
+        "https://crustdata.com/tools/yc-companies",
+        "https://crustdata.com/tools/yc-companies/founders-from/stripe",
+        "https://dealroom.co/charts/stripe-mafia.html",
+        "https://www.joinvalley.co/blog/linkedin-sales-navigator-search-filters",
+        "https://www.ycombinator.com/blog/the-yc-founder-directory",
+        "https://www.ycombinator.com/founders"
+      ],
+      "searched": true,
+      "mentions_skipped_as_other_product": [],
+      "names_no_tracked_brand": false,
+      "recommended": [
+        "Crustdata",
+        "YC Founder Directory",
+        "LinkedIn Sales Navigator",
+        "Apify"
+      ],
+      "recommended_as_matched": [
+        "Crustdata",
+        "YC Founder Directory",
+        "LinkedIn Sales Navigator",
+        "Apify"
+      ],
+      "label": "not_named"
+    }
+  ]
+}
