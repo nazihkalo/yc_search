@@ -10,6 +10,7 @@ import { Badge } from "../../../../components/ui/badge";
 import { Button } from "../../../../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../../../components/ui/card";
 import { sourceLabel } from "../../../../lib/company-source";
+import { getStack, stackCategoryHref } from "../../../../lib/yc-stack";
 import { getVendorDetail } from "../../../../lib/vendor-analytics";
 import { metaDescription } from "../../../../lib/site";
 
@@ -42,6 +43,7 @@ export default async function VendorPage({
 }) {
   const { id } = await params;
   const { returnTo } = await searchParams;
+  const stack = await getStack();
   const vendorId = Number(id);
   if (!Number.isFinite(vendorId)) {
     notFound();
@@ -76,7 +78,16 @@ export default async function VendorPage({
             <VendorLogo name={vendor.name} domain={vendor.domain} size="lg" />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="secondary">{vendor.category}</Badge>
+                {(() => {
+                  const stackCategory = stack.categories.find((category) => category.key === vendor.category);
+                  return stackCategory ? (
+                    <Link href={stackCategoryHref(stackCategory)} title={`${stackCategory.label} used by YC startups`}>
+                      <Badge variant="secondary">{vendor.category}</Badge>
+                    </Link>
+                  ) : (
+                    <Badge variant="secondary">{vendor.category}</Badge>
+                  );
+                })()}
                 {Object.entries(vendor.sourceCounts).map(([source, count]) => (
                   <Badge key={source} variant="muted">
                     {sourceLabel(source)} {count}
