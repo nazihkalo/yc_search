@@ -57,14 +57,28 @@ const decode = (value: string) => value.replace(/&amp;/g, "&").replace(/&#0?39;|
   .replace(/&#8211;|&ndash;/g, "–").replace(/&#8212;|&mdash;/g, "—").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 
 /**
- * A readable name for a company whose stored name is its domain label: the part of
- * the homepage title that spells the label ("Orbus Software | Enterprise…" gives
- * "Orbus Software"). Null when no part of the title matches.
+ * A readable name for a company whose stored name is its domain label: the words
+ * of the homepage title that spell the label ("Orbus Software | Enterprise…" gives
+ * "Orbus Software", "Stock Photos from 123RF" gives "123RF"). A whole part of the
+ * title is preferred to a run of words inside one. Null when nothing matches.
  */
 export function nameFromTitle(title: string, domain: string) {
   const label = normalizedName(domain.split(".")[0]);
+  if (!label) return null;
   const parts = decode(title).split(/\s+[|–—:·-]\s+|\s*[|–—·]\s*/).map((part) => part.trim()).filter(Boolean);
-  return parts.find((part) => normalizedName(part) === label) ?? null;
+  const whole = parts.find((part) => normalizedName(part) === label);
+  if (whole) return whole;
+  for (const part of parts) {
+    const words = part.split(" ");
+    for (let start = 0; start < words.length; start++) {
+      let spelled = "";
+      for (let end = start; end < words.length && spelled.length < label.length; end++) {
+        spelled += normalizedName(words[end]);
+        if (spelled === label) return words.slice(start, end + 1).join(" ").replace(/^[^\p{L}\p{N}#]+|[^\p{L}\p{N}]+$/gu, "");
+      }
+    }
+  }
+  return null;
 }
 
 export type SiteCheck = { status: "live" | "blocked" | "dead" | "parked" | "moved" | "error"; title: string; finalDomain: string | null };
