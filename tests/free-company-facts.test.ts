@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { estimateFounded, extractSiteDescription, wikidataQuery } from "../scripts/backfill-free-company-facts";
+import { estimateFounded, extractSiteDescription, fetchWithRetry, wikidataQuery } from "../scripts/backfill-free-company-facts";
 
 test("estimateFounded prefers Wikidata over domain age", () => {
   assert.deepEqual(estimateFounded({ wikidata: 2021, wayback: 2000, registered: 2001 }), { year: 2021, source: "wikidata" });
@@ -28,4 +28,20 @@ test("wikidataQuery lists http, https and www variants with and without a traili
   const q = wikidataQuery(["acme.io"]);
   for (const v of ["<http://acme.io>", "<https://www.acme.io/>", "<https://acme.io/>"]) assert.ok(q.includes(v), v);
   assert.equal((q.match(/acme\.io/g) ?? []).length, 8);
+});
+
+test("fetchWithRetry waits as long as Retry-After asks, and gives up on a very long one", async () => {
+  const original = globalThis.fetch;
+  const waits: number[] = [];
+  const wait = async (ms: number) => { waits.push(ms); };
+  const limited = (seconds: string) => new Response("", { status: 429, headers: { "retry-after": seconds } });
+  try {
+    let count = 0;
+    globalThis.fetch = (async () => ++count === 1 ? limited("45") : new Response("ok")) as typeof fetch;
+    assert.equal((await fetchWithRetry("https://x.example", {}, 4, wait))?.status, 200);
+    assert.deepEqual(waits, [45_000]);
+    globalThis.fetch = (async () => limited("86400")) as typeof fetch;
+    assert.equal(await fetchWithRetry("https://x.example", {}, 4, wait), null);
+    assert.equal(waits.length, 1);
+  } finally { globalThis.fetch = original; }
 });

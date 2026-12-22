@@ -7,23 +7,38 @@
  * Database mode: checks non-YC companies whose site_facts_checked_at is NULL, stores funding rounds
  * in company_funding_rounds, the larger of a stated total and the rounds' sum in
  * site_funding_total_usd, and a founding year in founded_year_estimate (source 'site') unless
- * Wikidata already gave one. Errored companies stay unchecked and are retried on the next run.
+ * Wikidata already gave one. A company whose site or model call fails stays unchecked and is tried
+ * again after RETRY_DELAY_MS, up to MAX_ATTEMPTS times per process. Run the Wikidata pass
+ * (backfill-free-company-facts.ts --founded --wikidata-only) first: it skips companies with a site year.
  *   npx tsx scripts/extract-site-facts.ts --write [--limit N] [--concurrency N]
  * File mode, for tests: companies.json [{ id, name, website }] in, JSONL out, no database writes.
  *   npx tsx scripts/extract-site-facts.ts <companies.json> <out.jsonl> [--concurrency N]
  */
 import { appendFileSync, readFileSync } from "node:fs";
 
-import * as cheerio from "cheerio";
+import { setTimeout as sleep } from "node:timers/promises";
 
-import { closeDb, initializeDatabase, query, withTransaction } from "../lib/db";
+import * as cheerio from "cheerio";
+import OpenAI from "openai";
+
+import { closeDb, initializeDatabase, query } from "../lib/db";
 import { estimateCostDollars } from "../lib/founder-background";
 import { getOpenAiClient } from "../lib/openai";
 import { fetchScrapeHtml } from "../lib/scrape-http";
+import { ScrapeRateLimitError } from "../lib/scrape-policy";
 
 export const DEFAULT_SITE_FACTS_MODEL = "gpt-6-luna";
 const MAX_PAGES = 7;
 const MAX_CONTEXT_CHARS = 9000;
+/** Longest rate-limit cooldown to sit out inside one crawl; a longer one puts the company back in the queue. */
+const MAX_COOLDOWN_WAIT_MS = 90_000;
+const PAGE_ATTEMPTS = 3;
+const GLITCH_DELAY_MS = 3_000;
+const MAX_ATTEMPTS = 3;
+const RETRY_DELAY_MS = 10 * 60_000;
+const GIVE_UP_DELAY_MS = 24 * 60 * 60_000;
+/** Model outages hit every company, so after this many in a row the batch stops instead of crawling for nothing. */
+const MAX_MODEL_OUTAGES = 10;
 
 const SECTION_PATH = /\/(about|about-us|company|our-story|story|who-we-are|team|press|newsroom|news|media|blog|announcements?)(\/|$)/i;
 const ARTICLE_HINT = /rais|funding|series [a-e]|seed|investment|investors|backed|announc/i;
@@ -154,16 +169,36 @@ const SYSTEM = [
   "Every quote must be copied verbatim from the excerpts, one contiguous sentence or line that contains the fact. url is the ### page heading the quote appears under.",
 ].join("\n");
 
-async function fetchPage(url: string) {
-  try {
-    const page = await fetchScrapeHtml(url, { timeoutMs: 12_000, maxBytes: 1024 * 1024 });
-    return page.ok && page.html ? { url: page.url || url, html: page.html } : null;
-  } catch { return null; }
+/**
+ * Null for a missing or broken page. Rate limits are waited out, then thrown: a limited page is not a missing one.
+ * With retryGlitch, a dropped connection, timeout or 5xx gets one more try.
+ */
+export async function fetchPage(url: string, wait: (ms: number) => Promise<unknown> = sleep, retryGlitch = false) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const page = await fetchScrapeHtml(url, { timeoutMs: 12_000, maxBytes: 1024 * 1024 });
+      if (page.status >= 500 && retryGlitch && attempt === 1) { await wait(GLITCH_DELAY_MS); continue; }
+      return page.ok && page.html ? { url: page.url || url, html: page.html } : null;
+    } catch (error) {
+      if (!(error instanceof ScrapeRateLimitError)) {
+        if (!retryGlitch || attempt > 1) return null;
+        await wait(GLITCH_DELAY_MS);
+        continue;
+      }
+      if (attempt >= PAGE_ATTEMPTS || error.retryAfterMs > MAX_COOLDOWN_WAIT_MS) throw error;
+      await wait(error.retryAfterMs);
+    }
+  }
 }
 
-/** Homepage, then linked section pages (falling back to common paths), then funding articles found on them. */
-export async function crawlCompany(website: string) {
-  const home = await fetchPage(website);
+/**
+ * Homepage, then linked section pages (falling back to common paths), then funding articles found on them.
+ * Pages are fetched one at a time because lib/scrape-policy.ts spaces requests to one site a second apart.
+ * A rate limit throws, unless acceptPartial is set and the homepage was read: then the pages so far are used.
+ */
+export async function crawlCompany(website: string, { acceptPartial = false, fetch = (url: string, home = false) => fetchPage(url, sleep, home) } = {}) {
+  // Without the homepage the company counts as unreachable for good, so only that page is retried after a glitch.
+  const home = await fetch(website, true);
   if (!home) return { pages: [] as { url: string; text: string }[], homeOk: false };
   const pages = [{ url: home.url, text: pageText(home.html) }];
   const seen = new Set([home.url.replace(/\/$/, ""), website.replace(/\/$/, "")]);
@@ -174,7 +209,9 @@ export async function crawlCompany(website: string) {
     const url = queue.shift()!;
     if (seen.has(url.replace(/\/$/, ""))) continue;
     seen.add(url.replace(/\/$/, ""));
-    const page = await fetchPage(url);
+    let page: Awaited<ReturnType<typeof fetchPage>>;
+    try { page = await fetch(url); }
+    catch (error) { if (acceptPartial) break; throw error; }
     if (!page) continue;
     pages.push({ url: page.url, text: pageText(page.html) });
     if (/press|news|blog|media|announce/i.test(url)) articles.push(...candidateLinks(page.html, page.url, true).slice(0, 3));
@@ -183,8 +220,8 @@ export async function crawlCompany(website: string) {
   return { pages, homeOk: true };
 }
 
-export async function extractSiteFacts(company: { name: string; website: string }, model = process.env.SITE_FACTS_MODEL?.trim() || DEFAULT_SITE_FACTS_MODEL) {
-  const crawl = await crawlCompany(company.website);
+export async function extractSiteFacts(company: { name: string; website: string }, { acceptPartial = false, model = process.env.SITE_FACTS_MODEL?.trim() || DEFAULT_SITE_FACTS_MODEL } = {}) {
+  const crawl = await crawlCompany(company.website, { acceptPartial });
   const context = condense(crawl.pages);
   const base = { pages: crawl.pages.map((page) => page.url), homeOk: crawl.homeOk, contextChars: context.length };
   if (!context) return { ...base, facts: null, rejected: 0, cost: 0 };
@@ -192,7 +229,7 @@ export async function extractSiteFacts(company: { name: string; website: string 
     model,
     response_format: { type: "json_schema", json_schema: { name: "site_facts", strict: true, schema: FACT_SCHEMA as unknown as Record<string, unknown> } },
     messages: [{ role: "system", content: SYSTEM }, { role: "user", content: `Company: ${company.name} (${company.website})\n\n${context}` }],
-  }, { timeout: 90_000, maxRetries: 2 });
+  }, { timeout: 90_000, maxRetries: 6 }); // the SDK backs off and honors Retry-After on 429s
   const raw = JSON.parse(completion.choices[0]?.message?.content || "{}") as SiteFacts;
   const facts = verifyFacts(raw, context);
   const rejected = Number(!!raw.founded_year && !facts.founded_year) + Number(!!raw.total_funding_usd && !facts.total_funding_usd) + (raw.rounds.length - facts.rounds.length);
@@ -206,45 +243,95 @@ export async function extractSiteFacts(company: { name: string; website: string 
 
 type Company = { id: number; name: string; website: string };
 
-/** Replace this company's site rounds, set its total, and set a founding year unless Wikidata gave one. */
+/**
+ * Replace this company's site rounds, set its total, and set a founding year unless Wikidata gave one.
+ * One statement, so it is atomic and costs one round trip per company.
+ */
 export async function storeFacts(company: Company, facts: SiteFacts | null) {
-  await withTransaction(async (client) => {
-    await query(`DELETE FROM company_funding_rounds WHERE company_id = @id AND source = 'site'`, { id: company.id }, client);
-    for (const round of facts?.rounds ?? []) {
-      await query(`INSERT INTO company_funding_rounds (company_id, stage, amount_usd, announced, lead_investors, quote, source_url)
-        VALUES (@id, @stage, @amount, @announced, @leads::jsonb, @quote, @url)`, {
-        id: company.id, stage: round.stage.toLowerCase(), amount: round.amount_usd ? Math.round(round.amount_usd) : null,
-        announced: round.date, leads: JSON.stringify(round.lead_investors), quote: round.quote, url: round.url,
-      }, client);
-    }
-    const year = facts?.founded_year?.value ?? null;
-    await query(`UPDATE companies SET site_facts_checked_at = NOW(), site_funding_total_usd = @total,
-        founded_year_estimate = CASE WHEN @year::int IS NOT NULL AND COALESCE(founded_year_estimate_source, '') <> 'wikidata' THEN @year::int ELSE founded_year_estimate END,
-        founded_year_estimate_source = CASE WHEN @year::int IS NOT NULL AND COALESCE(founded_year_estimate_source, '') <> 'wikidata' THEN 'site' ELSE founded_year_estimate_source END
-      WHERE id = @id`, { id: company.id, total: facts ? fundingTotal(facts) : null, year }, client);
-  });
+  const rounds = (facts?.rounds ?? []).map((round) => ({
+    stage: round.stage.toLowerCase(), amount_usd: round.amount_usd ? Math.round(round.amount_usd) : null,
+    announced: round.date, lead_investors: round.lead_investors, quote: round.quote, source_url: round.url,
+  }));
+  await query(`WITH removed AS (
+      DELETE FROM company_funding_rounds WHERE company_id = @id AND source = 'site'
+    ), added AS (
+      INSERT INTO company_funding_rounds (company_id, stage, amount_usd, announced, lead_investors, quote, source_url)
+      SELECT @id::int, r.stage, r.amount_usd, r.announced, r.lead_investors, r.quote, r.source_url
+      FROM jsonb_to_recordset(@rounds::jsonb) AS r(stage text, amount_usd bigint, announced text, lead_investors jsonb, quote text, source_url text)
+    )
+    UPDATE companies SET site_facts_checked_at = NOW(), site_funding_total_usd = @total,
+      founded_year_estimate = CASE WHEN @year::int IS NOT NULL AND COALESCE(founded_year_estimate_source, '') <> 'wikidata' THEN @year::int ELSE founded_year_estimate END,
+      founded_year_estimate_source = CASE WHEN @year::int IS NOT NULL AND COALESCE(founded_year_estimate_source, '') <> 'wikidata' THEN 'site' ELSE founded_year_estimate_source END
+    WHERE id = @id`, { id: company.id, rounds: JSON.stringify(rounds), total: facts ? fundingTotal(facts) : null, year: facts?.founded_year?.value ?? null });
 }
 
 type RunResult = Awaited<ReturnType<typeof extractSiteFacts>>;
+type Deferral = { attempts: number; retryAt: number };
 
-async function run(companies: Company[], concurrency: number, onResult: (company: Company, result: RunResult | null, error?: unknown) => Promise<void>) {
-  let next = 0, done = 0, cost = 0, errors = 0;
+/** Rate limits, quota, auth, server and network errors from OpenAI say nothing about the company being checked. */
+export function isModelOutage(error: unknown) {
+  return error instanceof OpenAI.APIError && (error.status === undefined || [401, 403, 408, 429].includes(error.status) || error.status >= 500);
+}
+
+/** When to try a failed company again: after its cooldown, and only daily once it has failed MAX_ATTEMPTS times. */
+export function nextDeferral(previous: Deferral | undefined, error: unknown, now = Date.now()): Deferral {
+  const attempts = (previous?.attempts ?? 0) + 1;
+  const cooldown = error instanceof ScrapeRateLimitError ? error.retryAfterMs : 0;
+  return { attempts, retryAt: now + Math.max(cooldown, attempts >= MAX_ATTEMPTS ? GIVE_UP_DELAY_MS : RETRY_DELAY_MS) };
+}
+
+type RunOptions = {
+  concurrency: number;
+  onResult: (company: Company, result: RunResult) => Promise<void>;
+  onError: (company: Company, error: unknown) => void;
+  acceptPartial?: (company: Company) => boolean;
+  shouldStop?: () => boolean;
+  extract?: typeof extractSiteFacts;
+};
+
+export async function runSiteFacts(companies: Company[], { concurrency, onResult, onError, acceptPartial, shouldStop, extract = extractSiteFacts }: RunOptions) {
+  let next = 0, outages = 0;
+  const summary = { requested: companies.length, checked: 0, foundedYears: 0, withFunding: 0, unreachable: 0, rateLimited: 0, errors: 0, modelOutage: false, cost: 0 };
   await Promise.all(Array.from({ length: concurrency }, async () => {
-    while (next < companies.length) {
+    while (next < companies.length && !summary.modelOutage && !shouldStop?.()) {
       const company = companies[next++];
       try {
-        const result = await extractSiteFacts(company);
-        cost += result.cost;
+        const result = await extract(company, { acceptPartial: acceptPartial?.(company) });
         await onResult(company, result);
+        outages = 0;
+        summary.checked++;
+        summary.cost += result.cost;
+        if (!result.homeOk) summary.unreachable++;
+        if (result.facts?.founded_year) summary.foundedYears++;
+        if (result.facts && fundingTotal(result.facts)) summary.withFunding++;
       } catch (error) {
-        errors++;
-        if (errors <= 10) console.warn(`${company.website}: ${error instanceof Error ? error.message : String(error)}`);
-        await onResult(company, null, error);
+        if (error instanceof ScrapeRateLimitError) summary.rateLimited++; else summary.errors++;
+        if (summary.errors && summary.errors <= 10 && !(error instanceof ScrapeRateLimitError)) console.warn(`${company.website}: ${error instanceof Error ? error.message : String(error)}`);
+        if (isModelOutage(error) && ++outages >= MAX_MODEL_OUTAGES) summary.modelOutage = true;
+        onError(company, error);
       }
-      if (++done % 100 === 0) console.log(`${done}/${companies.length} done, ${errors} errors, $${cost.toFixed(4)}`);
+      const done = summary.checked + summary.rateLimited + summary.errors;
+      if (done % 100 === 0) console.log(`site facts ${done}/${companies.length} ${JSON.stringify(summary)}`);
     }
   }));
-  console.log(`finished ${done} companies, ${errors} errors, model cost $${cost.toFixed(4)}`);
+  return summary;
+}
+
+/** Companies that failed in this process. In memory only: a restart just tries them again sooner. */
+const deferred = new Map<number, Deferral>();
+
+/** Check the next companies in the queue, leaving out those waiting for a retry. */
+export async function checkSiteFacts({ limit = 100_000, concurrency = 12, shouldStop }: { limit?: number; concurrency?: number; shouldStop?: () => boolean } = {}) {
+  const waiting = [...deferred].filter(([, entry]) => entry.retryAt > Date.now()).map(([id]) => id);
+  const companies = await query<Company>(`SELECT id, name, website FROM companies
+    WHERE source_kind <> 'yc' AND site_facts_checked_at IS NULL AND website ~* '^https?://' AND id <> ALL(@waiting::int[])
+    ORDER BY source_kind, source_rank NULLS LAST, id LIMIT @limit`, { limit, waiting: `{${waiting.join(",")}}` });
+  return runSiteFacts(companies, {
+    concurrency, shouldStop,
+    acceptPartial: (company) => (deferred.get(company.id)?.attempts ?? 0) >= MAX_ATTEMPTS - 1,
+    onResult: async (company, result) => { await storeFacts(company, result.facts); deferred.delete(company.id); },
+    onError: (company, error) => { if (!isModelOutage(error)) deferred.set(company.id, nextDeferral(deferred.get(company.id), error)); },
+  });
 }
 
 async function main() {
@@ -252,13 +339,17 @@ async function main() {
   const concurrency = Number(flag("--concurrency") ?? 12);
   if (process.argv.includes("--write")) {
     await initializeDatabase();
-    const companies = await query<Company>(`SELECT id, name, website FROM companies
-      WHERE source_kind <> 'yc' AND site_facts_checked_at IS NULL AND website ~* '^https?://'
-      ORDER BY source_kind, source_rank NULLS LAST, id LIMIT @limit`, { limit: Number(flag("--limit") ?? 100_000) });
-    console.log(`${companies.length} companies to check`);
-    await run(companies, concurrency, async (company, result) => {
-      if (result) await storeFacts(company, result.facts); // errored companies stay unchecked and are retried next run
-    });
+    let limit = Number(flag("--limit") ?? 100_000);
+    for (;;) {
+      const summary = await checkSiteFacts({ limit, concurrency });
+      console.log(JSON.stringify({ event: "site_facts_pass", ...summary, waiting: deferred.size }));
+      if (summary.modelOutage) throw new Error("Stopped: OpenAI kept failing. Unchecked companies stay queued; run again later.");
+      limit -= summary.checked;
+      const retryAt = Math.min(...[...deferred.values()].filter((entry) => entry.attempts < MAX_ATTEMPTS).map((entry) => entry.retryAt));
+      if (limit <= 0 || !Number.isFinite(retryAt)) break;
+      await sleep(Math.max(0, retryAt - Date.now()) + 30_000); // a little extra, so neighbours that failed just after join the pass
+      limit = Math.min(limit, deferred.size);
+    }
     await closeDb();
     return;
   }
@@ -266,9 +357,12 @@ async function main() {
   const [input, output] = positional;
   if (!input || !output) throw new Error("Usage: extract-site-facts.ts --write [--limit N] | <companies.json> <out.jsonl> [--concurrency N]");
   const companies = JSON.parse(readFileSync(input, "utf8")) as Company[];
-  await run(companies, concurrency, async (company, result, error) => {
-    appendFileSync(output, `${JSON.stringify(result ? { ...company, ...result } : { ...company, error: String(error) })}\n`);
-  });
+  const write = (row: object) => appendFileSync(output, `${JSON.stringify(row)}\n`);
+  console.log(JSON.stringify(await runSiteFacts(companies, {
+    concurrency,
+    onResult: async (company, result) => write({ ...company, ...result }),
+    onError: (company, error) => write({ ...company, error: String(error) }),
+  })));
 }
 
 if (process.argv[1]?.endsWith("extract-site-facts.ts")) {

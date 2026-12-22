@@ -180,6 +180,19 @@ companies. It takes companies never tried first, retries a failed site after 20 
 company only once its first scrape has been tried, and scrapes `SCRAPE_WORKER_CONCURRENCY`
 (default 8) sites at a time. Unset the flag before stopping the worker.
 
+The scrape worker also looks up founding years for new companies: Wikidata first (free), then the
+company's own site read by `SITE_FACTS_MODEL` (paid, up to `--facts-batch`, default 200, companies per
+round). A rate-limited site is waited out or put back in the queue, never marked as checked. To clear
+a large backlog faster, run both by hand with more companies at a time, in this order:
+
+```bash
+npx tsx scripts/backfill-free-company-facts.ts --founded --wikidata-only
+npx tsx scripts/extract-site-facts.ts --write --concurrency 32
+```
+
+The domain-age pass (`--founded` without `--wikidata-only`) stays manual: it is slow, both services it
+asks throttle, and it found a year for only about 9% of companies.
+
 ### Migrating existing SQLite data
 
 If you already have local SQLite data, import it into Postgres once:

@@ -168,6 +168,21 @@ function buildEmbeddingText(candidate: EmbedCandidate, founderContext: string, v
   return joined.length > 28_000 ? joined.slice(0, 28_000) : joined;
 }
 
+/**
+ * Embed text, shortening it when the model says it is too long. The character cap assumes about four
+ * characters per token, which dense text (Chinese, Japanese, long URLs) exceeds.
+ */
+export async function embedWithinLimit(input: string, embed: (input: string) => Promise<number[]>): Promise<number[]> {
+  for (let text = input; ;) {
+    try { return await embed(text); }
+    catch (error) {
+      const tooLong = (error as { status?: number }).status === 400 && /maximum context length/i.test(String((error as Error).message));
+      if (!tooLong || text.length < 2_000) throw error;
+      text = text.slice(0, Math.floor(text.length * 0.7)).toWellFormed();
+    }
+  }
+}
+
 export type EmbedSummary = {
   requested: number;
   embeddedCount: number;
@@ -188,7 +203,7 @@ export type EmbedOptions = {
 export async function embedCompanies(options?: EmbedOptions): Promise<EmbedSummary> {
   await initializeDatabase();
   const embed = options?.embed ?? (async (input: string) => {
-    const response = await getOpenAiClient().embeddings.create({ model: EMBEDDING_MODEL, input });
+    const response = await getOpenAiClient().embeddings.create({ model: EMBEDDING_MODEL, input }, { maxRetries: 6 });
     return response.data[0]?.embedding ?? [];
   });
 
@@ -333,7 +348,7 @@ export async function embedCompanies(options?: EmbedOptions): Promise<EmbedSumma
           return;
         }
 
-        const vector = await embed(embeddingText);
+        const vector = await embedWithinLimit(embeddingText, embed);
 
         await execute(`
           INSERT INTO company_embeddings (
