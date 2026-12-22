@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { randomUUID } from "node:crypto";
+import { APIError } from "openai";
 import { Pool } from "pg";
 import { closeDb, getDb, initializeDatabase } from "../lib/db";
 import { WEBSITE_SNAPSHOT_SOURCE } from "../lib/snapshot-source";
-import { embedCompanies } from "../scripts/embed-companies";
+import { embedCompanies, embedWithinTokenLimit } from "../scripts/embed-companies";
 import { scrapeCompanies } from "../scripts/scrape-companies";
 
 const testUrl = process.env.SYNC_TEST_DATABASE_URL;
@@ -99,4 +100,62 @@ test("embedding waits for a queued first scrape but not for retries or companies
   // The daily sync (awaitScrape off) still embeds everything flagged.
   await embedCompanies({ limit: 10, embed });
   assert.deepEqual(await embeddedIds(), [1, 2, 3, 4]);
+});
+
+const apiError = (status: number, message: string) => APIError.generate(status, { message }, message, new Headers());
+
+// text-embedding-3-small's real limit, at the ~1 token per character of Chinese or Japanese text.
+const tokenLimitedEmbed = (calls: number[] = []) => async (input: string) => {
+  calls.push(input.length);
+  const tokens = [...input].reduce((sum, char) => sum + (char.charCodeAt(0) > 127 ? 1 : 0.25), 0);
+  if (tokens > 8192) throw apiError(400, "Invalid 'input': maximum context length is 8192 tokens.");
+  return [0.1, 0.2];
+};
+
+async function embedState() {
+  return (await getDb().query(
+    "SELECT c.id, c.needs_embed, e.company_id IS NOT NULL AS embedded FROM companies c LEFT JOIN company_embeddings e ON e.company_id = c.id ORDER BY c.id",
+  )).rows.map((row) => [row.id, row.needs_embed, row.embedded]);
+}
+
+test("a company whose text is over the token limit is embedded from shortened text", async () => {
+  await company(1, null);
+  await company(2, "https://dense.test", { scrape: 0 });
+  await attempt(2, 1, null);
+  await getDb().query("UPDATE website_snapshots SET content_markdown = $1 WHERE company_id = 2", ["漢字".repeat(5_000)]);
+  await getDb().query("UPDATE companies SET long_description = $1 WHERE id = 2", ["説明".repeat(3_000)]);
+  const calls: number[] = [];
+  const summary = await embedCompanies({ limit: 10, embed: tokenLimitedEmbed(calls) });
+  assert.ok(calls.length > 2, "the over-long text was retried");
+  assert.deepEqual([summary.embeddedCount, summary.failedCount], [2, 0]);
+  assert.deepEqual(await embedState(), [[1, 0, true], [2, 0, true]]);
+});
+
+test("one company's embedding failure leaves the rest of the batch alone", async () => {
+  for (const id of [1, 2, 3]) await company(id, null);
+  const summary = await embedCompanies({ limit: 10, embed: async (input) => {
+    if (input.includes("Company 1")) throw apiError(400, "Invalid 'input'");
+    if (input.includes("Company 2")) throw apiError(500, "server error");
+    return [0.1, 0.2];
+  } });
+  assert.deepEqual([summary.embeddedCount, summary.failedCount], [1, 2]);
+  // Refused text is dropped until it changes; a server error is retried.
+  assert.deepEqual(await embedState(), [[1, 0, false], [2, 1, false], [3, 0, true]]);
+});
+
+test("embedding throws and keeps companies queued when every one fails", async () => {
+  await company(1, null);
+  await company(2, null);
+  await assert.rejects(embedCompanies({ limit: 10, embed: async () => { throw apiError(400, "bad request"); } }), /bad request/);
+  assert.deepEqual(await embedState(), [[1, 1, false], [2, 1, false]]);
+});
+
+test("shortening gives up on short text and on other errors", async () => {
+  const calls: number[] = [];
+  const refuse = (message: string) => async (input: string) => { calls.push(input.length); throw apiError(400, message); };
+  await assert.rejects(embedWithinTokenLimit("x".repeat(4_000), refuse("maximum context length is 8192 tokens")), /maximum context/);
+  assert.ok(calls.length > 1 && calls.length < 10);
+  calls.length = 0;
+  await assert.rejects(embedWithinTokenLimit("x".repeat(4_000), refuse("something else")), /something else/);
+  assert.deepEqual(calls, [4_000]);
 });
