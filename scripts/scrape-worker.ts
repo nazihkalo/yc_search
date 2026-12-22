@@ -65,9 +65,20 @@ async function main() {
   process.once("SIGTERM", handleStop);
   process.once("SIGINT", handleStop);
   const shouldStop = () => stopping;
-  try {
+  const idle = () => sleep(idleMs, undefined, { signal: stop.signal }).catch((error) => { if (!stopping) throw error; });
+  // Founding years run in their own loop: a few rate-limited sites can take many minutes to wait
+  // out, and scraping and embedding must not stand still meanwhile.
+  const factsLoop = async () => {
     do {
-      const facts = lookUpFacts(factsBatch, concurrency, shouldStop);
+      const facts = await lookUpFacts(factsBatch, concurrency, shouldStop);
+      if (facts?.wikidata.checked || facts?.site?.requested) console.log(JSON.stringify({ event: "facts_batch", wikidata: facts.wikidata, siteFacts: facts.site }));
+      if (!continuous || stopping) break;
+      if (!facts?.site || facts.site.modelOutage || facts.site.requested < factsBatch) await idle();
+    } while (!stopping);
+  };
+  try {
+    const facts = factsLoop();
+    do {
       const scrape = await scrapeCompanies({ limit: scrapeBatch, concurrency, shouldStop });
       // Embedding throws when no company could be embedded, e.g. during an API outage. Keep
       // scraping and try again next batch; the companies stay queued.
@@ -77,15 +88,12 @@ async function main() {
           console.error(error);
           return null;
         });
-      const { wikidata, site } = await facts ?? {};
-      console.log(JSON.stringify({ event: "scrape_batch", scrape, embed, wikidata, siteFacts: site, backlog: await backlog() }));
+      console.log(JSON.stringify({ event: "scrape_batch", scrape, embed, backlog: await backlog() }));
       if (!continuous || stopping) break;
       // A full batch means more is waiting; otherwise poll slowly until new companies arrive.
-      const moreFacts = site && !site.modelOutage && site.requested >= factsBatch;
-      if (scrape.requested < scrapeBatch && (embed?.requested ?? 0) < embedBatch && !moreFacts) {
-        await sleep(idleMs, undefined, { signal: stop.signal }).catch((error) => { if (!stopping) throw error; });
-      }
+      if (scrape.requested < scrapeBatch && (embed?.requested ?? 0) < embedBatch) await idle();
     } while (!stopping);
+    if (!stopping) await facts;
     if (stopping) console.log(JSON.stringify({ event: "scrape_worker_drained" }));
   } finally {
     process.removeListener("SIGTERM", handleStop);
