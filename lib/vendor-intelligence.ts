@@ -1,4 +1,5 @@
 import { isHostedTrustCenter } from "./vendor-discovery";
+import { withoutPageCode } from "./page-code";
 import { getDomain } from "tldts";
 
 export const VENDOR_CATEGORIES = [
@@ -696,7 +697,7 @@ export function getVendorEvidenceRejectionReason(mention: VendorMention) {
 
 export function extractVendorMentionsFromMarkdown(markdown: string, evidenceUrl: string, sourceType: string) {
   const mentions = new Map<string, VendorMention>();
-  const text = markdown.slice(0, 120_000);
+  const text = withoutPageCode(markdown).slice(0, 120_000);
   const lowerEvidenceUrl = evidenceUrl.toLowerCase();
   const likelyVendorPage = /(subprocessor|sub-processor|vendor|privacy|dpa|security|trust)/i.test(text) ||
     /(subprocessor|vendor|privacy|dpa|security|trust)/.test(lowerEvidenceUrl);
