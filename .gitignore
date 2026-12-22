@@ -53,3 +53,14 @@ video/captures/yc-search/.cursorrules
 .DS_Store
 tmp/
 sites/*/next-env.d.ts
+
+# Launch video: other people's media, renders and caches stay out of this public repository
+marketing/video/*/assets/audio/
+marketing/video/*/assets/logos/
+marketing/video/*/assets/source-*.png
+marketing/video/*/renders/
+marketing/video/*/.hyperframes/
+marketing/video/*/.media/
+marketing/video/*/.thumbnails/
+marketing/video/*/.waveform-cache/
+marketing/video/*/measure.tmp.html
