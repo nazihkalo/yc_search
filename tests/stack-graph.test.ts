@@ -18,6 +18,9 @@ import { claim, complete, enqueue, fail, renew } from "../lib/stack/queue";
 import { COMPANY_SOURCES, dedupeMembers, websiteFromDetail } from "../lib/stack/portfolios";
 import { getCategoryCounts, getCompany, getCompanyTags, getSitemapRows, getVendors, resolveAddress, searchGraph } from "../lib/stack/queries";
 import { assignSlugs } from "../lib/stack/slugs";
+import { COMPANY_POSTS, syncCompanyPosts } from "../lib/stack/company-posts";
+import { PROVIDERS } from "../lib/stack/providers";
+import { indexedCompanies } from "../lib/stack/identity";
 import { idFromToken } from "../sites/stack/links";
 
 const companies = [
@@ -100,6 +103,17 @@ test("portfolio parsers read names with websites and refuse a guessed website", 
   assert.equal(websiteFromDetail('<a href="https://press.example.org/story">Press</a>', "https://fund.com/portfolio/acme", "Acme"), null);
 });
 
+test("each company post is on the company's own site, names a registry tool and quotes it", () => {
+  for (const post of COMPANY_POSTS) {
+    const provider = PROVIDERS.find((item) => item.name === post.tool);
+    assert.ok(provider, `${post.tool} is not in the registry`);
+    const host = new URL(post.url).hostname.replace(/^www\./, "");
+    assert.ok(host === post.domain || host.endsWith(`.${post.domain}`), `${post.url} is not on ${post.domain}`);
+    assert.ok([provider.name, ...(provider.aliases ?? [])].some((name) => post.quote.includes(name)), `the quote for ${post.url} does not name ${post.tool}`);
+    assert.match(post.checked, /^\d{4}-\d{2}-\d{2}$/);
+  }
+});
+
 const databaseUrl = process.env.STACK_TEST_DATABASE_URL;
 const dbTest = databaseUrl ? test : test.skip;
 const schema = `stack_test_${randomUUID().replace(/-/g, "")}`;
@@ -175,6 +189,23 @@ dbTest("PostgreSQL found on trust pages is an application database, under either
   assert.equal(ids.get("PostgreSQL"), Number(rows[0].id));
   assert.deepEqual((await db.query("SELECT stack_category FROM vendors ORDER BY id")).rows.slice(0, 2).map((row) => row.stack_category), ["app-db", "app-db"]);
   assert.deepEqual((await getVendors("all", "app-db")).map((vendor) => [vendor.name, vendor.companies]), [["PostgreSQL", 1]]);
+});
+
+dbTest("a company's own post becomes an edge once the company is indexed, and leaves with its entry", async () => {
+  const db = getDb();
+  const tools = await syncProviders();
+  const post = { company: "OpenAI", domain: "openai.com", tool: "PostgreSQL", url: "https://openai.com/index/scaling-postgresql/", quote: "PostgreSQL powers ChatGPT.", checked: "2026-12-22" };
+  const resolver = async () => companyResolver(await indexedCompanies());
+  assert.deepEqual(await syncCompanyPosts(tools, await resolver(), [post]), { posts: 1, linked: 0 });
+  assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM stack_edges WHERE kind = 'company_post'")).rows[0].n, 0);
+  await db.query(`INSERT INTO companies (id, name, website, source_kind) VALUES (1, 'OpenAI', 'https://openai.com', 'yc')`);
+  assert.deepEqual(await syncCompanyPosts(tools, await resolver(), [post]), { posts: 1, linked: 1 });
+  const openai = await getCompany(1);
+  assert.deepEqual(openai!.stack.map((tool) => [tool.name, tool.evidence.map((item) => [item.kind, item.url])]), [["PostgreSQL", [["company_post", post.url]]]]);
+  assert.equal(new Date(openai!.stack[0].evidence[0].seenAt).toISOString().slice(0, 10), "2026-12-22");
+  await assert.rejects(syncCompanyPosts(tools, await resolver(), [{ ...post, tool: "Nope" }]), /not in the provider registry/);
+  assert.deepEqual(await syncCompanyPosts(tools, await resolver(), []), { posts: 0, linked: 0 });
+  assert.equal((await getCompany(1))!.stack.length, 0);
 });
 
 dbTest("every page gets a readable address that is never reused, and old addresses redirect", async () => {
