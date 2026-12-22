@@ -3,18 +3,18 @@ import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 
+import { COMPANY_PAGE, companyRows } from "../../../../../lib/stack/company-rows";
 import { pickPairs } from "../../../../../lib/stack/pairing";
 import { categoryById, getCompanyTags, getPairing, getVendor, getVendorHistory, resolveAddress } from "../../../../../lib/stack/queries";
 import { getPairingBase } from "../../../cached";
 import { CompanyFilter } from "../../../components/company-filter";
-import { EvidenceLinks } from "../../../components/evidence";
 import { HistoryChart } from "../../../components/history-chart";
 import { JsonLd, breadcrumbData, itemListData } from "../../../components/json-ld";
 import { Logo } from "../../../components/logo";
 import { PairedList } from "../../../components/paired-list";
 import { RoleSwitch } from "../../../components/role-switch";
 import { SITE_URL } from "../../../brand";
-import { companyHref, hostOf, idFromToken, plural, vendorHref } from "../../../links";
+import { companyHref, idFromToken, plural, vendorHref } from "../../../links";
 
 export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ id: string }> };
@@ -49,7 +49,6 @@ export default async function VendorPage({ params }: Props) {
   const showAside = (!pairs && beside !== null) || vendor.unlinked.length > 0;
   // Shown once enough companies have ever listed the vendor for the shares to mean something.
   const showHistory = history !== null && history.length >= 3 && Math.max(...history.map((row) => row.listing)) >= 3;
-  const labels = new Map(tags.map((tag) => [tag.id, tag.label]));
   return (
     <>
       <JsonLd data={breadcrumbData([{ name: "Home", url: SITE_URL }, ...(category ? [{ name: category.label, url: `${SITE_URL}/category/${category.id}` }] : []), { name: `Who uses ${vendor.name}`, url: SITE_URL + vendorHref(vendor) }])} />
@@ -82,16 +81,8 @@ export default async function VendorPage({ params }: Props) {
         <section>
           <h2>Companies</h2>
           {vendor.companies.length ? (
-            <CompanyFilter noun={vendor.name} tags={tags}
-              meta={vendor.companies.map((company) => ({ name: company.name, tags: byCompany.get(company.id) ?? [] }))}
-              rows={vendor.companies.map((company) => (
-                <tr key={company.id}>
-                  <th scope="row"><Link href={companyHref(company)}><Logo domain={hostOf(company.website)} />{company.name}</Link></th>
-                  <td>{company.one_liner}
-                    <span className="tags">{(byCompany.get(company.id) ?? []).filter((tag) => tag.startsWith("sector:")).slice(0, 3).map((tag) => <span key={tag}>{labels.get(tag)}</span>)}</span></td>
-                  <td><EvidenceLinks evidence={company.evidence} /></td>
-                </tr>
-              ))} />
+            <CompanyFilter key={vendor.id} vendorId={vendor.id} noun={vendor.name} tags={tags} total={vendor.companies.length}
+              initial={companyRows(vendor.companies.slice(0, COMPANY_PAGE), byCompany)} />
           ) : <p className="empty">No indexed company is linked to {vendor.name} yet.</p>}
         </section>
         {showAside ? (
