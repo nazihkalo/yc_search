@@ -320,18 +320,31 @@ export async function runSiteFacts(companies: Company[], { concurrency, onResult
 /** Companies that failed in this process. In memory only: a restart just tries them again sooner. */
 const deferred = new Map<number, Deferral>();
 
-/** Check the next companies in the queue, leaving out those waiting for a retry. */
-export async function checkSiteFacts({ limit = 100_000, concurrency = 12, shouldStop }: { limit?: number; concurrency?: number; shouldStop?: () => boolean } = {}) {
+const QUEUED = "source_kind <> 'yc' AND site_facts_checked_at IS NULL AND website ~* '^https?://'";
+
+/** Forget failed companies that left the queue, e.g. because the scrape worker checked them; waiting for them would never end. */
+async function pruneDeferred() {
+  if (!deferred.size) return;
+  const rows = await query<{ id: number }>(`SELECT id FROM companies WHERE ${QUEUED} AND id = ANY(@ids::int[])`, { ids: `{${[...deferred.keys()].join(",")}}` });
+  const queued = new Set(rows.map((row) => row.id));
+  for (const id of deferred.keys()) if (!queued.has(id)) deferred.delete(id);
+}
+
+/** Check the next companies in the queue, leaving out those waiting for a retry. `waiting` counts the failed ones still queued. */
+export async function checkSiteFacts({ limit = 100_000, concurrency = 12, shouldStop, extract }:
+  { limit?: number; concurrency?: number; shouldStop?: () => boolean; extract?: typeof extractSiteFacts } = {}) {
+  await pruneDeferred();
   const waiting = [...deferred].filter(([, entry]) => entry.retryAt > Date.now()).map(([id]) => id);
   const companies = await query<Company>(`SELECT id, name, website FROM companies
-    WHERE source_kind <> 'yc' AND site_facts_checked_at IS NULL AND website ~* '^https?://' AND id <> ALL(@waiting::int[])
+    WHERE ${QUEUED} AND id <> ALL(@waiting::int[])
     ORDER BY source_kind, source_rank NULLS LAST, id LIMIT @limit`, { limit, waiting: `{${waiting.join(",")}}` });
-  return runSiteFacts(companies, {
-    concurrency, shouldStop,
+  const summary = await runSiteFacts(companies, {
+    concurrency, shouldStop, extract,
     acceptPartial: (company) => (deferred.get(company.id)?.attempts ?? 0) >= MAX_ATTEMPTS - 1,
     onResult: async (company, result) => { await storeFacts(company, result.facts); deferred.delete(company.id); },
     onError: (company, error) => { if (!isModelOutage(error)) deferred.set(company.id, nextDeferral(deferred.get(company.id), error)); },
   });
+  return { ...summary, waiting: deferred.size };
 }
 
 async function main() {
@@ -342,7 +355,7 @@ async function main() {
     let limit = Number(flag("--limit") ?? 100_000);
     for (;;) {
       const summary = await checkSiteFacts({ limit, concurrency });
-      console.log(JSON.stringify({ event: "site_facts_pass", ...summary, waiting: deferred.size }));
+      console.log(JSON.stringify({ event: "site_facts_pass", ...summary }));
       if (summary.modelOutage) throw new Error("Stopped: OpenAI kept failing. Unchecked companies stay queued; run again later.");
       limit -= summary.checked;
       const retryAt = Math.min(...[...deferred.values()].filter((entry) => entry.attempts < MAX_ATTEMPTS).map((entry) => entry.retryAt));
