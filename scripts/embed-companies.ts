@@ -1,5 +1,6 @@
 import { pathToFileURL } from "node:url";
 
+import { BadRequestError } from "openai";
 import pLimit from "p-limit";
 
 import { closeDb, execute, initializeDatabase, query, queryOne } from "../lib/db";
@@ -164,14 +165,35 @@ function buildEmbeddingText(candidate: EmbedCandidate, founderContext: string, v
     `Founders:\n${founderContext.slice(0, 6_000)}`,
   ].join("\n");
 
-  // Hard cap well under text-embedding-3-small's 8192-token window (~4 chars/token).
+  // Fits text-embedding-3-small's 8192-token window for English (~4 chars/token). Denser
+  // text, such as non-Latin scripts, can still be over it: embedWithinTokenLimit handles that.
   return joined.length > 28_000 ? joined.slice(0, 28_000) : joined;
+}
+
+function isTooLongError(error: unknown): boolean {
+  return error instanceof BadRequestError && /maximum context length/i.test(error.message);
+}
+
+/** Embeds the text, cutting a quarter off the end each time the API says it has too many tokens. */
+export async function embedWithinTokenLimit(input: string, embed: (input: string) => Promise<number[]>): Promise<number[]> {
+  let text = input;
+  for (;;) {
+    try {
+      return await embed(text);
+    } catch (error) {
+      // A token is at least one UTF-8 byte, so text this short cannot really be over the limit.
+      if (!isTooLongError(error) || text.length <= 1_000) throw error;
+      // Do not leave half of a surrogate pair at the cut.
+      text = text.slice(0, Math.floor(text.length * 0.75)).replace(/[\uD800-\uDBFF]$/, "");
+    }
+  }
 }
 
 export type EmbedSummary = {
   requested: number;
   embeddedCount: number;
   skippedCount: number;
+  failedCount: number;
 };
 
 export type EmbedOptions = {
@@ -241,6 +263,7 @@ export async function embedCompanies(options?: EmbedOptions): Promise<EmbedSumma
       requested: 0,
       embeddedCount: 0,
       skippedCount: 0,
+      failedCount: 0,
     };
   }
 
@@ -309,6 +332,7 @@ export async function embedCompanies(options?: EmbedOptions): Promise<EmbedSumma
   const limit = pLimit(10);
   let embeddedCount = 0;
   let skippedCount = 0;
+  const failures: { id: number; error: unknown }[] = [];
 
   await Promise.all(
     candidates.map((candidate: EmbedCandidate) =>
@@ -333,7 +357,19 @@ export async function embedCompanies(options?: EmbedOptions): Promise<EmbedSumma
           return;
         }
 
-        const vector = await embed(embeddingText);
+        let vector: number[];
+        try {
+          vector = await embedWithinTokenLimit(embeddingText, embed);
+        } catch (error) {
+          // One company's failure must not end the batch.
+          failures.push({ id: candidate.id, error });
+          console.error(JSON.stringify({
+            event: "embed_failed",
+            companyId: candidate.id,
+            error: error instanceof Error ? error.message : String(error),
+          }));
+          return;
+        }
 
         await execute(`
           INSERT INTO company_embeddings (
@@ -377,6 +413,21 @@ export async function embedCompanies(options?: EmbedOptions): Promise<EmbedSumma
     ),
   );
 
+  if (failures.length > 0) {
+    // Nothing embedded: the API is more likely down or misconfigured than every text bad.
+    if (embeddedCount === 0) throw failures[0].error;
+    // The API works but refuses this text, so retrying it unchanged would only hold up the
+    // queue. The company is queued again when its content changes. Other errors stay queued.
+    const refused = failures.filter(({ error }) => error instanceof BadRequestError).map(({ id }) => id);
+    if (refused.length > 0) {
+      await execute(
+        "UPDATE companies SET needs_embed = 0, updated_at = NOW() WHERE id = ANY(@ids::int[])",
+        { ids: `{${refused.join(",")}}` },
+      );
+      console.error(JSON.stringify({ event: "embed_refused", companyIds: refused }));
+    }
+  }
+
   await execute(`
     INSERT INTO sync_state (key, value, updated_at)
     VALUES ('embed_last_sync_at', @value, NOW())
@@ -398,6 +449,7 @@ export async function embedCompanies(options?: EmbedOptions): Promise<EmbedSumma
     requested: candidates.length,
     embeddedCount,
     skippedCount,
+    failedCount: failures.length,
   };
 }
 

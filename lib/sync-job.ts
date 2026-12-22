@@ -203,7 +203,7 @@ export async function runIncrementalSync(options?: {
                   foundVendorsCount: 0, noPublicDisclosureCount: 0, noWebsiteCount: 0, websiteUnreachableCount: 0 }
               : await enrichCompanyVendors({ limit: scrapeLimit });
             const embedResult = scrapeDedicated
-              ? { requested: 0, embeddedCount: 0, skippedCount: 0 }
+              ? { requested: 0, embeddedCount: 0, skippedCount: 0, failedCount: 0 }
               : await embedCompanies({ limit: embedLimit });
             return {
               yc: ycResult,
