@@ -210,7 +210,7 @@ export type EmbedOptions = {
 export async function embedCompanies(options?: EmbedOptions): Promise<EmbedSummary> {
   await initializeDatabase();
   const embed = options?.embed ?? (async (input: string) => {
-    const response = await getOpenAiClient().embeddings.create({ model: EMBEDDING_MODEL, input });
+    const response = await getOpenAiClient().embeddings.create({ model: EMBEDDING_MODEL, input }, { maxRetries: 6 });
     return response.data[0]?.embedding ?? [];
   });
 

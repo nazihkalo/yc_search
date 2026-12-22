@@ -11,6 +11,7 @@ import { pathToFileURL } from "node:url";
 
 import { companyDomain } from "../lib/company-discovery/extract";
 import { closeDb, execute, initializeDatabase, query } from "../lib/db";
+import { retryAfterMs } from "../lib/scrape-policy";
 
 const BOT_UA = "yc-search-backfill/1.0 (company research; contact via repository owner)";
 const BROWSER_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
@@ -55,33 +56,44 @@ export function wikidataQuery(domains: string[]) {
   return `SELECT ?site (MIN(?inc) AS ?inception) WHERE { VALUES ?site { ${values} } ?item wdt:P856 ?site; wdt:P571 ?inc. } GROUP BY ?site`;
 }
 
-async function fetchWithRetry(url: string, init: RequestInit & { timeoutMs?: number } = {}, attempts = 4): Promise<Response | null> {
+const MAX_RETRY_WAIT_MS = 5 * 60_000;
+
+/** Retries 429s, 5xx and network errors, waiting as long as Retry-After asks. Null once the attempts run out. */
+export async function fetchWithRetry(url: string, init: RequestInit & { timeoutMs?: number } = {}, attempts = 4,
+  wait: (ms: number) => Promise<unknown> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<Response | null> {
   for (let attempt = 0; attempt < attempts; attempt++) {
+    const last = attempt === attempts - 1;
     try {
       const res = await fetch(url, { ...init, redirect: "follow", signal: AbortSignal.timeout(init.timeoutMs ?? 30_000) });
       if (res.status === 429 || res.status >= 500) {
         await res.body?.cancel();
-        await new Promise((r) => setTimeout(r, 2000 * 2 ** attempt));
+        const asked = retryAfterMs(res.headers.get("retry-after"));
+        if (last || asked > MAX_RETRY_WAIT_MS) return null;
+        await wait(Math.max(asked, 2000 * 2 ** attempt));
         continue;
       }
       return res;
     } catch {
-      await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
+      if (last) return null;
+      await wait(1000 * 2 ** attempt);
     }
   }
   return null;
 }
 
+// Both lookups throw when the service keeps refusing, so the company stays queued instead of being marked "none".
 async function waybackFirstYear(domain: string) {
   const res = await fetchWithRetry(`https://web.archive.org/cdx/search/cdx?url=${domain}&limit=1&fl=timestamp`, { headers: { "user-agent": BOT_UA } });
-  if (!res?.ok) return null;
+  if (!res) throw new Error("Wayback Machine unavailable or rate limited");
+  if (!res.ok) return null;
   const year = Number((await res.text()).trim().slice(0, 4));
   return year >= 1990 ? year : null;
 }
 
 async function registrationYear(domain: string) {
   const res = await fetchWithRetry(`https://rdap.org/domain/${domain}`, { headers: { "user-agent": BOT_UA, accept: "application/rdap+json" } }, 3);
-  if (!res?.ok) return null;
+  if (!res) throw new Error("RDAP unavailable or rate limited");
+  if (!res.ok) return null;
   const body = await res.json().catch(() => null) as { events?: Array<{ eventAction: string; eventDate: string }> } | null;
   const event = body?.events?.find((e) => e.eventAction === "registration");
   return event ? Number(event.eventDate.slice(0, 4)) : null;
@@ -123,25 +135,43 @@ async function targets(where: string, limit: number): Promise<Target[]> {
   });
 }
 
-export async function backfillFounded({ limit = 100_000, concurrency = 8, wikidataOnly = false } = {}) {
+export async function backfillFounded({ limit = 100_000, concurrency = 8, wikidataOnly = false, shouldStop }:
+  { limit?: number; concurrency?: number; wikidataOnly?: boolean; shouldStop?: () => boolean } = {}) {
   const pending = wikidataOnly
     ? "founded_year_estimate_source IS NULL"
     : "(founded_year_estimate_source IS NULL OR founded_year_estimate_source = 'none_wikidata')";
   const rows = await targets(`founded_year IS NULL AND ${pending}`, limit);
-  const counts: Record<string, number> = { wikidata: 0, domain_age: 0, none: 0, none_wikidata: 0, error: 0 };
-  for (let start = 0; start < rows.length; start += 100) {
-    const batch = rows.slice(start, start + 100);
+  const counts = { wikidata: 0, domain_age: 0, none: 0, none_wikidata: 0, error: 0 };
+  const batches = Array.from({ length: Math.ceil(rows.length / 100) }, (_, i) => rows.slice(i * 100, (i + 1) * 100));
+  let failedBatches = 0, done = 0;
+  // Wikidata allows five queries at a time per address. Domain age is slow, so it takes one batch at a time.
+  await pool(batches, wikidataOnly ? 3 : 1, async (batch) => {
+    if (failedBatches >= 3 || shouldStop?.()) return;
     let wiki: Map<string, number>;
-    try { wiki = await wikidataYears([...new Set(batch.map((r) => r.domain))]); }
-    catch (error) { console.warn(String(error)); counts.error += batch.length; continue; } // left unmarked, retried next run
-    await pool(batch, concurrency, async (row) => {
+    try { wiki = await wikidataYears([...new Set(batch.map((r) => r.domain))]); failedBatches = 0; }
+    catch (error) { // left unmarked, retried next run
+      console.warn(String(error)); counts.error += batch.length;
+      if (++failedBatches === 3) console.warn("Wikidata keeps failing; stopping this run");
+      return;
+    }
+    if (wikidataOnly) {
+      try {
+        const years = batch.map((row) => estimateFounded({ wikidata: wiki.get(row.domain) ?? null, wayback: null, registered: null })?.year ?? null);
+        await execute(`UPDATE companies c SET founded_year_estimate = u.year,
+            founded_year_estimate_source = CASE WHEN u.year IS NULL THEN 'none_wikidata' ELSE 'wikidata' END
+          FROM jsonb_to_recordset(@updates::jsonb) AS u(id int, year int)
+          WHERE c.id = u.id AND c.founded_year_estimate_source IS NULL`,
+          { updates: JSON.stringify(batch.map((row, i) => ({ id: row.id, year: years[i] }))) });
+        for (const year of years) counts[year ? "wikidata" : "none_wikidata"]++;
+      } catch (error) { counts.error += batch.length; console.warn(String(error)); } // left unmarked, retried next run
+    } else await pool(batch, concurrency, async (row) => {
       try {
         const evidence: FoundedEvidence = { wikidata: wiki.get(row.domain) ?? null, wayback: null, registered: null };
-        if (!evidence.wikidata && !wikidataOnly) {
+        if (!evidence.wikidata) {
           [evidence.wayback, evidence.registered] = await Promise.all([waybackFirstYear(row.domain), registrationYear(row.domain)]);
         }
         const estimate = estimateFounded(evidence);
-        const source = estimate?.source ?? (wikidataOnly ? "none_wikidata" : "none");
+        const source = (estimate?.source ?? "none") as "wikidata" | "domain_age" | "none";
         counts[source]++;
         await execute(`UPDATE companies SET founded_year_estimate = @year, founded_year_estimate_source = @source WHERE id = @id`,
           { id: row.id, year: estimate?.year ?? null, source });
@@ -150,8 +180,8 @@ export async function backfillFounded({ limit = 100_000, concurrency = 8, wikida
         if (counts.error <= 5) console.warn(`${row.domain}: ${String(error)}`);
       }
     });
-    console.log(`founded ${Math.min(start + 100, rows.length)}/${rows.length} ${JSON.stringify(counts)}`);
-  }
+    console.log(`founded ${done += batch.length}/${rows.length} ${JSON.stringify(counts)}`);
+  });
   return { checked: rows.length, ...counts };
 }
 
