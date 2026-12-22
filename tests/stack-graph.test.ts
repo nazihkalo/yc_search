@@ -182,6 +182,10 @@ dbTest("both evidence streams form one graph, and well-evidenced customers join 
   assert.deepEqual(later.map((row) => row.id), listed.map((company) => company.id));
   assert.deepEqual(later.find((row) => row.id === 1), { id: 1, name: "Notion", slug: listed.find((company) => company.id === 1)!.slug, website: "https://www.notion.so", one_liner: null, tags: ["yc"],
     evidence: [{ kind: "case_study", url: "https://pinecone.io/customers/notion", text: "text" }] });
+  // Page code stored as evidence keeps its source link but is never shown or sent.
+  await db.query(`UPDATE stack_customer_evidence SET evidence_text = '"}},"integrations":{"posthog":{"apiKey":"phc_example"}},"styling":{"latex":true}' WHERE vendor_id = $1 AND customer_name = 'Notion'`, [pinecone]);
+  assert.deepEqual((await getVendorCompanyRows(pinecone)).find((row) => row.id === 1)!.evidence,
+    [{ kind: "case_study", url: "https://pinecone.io/customers/notion", text: null }]);
 });
 
 dbTest("PostgreSQL found on trust pages is an application database, under either spelling", async () => {

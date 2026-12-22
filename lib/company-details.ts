@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 
 import { isPgVectorReady, parseJsonArray, query, queryOne } from "./db";
+import { looksLikePageCode } from "./page-code";
 import { parseVectorString } from "./vector-utils";
 import { founderHeadshotUrl } from "./founder-profile";
 import { storedImageUrl } from "./stored-images";
@@ -329,7 +330,7 @@ async function getCompanyVendors(companyId: number): Promise<CompanyVendorSummar
     confidence: Number(row.confidence),
     evidenceUrl: row.evidence_url,
     sourceType: row.source_type,
-    evidenceSnippet: row.evidence_snippet,
+    evidenceSnippet: row.evidence_snippet && looksLikePageCode(row.evidence_snippet) ? null : row.evidence_snippet,
     lastCheckedAt: row.last_checked_at,
   }));
 }
