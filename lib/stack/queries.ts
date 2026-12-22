@@ -1,5 +1,7 @@
 import { query as rawQuery, queryOne as rawQueryOne } from "../db";
 import { ensureSlugTable } from "./slugs";
+import { companyRows } from "./company-rows";
+import type { EvidenceKind } from "./evidence-kinds";
 import { PROVIDERS, STACK_CATEGORIES, type StackCategory } from "./providers";
 import { COMPANY_SOURCES } from "./portfolios";
 import { SECTORS, sectorLabel } from "./sectors";
@@ -24,11 +26,7 @@ export type Cohort = { id: string; label: string; companies: number; kind: "list
 export type VendorRow = { id: number; name: string; slug: string | null; domain: string | null; category: StackCategory; companies: number };
 export type CompanyRef = { id: number; name: string; slug: string | null; website: string | null };
 export type Evidence = { kind: EvidenceKind; url: string | null; text: string | null; confidence: number; seenAt: string };
-export type EvidenceKind = "subprocessor" | "disclosed_vendor" | "company_post" | "case_study" | "logo";
-
-export const EVIDENCE_LABEL: Record<EvidenceKind, string> = {
-  subprocessor: "Subprocessor list", disclosed_vendor: "Privacy or security page", company_post: "Company’s own post", case_study: "Customer story", logo: "Vendor customer page",
-};
+export { EVIDENCE_LABEL, type EvidenceKind } from "./evidence-kinds";
 
 // Sources predating this site, plus rankings and portfolios it adds.
 const COHORT_LABEL: Record<string, string> = {
@@ -92,6 +90,20 @@ export async function getVendorExamples(cohort: string, category: string, perVen
   return examples;
 }
 
+/** The companies using a vendor, best known first. The id settles ties, so the list can be read in parts. */
+async function vendorCompanies(id: number) {
+  return groupEvidence(await query<{ id: number; name: string; slug: string | null; website: string | null; one_liner: string | null; kind: EvidenceKind; confidence: string; evidence_url: string | null; evidence_text: string | null; last_seen_at: Date; prominence: number }>(`
+    SELECT c.id, c.name, ${C_SLUG}, c.website, c.one_liner, e.kind, e.confidence, e.evidence_url, e.evidence_text, e.last_seen_at, ${PROMINENCE}::int AS prominence
+    FROM stack_edges e JOIN companies c ON c.id = e.company_id WHERE e.vendor_id = @id
+    ORDER BY prominence DESC, c.name, c.id, e.confidence DESC`, { id }));
+}
+
+/** The company list of a vendor page as rows, for reading on past the ones in the page. */
+export async function getVendorCompanyRows(vendorId: number) {
+  const [companies, { byCompany }] = await Promise.all([vendorCompanies(vendorId), getCompanyTags(vendorId)]);
+  return companyRows(companies, byCompany);
+}
+
 export async function getVendor(requested: number) {
   // A merged spelling answers as the vendor it was folded into.
   const id = Number((await queryOne<{ id: string }>("SELECT COALESCE(stack_merged_into, id) AS id FROM vendors WHERE id = @requested", { requested }))?.id ?? requested);
@@ -99,11 +111,8 @@ export async function getVendor(requested: number) {
     SELECT v.id, ${V_NAME} AS name, ${V_SLUG}, v.domain, v.stack_category AS category, r.checked_at
     FROM vendors v LEFT JOIN stack_provider_runs r ON r.vendor_id = v.id WHERE v.id = @id`, { id });
   if (!vendor) return null;
-  const [edges, paired, unlinked, asCompany] = await Promise.all([
-    query<{ id: number; name: string; slug: string | null; website: string | null; one_liner: string | null; kind: EvidenceKind; confidence: string; evidence_url: string | null; evidence_text: string | null; last_seen_at: Date; prominence: number }>(`
-      SELECT c.id, c.name, ${C_SLUG}, c.website, c.one_liner, e.kind, e.confidence, e.evidence_url, e.evidence_text, e.last_seen_at, ${PROMINENCE}::int AS prominence
-      FROM stack_edges e JOIN companies c ON c.id = e.company_id WHERE e.vendor_id = @id
-      ORDER BY prominence DESC, c.name, e.confidence DESC`, { id }),
+  const [companies, paired, unlinked, asCompany] = await Promise.all([
+    vendorCompanies(id),
     // Shared companies, not similarity: both counts are shown so the reader can judge.
     query<{ id: string; name: string; slug: string | null; domain: string | null; category: StackCategory; companies: number }>(`
       SELECT v.id, ${V_NAME} AS name, ${V_SLUG}, v.domain, v.stack_category AS category, COUNT(DISTINCT b.company_id)::int AS companies
@@ -116,7 +125,7 @@ export async function getVendor(requested: number) {
     vendor.domain ? queryOne<CompanyRef & { tools: number }>(`SELECT c.id, c.name, ${C_SLUG}, c.website, COUNT(DISTINCT e.vendor_id)::int AS tools FROM companies c JOIN stack_edges e ON e.company_id = c.id
       WHERE ${HOST_OF("c.website")} = ANY(string_to_array(@domains, ',')) GROUP BY c.id ORDER BY tools DESC, c.id LIMIT 1`, { domains: sameBusinessDomains(vendor.domain).join(",") }) : null,
   ]);
-  return { ...vendor, id, companies: groupEvidence(edges), paired: paired.map((row) => ({ ...row, id: Number(row.id) })), unlinked, asCompany };
+  return { ...vendor, id, companies, paired: paired.map((row) => ({ ...row, id: Number(row.id) })), unlinked, asCompany };
 }
 
 function groupEvidence<T extends { id: number; kind: EvidenceKind; confidence: string; evidence_url: string | null; evidence_text: string | null; last_seen_at: Date }>(rows: T[]) {
@@ -277,7 +286,8 @@ export async function getCompanyTags(vendorId: number) {
     WITH users AS (SELECT DISTINCT company_id AS id FROM stack_edges WHERE vendor_id = @vendorId)
     SELECT u.id, 'sector:' || cs.sector AS tag FROM users u JOIN stack_company_sectors cs ON cs.company_id = u.id
     UNION SELECT u.id, ls.publisher FROM users u JOIN company_list_memberships lm ON lm.company_id = u.id JOIN company_list_sources ls ON ls.url = lm.source_url
-    UNION SELECT u.id, 'yc' FROM users u JOIN companies c ON c.id = u.id WHERE c.source_kind = 'yc'`, { vendorId });
+    UNION SELECT u.id, 'yc' FROM users u JOIN companies c ON c.id = u.id WHERE c.source_kind = 'yc'
+    ORDER BY 1, 2`, { vendorId });
   const label = (tag: string) => (tag.startsWith("sector:") ? sectorLabel(tag.slice(7)) : tag === "yc" ? "Y Combinator" : COHORT_LABEL[tag]) ?? null;
   const byCompany = new Map<number, string[]>();
   const counts = new Map<string, number>();

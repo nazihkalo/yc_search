@@ -16,7 +16,7 @@ import { mergeDuplicateVendors, nameParts, overrideVendor, planMerges, type Merg
 import { scoreCustomerPage } from "../lib/stack/probe";
 import { claim, complete, enqueue, fail, renew } from "../lib/stack/queue";
 import { COMPANY_SOURCES, dedupeMembers, websiteFromDetail } from "../lib/stack/portfolios";
-import { getCategoryCounts, getCompany, getCompanyTags, getSitemapRows, getVendors, resolveAddress, searchGraph } from "../lib/stack/queries";
+import { getCategoryCounts, getCompany, getCompanyTags, getSitemapRows, getVendorCompanyRows, getVendors, resolveAddress, searchGraph } from "../lib/stack/queries";
 import { assignSlugs } from "../lib/stack/slugs";
 import { COMPANY_POSTS, syncCompanyPosts } from "../lib/stack/company-posts";
 import { PROVIDERS } from "../lib/stack/providers";
@@ -176,6 +176,12 @@ dbTest("both evidence streams form one graph, and well-evidenced customers join 
   const tagged = await getCompanyTags(pinecone);
   assert.deepEqual(tagged.byCompany.get(1), ["yc"]);
   assert.deepEqual(tagged.tags.find((tag) => tag.id === "yc"), { id: "yc", label: "Y Combinator", kind: "list", companies: 1 });
+  // The rows a vendor page loads later are the page's own list, in the same order and with the same filters.
+  const listed = (await getVendor(pinecone))!.companies;
+  const later = await getVendorCompanyRows(pinecone);
+  assert.deepEqual(later.map((row) => row.id), listed.map((company) => company.id));
+  assert.deepEqual(later.find((row) => row.id === 1), { id: 1, name: "Notion", slug: listed.find((company) => company.id === 1)!.slug, website: "https://www.notion.so", one_liner: null, tags: ["yc"],
+    evidence: [{ kind: "case_study", url: "https://pinecone.io/customers/notion", text: "text" }] });
 });
 
 dbTest("PostgreSQL found on trust pages is an application database, under either spelling", async () => {
