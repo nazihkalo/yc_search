@@ -9,9 +9,12 @@ export const companyHref = (company: Addressed) => `/company/${company.slug ?? c
 export const companyToken = (company: { id: number; name: string }) => `${slugify(company.name)}-${company.id < 0 ? `x${-company.id}` : company.id}`;
 export const vendorHref = (vendor: Addressed) => `/vendor/${vendor.slug ?? `${slugify(vendor.name)}-${vendor.id}`}`;
 
+// Ids are Postgres integers, so some run to ten digits; anything larger would make the query fail.
+const MAX_ID = 2_147_483_647;
 export function idFromToken(token: string) {
-  const match = token.match(/(?:^|-)(x?)(\d{1,9})$/);
-  return match ? Number(match[2]) * (match[1] ? -1 : 1) : null;
+  const match = token.match(/(?:^|-)(x?)(\d{1,10})$/);
+  const id = match ? Number(match[2]) : null;
+  return match && id !== null && id <= MAX_ID ? id * (match[1] ? -1 : 1) : null;
 }
 export const withCohort = (path: string, cohort: string) => (cohort === "all" ? path : `${path}?cohort=${encodeURIComponent(cohort)}`);
 export const hostOf = (website: string | null) => {
