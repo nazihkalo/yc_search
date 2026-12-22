@@ -6,6 +6,7 @@ import { normalizeVendorName } from "../vendor-intelligence";
 import { companyResolver } from "./extract";
 import { importSource, recordSourceFailure } from "./ingest-companies";
 import { crawlProviderIndex, crawlStory, promoteCustomers, resolveEvidence, storedProvider, syncProviders } from "./ingest-customers";
+import { syncCompanyPosts } from "./company-posts";
 import { COMPANY_SOURCES } from "./portfolios";
 import { probeCustomerPages } from "./probe";
 import { LEGACY_CATEGORY, STACK_CATEGORIES } from "./providers";
@@ -46,7 +47,7 @@ async function currentResolver(fresh = false) {
 
 /** Makes sure every recurring job exists. Safe to call often; existing schedules are kept. */
 export async function scheduleJobs() {
-  await syncProviders();
+  await syncCompanyPosts(await syncProviders(), await currentResolver());
   for (const source of COMPANY_SOURCES) await enqueue({ kind: "source", key: source.id, domain: getDomain(new URL(source.url).hostname), priority: 6, intervalSeconds: INTERVALS.source });
   const providers = await query<{ vendor_id: string; customers_url: string }>("SELECT vendor_id, customers_url FROM stack_providers WHERE status = 'active' AND customers_url IS NOT NULL");
   for (const row of providers) await enqueue({ kind: "provider", key: row.vendor_id, domain: getDomain(new URL(row.customers_url).hostname), priority: 5, intervalSeconds: INTERVALS.provider });

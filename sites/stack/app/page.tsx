@@ -94,7 +94,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
         <JsonLd data={siteData({ name: BRAND.name, url: SITE_URL, description: BRAND.description })} />
         <section className="intro">
           <h1>{heading}</h1>
-          <p>{plural(total, "company", "companies")} and {plural(vendors.length, "tool")}. Sources are subprocessor lists, customer stories and vendors’ customer pages.</p>
+          <p>{plural(total, "company", "companies")} and {plural(vendors.length, "tool")}. Sources are subprocessor lists, customer stories, vendors’ customer pages and companies’ own posts.</p>
         </section>
         {sheet}
       </>
@@ -119,7 +119,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
       <section className="hero">
         <div>
           <h1>{heading}</h1>
-          <p>Built from subprocessor lists, customer stories and vendors’ customer pages. Search a company to see its stack, or a tool to see who uses it.</p>
+          <p>Built from subprocessor lists, customer stories, vendors’ customer pages and companies’ own posts. Search a company to see its stack, or a tool to see who uses it.</p>
           <SearchBox />
         </div>
         <dl className="stats">

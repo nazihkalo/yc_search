@@ -22,10 +22,11 @@ export function ordinal(value: number) {
   return `${n(value)}${suffix}`;
 }
 
-const STRENGTH: EvidenceKind[] = ["subprocessor", "disclosed_vendor", "case_study", "logo"];
+const STRENGTH: EvidenceKind[] = ["subprocessor", "disclosed_vendor", "company_post", "case_study", "logo"];
 const CLAIM: Record<EvidenceKind, (company: string, tool: string) => string> = {
   subprocessor: (company, tool) => `${company} lists ${tool} as a subprocessor`,
   disclosed_vendor: (company, tool) => `${company} names ${tool} on its privacy or security pages`,
+  company_post: (company, tool) => `${company} has written about running ${tool}`,
   case_study: (company, tool) => `${tool} has published a customer story about ${company}`,
   logo: (company, tool) => `${tool} shows ${company} on its customer page`,
 };

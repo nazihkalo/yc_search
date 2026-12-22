@@ -24,10 +24,10 @@ export type Cohort = { id: string; label: string; companies: number; kind: "list
 export type VendorRow = { id: number; name: string; slug: string | null; domain: string | null; category: StackCategory; companies: number };
 export type CompanyRef = { id: number; name: string; slug: string | null; website: string | null };
 export type Evidence = { kind: EvidenceKind; url: string | null; text: string | null; confidence: number; seenAt: string };
-export type EvidenceKind = "subprocessor" | "disclosed_vendor" | "case_study" | "logo";
+export type EvidenceKind = "subprocessor" | "disclosed_vendor" | "company_post" | "case_study" | "logo";
 
 export const EVIDENCE_LABEL: Record<EvidenceKind, string> = {
-  subprocessor: "Subprocessor list", disclosed_vendor: "Privacy or security page", case_study: "Customer story", logo: "Vendor customer page",
+  subprocessor: "Subprocessor list", disclosed_vendor: "Privacy or security page", company_post: "Company’s own post", case_study: "Customer story", logo: "Vendor customer page",
 };
 
 // Sources predating this site, plus rankings and portfolios it adds.
