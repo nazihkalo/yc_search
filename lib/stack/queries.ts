@@ -1,4 +1,5 @@
 import { query as rawQuery, queryOne as rawQueryOne } from "../db";
+import { looksLikePageCode } from "../page-code";
 import { ensureSlugTable } from "./slugs";
 import { companyRows } from "./company-rows";
 import type { EvidenceKind } from "./evidence-kinds";
@@ -132,7 +133,7 @@ function groupEvidence<T extends { id: number; kind: EvidenceKind; confidence: s
   const grouped = new Map<number, Omit<T, "kind" | "confidence" | "evidence_url" | "evidence_text" | "last_seen_at"> & { evidence: Evidence[] }>();
   for (const { kind, confidence, evidence_url, evidence_text, last_seen_at, ...rest } of rows) {
     const entry = grouped.get(rest.id as number) ?? { ...rest, evidence: [] };
-    entry.evidence.push({ kind, url: evidence_url, text: evidence_text, confidence: Number(confidence), seenAt: last_seen_at.toISOString() });
+    entry.evidence.push({ kind, url: evidence_url, text: evidence_text && looksLikePageCode(evidence_text) ? null : evidence_text, confidence: Number(confidence), seenAt: last_seen_at.toISOString() });
     grouped.set(rest.id as number, entry);
   }
   return [...grouped.values()];
