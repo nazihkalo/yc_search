@@ -69,7 +69,14 @@ async function main() {
     do {
       const facts = lookUpFacts(factsBatch, concurrency, shouldStop);
       const scrape = await scrapeCompanies({ limit: scrapeBatch, concurrency, shouldStop });
-      const embed = stopping ? null : await embedCompanies({ limit: embedBatch, awaitScrape: true, shouldStop });
+      // Embedding throws when no company could be embedded, e.g. during an API outage. Keep
+      // scraping and try again next batch; the companies stay queued.
+      const embed = stopping ? null : await embedCompanies({ limit: embedBatch, awaitScrape: true, shouldStop })
+        .catch((error) => {
+          if (!continuous) throw error;
+          console.error(error);
+          return null;
+        });
       const { wikidata, site } = await facts ?? {};
       console.log(JSON.stringify({ event: "scrape_batch", scrape, embed, wikidata, siteFacts: site, backlog: await backlog() }));
       if (!continuous || stopping) break;

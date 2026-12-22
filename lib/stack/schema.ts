@@ -1,8 +1,9 @@
 import { HOST_OF } from "./domains";
 
-// Additive to the YC Search schema. Two evidence streams feed one graph:
+// Additive to the YC Search schema. Three evidence streams feed one graph:
 //   company_vendors          what a company discloses about its own vendors
 //   stack_customer_evidence  what a vendor publishes about its customers
+//   stack_company_posts      a company's own posts about a tool it runs (lib/stack/company-posts.ts)
 // stack_edges joins them. A customer that cannot be tied to an indexed company
 // stays in stack_customer_evidence with a resolution reason, and never becomes
 // an edge on a name alone.
@@ -219,6 +220,18 @@ CREATE TABLE IF NOT EXISTS stack_history_vendors (
 );
 CREATE INDEX IF NOT EXISTS idx_stack_history_vendors_vendor ON stack_history_vendors(vendor_id);
 
+-- Rewritten from COMPANY_POSTS on every sync; company_id is NULL when the company is not indexed.
+CREATE TABLE IF NOT EXISTS stack_company_posts (
+  id BIGSERIAL PRIMARY KEY,
+  company_id INTEGER REFERENCES companies(id) ON DELETE SET NULL,
+  company_domain TEXT NOT NULL,
+  vendor_id BIGINT NOT NULL REFERENCES vendors(id) ON DELETE CASCADE,
+  evidence_url TEXT NOT NULL,
+  evidence_text TEXT NOT NULL,
+  checked_at DATE NOT NULL,
+  UNIQUE (vendor_id, evidence_url)
+);
+
 CREATE OR REPLACE VIEW stack_edges AS
   SELECT COALESCE(l.target_id, cv.company_id) AS company_id, COALESCE(v.stack_merged_into, cv.vendor_id) AS vendor_id, cv.relationship_type AS kind, cv.confidence,
     cv.evidence_url, cv.evidence_snippet AS evidence_text,
@@ -229,5 +242,10 @@ CREATE OR REPLACE VIEW stack_edges AS
   SELECT COALESCE(l.target_id, e.company_id) AS company_id, COALESCE(v.stack_merged_into, e.vendor_id) AS vendor_id, e.kind, e.confidence,
     e.evidence_url, e.evidence_text, e.first_seen_at, e.last_seen_at
   FROM stack_customer_evidence e JOIN vendors v ON v.id = e.vendor_id LEFT JOIN stack_company_links l ON l.company_id = e.company_id
-  WHERE e.company_id IS NOT NULL AND e.gone_at IS NULL;
+  WHERE e.company_id IS NOT NULL AND e.gone_at IS NULL
+  UNION ALL
+  SELECT COALESCE(l.target_id, p.company_id) AS company_id, COALESCE(v.stack_merged_into, p.vendor_id) AS vendor_id, 'company_post'::text AS kind, 0.95::numeric(4, 3) AS confidence,
+    p.evidence_url, p.evidence_text, p.checked_at::timestamptz AS first_seen_at, p.checked_at::timestamptz AS last_seen_at
+  FROM stack_company_posts p JOIN vendors v ON v.id = p.vendor_id LEFT JOIN stack_company_links l ON l.company_id = p.company_id
+  WHERE p.company_id IS NOT NULL;
 `;

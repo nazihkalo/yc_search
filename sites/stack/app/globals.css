@@ -62,7 +62,7 @@ main { padding: 0 var(--gutter) 72px; max-width: 1440px; margin: 0 auto; min-hei
 .split { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 48px; border-top: 1px solid var(--ink); padding-top: 22px; } .split h2 { margin-bottom: 10px; }
 aside > * + h2, aside > * + details { margin-top: 32px; } aside details p { color: var(--soft); margin: 8px 0; } summary { cursor: pointer; font-weight: 650; } aside details ul { columns: 2; gap: 20px; } aside details li { break-inside: avoid; padding: 3px 0; overflow-wrap: anywhere; }
 .lists li { padding: 5px 0; } .note { padding: 12px; background: var(--wash); border-radius: 3px; }
-.ledger { width: 100%; border-collapse: collapse; } .ledger th, .ledger td { text-align: left; vertical-align: top; padding: 10px 20px 10px 0; border-bottom: 1px solid var(--rule); font-weight: 400; } .ledger thead th { color: var(--soft); font-size: 13px; padding-block: 6px; }
+.ledger[aria-busy="true"] { opacity: .5; } .ledger { width: 100%; border-collapse: collapse; } .ledger th, .ledger td { text-align: left; vertical-align: top; padding: 10px 20px 10px 0; border-bottom: 1px solid var(--rule); font-weight: 400; } .ledger thead th { color: var(--soft); font-size: 13px; padding-block: 6px; }
 .ledger tbody th { font-weight: 600; } .ledger tbody th a { display: inline-flex; gap: 10px; align-items: center; text-decoration: none; } .ledger tbody th a:hover { text-decoration: underline; } .ledger td:last-child { padding-right: 0; } .ledger.stack td[rowspan] { width: 30%; }
 .evidence { display: flex; flex-wrap: wrap; gap: 2px 14px; } .empty { padding: 24px 0; color: var(--soft); }
 .picker { max-width: 420px; margin-bottom: 14px; } .suggest { margin-bottom: 24px; color: var(--soft); } .suggest a { color: var(--ink); }

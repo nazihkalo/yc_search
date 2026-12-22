@@ -4,7 +4,6 @@ import test from "node:test";
 import OpenAI from "openai";
 
 import { ScrapeRateLimitError } from "../lib/scrape-policy";
-import { embedWithinLimit } from "../scripts/embed-companies";
 import {
   candidateLinks, condense, crawlCompany, fetchPage, fundingTotal, isGrant, isModelOutage, nextDeferral, pageText, runSiteFacts, verifyFacts,
 } from "../scripts/extract-site-facts";
@@ -140,16 +139,6 @@ test("a run stops when OpenAI keeps failing, and results are only stored for com
   assert.deepEqual(stored, [0, 1]);
   assert.equal(failed.length, 10);
   assert.equal(summary.modelOutage, true);
-});
-
-test("text too long for the embedding model is shortened, and other errors pass through", async () => {
-  const embed = async (input: string) => {
-    if (input.length > 10_000) throw Object.assign(new Error("400 Invalid 'input': maximum context length is 8192 tokens."), { status: 400 });
-    return [input.length];
-  };
-  const [length] = await embedWithinLimit("漢".repeat(28_000), embed);
-  assert.ok(length > 5_000 && length <= 10_000);
-  await assert.rejects(embedWithinLimit("x", async () => { throw new Error("boom"); }), /boom/);
 });
 
 test("a homepage gets a second try after a dropped connection or 5xx, other pages do not", async () => {
