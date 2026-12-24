@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { badgeStyleFor } from "../../lib/colors";
 import { cn } from "../../lib/utils";
 import { sourceBadgeTone, sourceLabel } from "../../lib/company-source";
+import { CompanyLogo } from "../company-logo";
 import { Badge } from "../ui/badge";
 import { Card, CardContent } from "../ui/card";
 import { CompanyLinksRow } from "./company-links-row";
@@ -47,19 +48,7 @@ export function ResultsCardGrid({
           <CardContent className="p-5">
             <div className="flex items-start justify-between gap-4">
               <div className="flex min-w-0 items-start gap-4">
-                {company.small_logo_thumb_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={company.small_logo_thumb_url}
-                    alt={`${company.name} logo`}
-                    className="size-12 rounded-xl border border-border/70 object-cover shadow-sm"
-                    loading="lazy"
-                  />
-                ) : (
-                  <div className="flex size-12 items-center justify-center rounded-xl border border-border/70 bg-muted text-xs text-muted-foreground">
-                    {company.name.slice(0, 2).toUpperCase()}
-                  </div>
-                )}
+                <CompanyLogo name={company.name} src={company.small_logo_thumb_url} website={company.website} className="shadow-sm" />
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-lg font-semibold tracking-tight">{company.name}</h2>

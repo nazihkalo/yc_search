@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 
 import { CompaniesForceGraphTab } from "../../../../components/graph/companies-force-graph-lazy";
+import { CompanyLogo } from "../../../../components/company-logo";
 import { CompanyLinksRow } from "../../../../components/dashboard/company-links-row";
 import { FounderHeadshot } from "../../../../components/founders/founder-headshot";
 import { ThemeToggle } from "../../../../components/theme-toggle";
@@ -26,6 +27,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../..
 import { badgeStyleFor, nodeColorFor } from "../../../../lib/colors";
 import { buildCompanyLinks } from "../../../../lib/company-links";
 import { sourceBadgeTone, sourceLabel } from "../../../../lib/company-source";
+import { announcedLabel, foundedLabel, formatUsd, stageLabel, type FundingRound } from "../../../../lib/company-facts";
 import { getCompanyDetail } from "../../../../lib/company-details";
 import { absoluteUrl, jsonLd, metaDescription } from "../../../../lib/site";
 import { facetHref, facetSlug, facetsOf } from "../../../../lib/directory";
@@ -96,14 +98,17 @@ export default async function CompanyPage({
     snapshotWebsiteUrl: company.website_url_crawl4ai,
     contentMarkdown: company.content_markdown_crawl4ai,
     additionalContentMarkdown: company.content_markdown_yc_profile,
+    ownLinks: company.site_links,
   });
 
   const description = company.long_description?.trim()
     || (company.content_markdown_crawl4ai
       ? extractDescriptionFromMarkdown(company.content_markdown_crawl4ai)
       : "")
-    || company.one_liner?.trim()
+    || company.site_description
     || "";
+  // The one-liner is already at the top of the page.
+  const longerDescription = description === company.one_liner?.trim() ? "" : description;
 
   const hasYcProfileContent =
     company.yc_profile_socials.length > 0
@@ -114,6 +119,8 @@ export default async function CompanyPage({
     || company.yc_photos.length > 0
     || Boolean(company.yc_partner)
     || Boolean(company.content_markdown_yc_profile);
+
+  const sameAs = [company.url, company.site_linkedin_url, company.site_x_url, company.site_github_url, company.site_youtube_url].filter((url): url is string => Boolean(url));
 
   return (
     <div className="mx-auto min-h-screen w-full max-w-[1280px] space-y-8 px-4 py-6 sm:px-6 lg:px-8">
@@ -128,7 +135,8 @@ export default async function CompanyPage({
           description: company.one_liner ?? company.long_description ?? undefined,
           logo: company.small_logo_thumb_url ?? undefined,
           location: company.all_locations ?? undefined,
-          sameAs: company.url ? [company.url] : undefined,
+          sameAs: sameAs.length ? sameAs : undefined,
+          foundingDate: company.source_kind !== "yc" && company.founded && !company.founded.approximate ? String(company.founded.year) : undefined,
           mainEntityOfPage: absoluteUrl(`/companies/${companyId}`),
         })}
       />
@@ -151,7 +159,7 @@ export default async function CompanyPage({
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="space-y-8">
-          <DescriptionSection description={description} tags={company.tags} tagPages={tagPages} />
+          <DescriptionSection description={longerDescription} tags={company.tags} tagPages={tagPages} />
 
           {signedIn && (company.content_markdown_crawl4ai || company.scrape_error_crawl4ai) ? (
             <WebsiteSnapshotCard
@@ -179,6 +187,8 @@ export default async function CompanyPage({
               scrapedAt={company.scraped_at_yc_profile}
             />
           ) : null}
+
+          {company.funding_rounds.length > 0 ? <FundingSection rounds={company.funding_rounds} /> : null}
 
           {company.vendors.length > 0 ? (
             <VendorIntelligenceSection vendors={company.vendors} />
@@ -272,18 +282,12 @@ function Hero({
 
       <div className="relative flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-8">
         <div className="flex shrink-0 items-start gap-5">
-          {company.small_logo_thumb_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={company.small_logo_thumb_url}
-              alt={`${company.name} logo`}
-              className="size-20 rounded-2xl border border-border/60 bg-background/60 object-cover shadow-lg shadow-black/20 backdrop-blur"
-            />
-          ) : (
-            <div className="flex size-20 items-center justify-center rounded-2xl border border-border/60 bg-background/60 text-lg font-semibold text-muted-foreground backdrop-blur">
-              {company.name.slice(0, 2).toUpperCase()}
-            </div>
-          )}
+          <CompanyLogo
+            name={company.name}
+            src={company.small_logo_thumb_url}
+            website={company.website}
+            className="size-20 rounded-2xl border-border/60 bg-background/60 text-lg font-semibold shadow-lg shadow-black/20 backdrop-blur"
+          />
         </div>
 
         <div className="min-w-0 flex-1">
@@ -404,6 +408,40 @@ function DescriptionSection({
   );
 }
 
+function FundingSection({ rounds }: { rounds: FundingRound[] }) {
+  return (
+    <Card className="border-border/60 bg-card/80">
+      <CardHeader>
+        <CardTitle className="text-xl">Funding</CardTitle>
+        <CardDescription>Rounds announced on the company&rsquo;s own site; there may be others.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ul className="divide-y divide-border/50">
+          {rounds.map((round, index) => {
+            const when = announcedLabel(round.announced);
+            return (
+              <li key={index} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3 first:pt-0 last:pb-0">
+                <div className="min-w-0">
+                  <p className="font-medium text-foreground">{stageLabel(round.stage)}{when ? <span className="font-normal text-muted-foreground"> · {when}</span> : null}</p>
+                  {round.lead_investors.length > 0 ? <p className="text-sm text-muted-foreground">Led by {round.lead_investors.join(", ")}</p> : null}
+                </div>
+                <div className="flex items-baseline gap-3 text-sm">
+                  {round.amount_usd ? <span className="font-medium tabular-nums text-foreground">{formatUsd(round.amount_usd)}</span> : null}
+                  {/^https?:\/\//i.test(round.source_url) ? (
+                    <a href={round.source_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-muted-foreground transition hover:text-primary">
+                      Source <ArrowUpRight className="size-3.5" />
+                    </a>
+                  ) : null}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
+
 function MetaSidebar({ company }: { company: CompanyDetail }) {
   return (
     <Card className="border-border/60 bg-card/80">
@@ -425,7 +463,7 @@ function MetaSidebar({ company }: { company: CompanyDetail }) {
             label={company.source_kind === "yc" ? "Launched" : "Founded"}
             value={company.source_kind === "yc"
               ? (company.launched_year ? String(company.launched_year) : "—")
-              : (company.founded_year ? String(company.founded_year) : "—")}
+              : (company.founded ? foundedLabel(company.founded) : "—")}
           />
           {company.funding ? (
             <MetaItem icon={<Briefcase className="size-4" />} label="Funding" value={company.funding} />

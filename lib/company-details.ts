@@ -1,3 +1,4 @@
+import { companyFounded, companyFunding, type FundingRound } from "./company-facts";
 import { unstable_cache } from "next/cache";
 
 import { isPgVectorReady, parseJsonArray, query, queryOne } from "./db";
@@ -374,6 +375,17 @@ type CompanyDetailRow = {
   source_list_name: string | null;
   founded_year: number | null;
   funding: string | null;
+  founded_year_estimate: number | null;
+  founded_year_estimate_source: string | null;
+  site_funding_total_usd: number | null;
+  site_description: string | null;
+  site_location: string | null;
+  site_founded_year: number | null;
+  site_linkedin_url: string | null;
+  site_x_url: string | null;
+  site_github_url: string | null;
+  site_youtube_url: string | null;
+  site_careers_url: string | null;
   content_markdown: string | null;
   website_url: string | null;
   scraped_at: string | null;
@@ -518,6 +530,17 @@ export async function getCompanyDetail(companyId: number) {
         c.source_list_name,
         c.founded_year,
         c.funding,
+        c.founded_year_estimate,
+        c.founded_year_estimate_source,
+        c.site_funding_total_usd::float8 AS site_funding_total_usd,
+        p.description AS site_description,
+        p.location AS site_location,
+        p.founded_year AS site_founded_year,
+        p.linkedin_url AS site_linkedin_url,
+        p.x_url AS site_x_url,
+        p.github_url AS site_github_url,
+        p.youtube_url AS site_youtube_url,
+        p.careers_url AS site_careers_url,
         s_crawl4ai.content_markdown,
         s_crawl4ai.website_url,
         s_crawl4ai.scraped_at,
@@ -537,6 +560,7 @@ export async function getCompanyDetail(companyId: number) {
       LEFT JOIN website_snapshots s_yc_profile
         ON s_yc_profile.company_id = c.id AND s_yc_profile.source = 'yc_profile'
       LEFT JOIN company_embeddings e ON e.company_id = c.id
+      LEFT JOIN company_site_profiles p ON p.company_id = c.id
       WHERE c.id = @id
       LIMIT 1
     `, { id: companyId });
@@ -549,7 +573,7 @@ export async function getCompanyDetail(companyId: number) {
     ? parseYcCompanyProfileSnapshotMarkdown(row.content_markdown_yc_profile)
     : { socials: [], founders: [], newsItems: [], launches: [] };
 
-  const [enrichedFounders, vendors, companyLists, ycExtras] = await Promise.all([
+  const [enrichedFounders, vendors, companyLists, ycExtras, fundingRounds] = await Promise.all([
     getEnrichedFounders(companyId),
     getCompanyVendors(companyId),
     query<{ source_url: string; title: string; list_year: number | null; region: string | null; rank: number | null; evidence: string }>(`
@@ -558,6 +582,10 @@ export async function getCompanyDetail(companyId: number) {
       WHERE lm.company_id=@id AND ls.url LIKE 'http%' ORDER BY ls.list_year DESC NULLS LAST,ls.title
     `, { id: companyId }),
     getYcCompanyExtras(companyId),
+    query<FundingRound>(`SELECT stage, amount_usd::float8 AS amount_usd, announced, lead_investors, source_url
+      FROM company_funding_rounds WHERE company_id = @id
+        AND (stage <> 'unknown' OR amount_usd IS NOT NULL OR announced IS NOT NULL OR lead_investors <> '[]')
+      ORDER BY announced DESC NULLS LAST, amount_usd DESC NULLS LAST, id`, { id: companyId }),
   ]);
 
   return {
@@ -575,6 +603,15 @@ export async function getCompanyDetail(companyId: number) {
     app_video_public: Boolean(row.app_video_public),
     demo_day_video_public: Boolean(row.demo_day_video_public),
     question_answers: Boolean(row.question_answers),
+    founded: companyFounded(row),
+    funding: companyFunding(row),
+    funding_rounds: fundingRounds,
+    all_locations: row.all_locations || row.site_location,
+    site_links: [
+      { label: "LinkedIn", url: row.site_linkedin_url, kind: "linkedin" as const }, { label: "X", url: row.site_x_url, kind: "x" as const },
+      { label: "GitHub", url: row.site_github_url, kind: "github" as const }, { label: "YouTube", url: row.site_youtube_url, kind: "other" as const },
+      { label: "Careers", url: row.site_careers_url, kind: "other" as const },
+    ].filter((link): link is typeof link & { url: string } => Boolean(link.url)),
     launched_year: row.launched_at ? new Date(row.launched_at * 1000).getUTCFullYear() : null,
     yc_profile_socials: ycProfile.socials,
     yc_profile_founders: ycProfile.founders,

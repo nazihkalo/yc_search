@@ -718,6 +718,7 @@ export async function getCompanyProfile(lookup: string | number): Promise<Compan
     ycUrl: detail.url,
     snapshotWebsiteUrl: detail.website_url,
     contentMarkdown: detail.content_markdown,
+    ownLinks: detail.site_links,
   }).slice(0, 8);
   const similar = await hydrateCompanies((similarRaw as Array<{ id: number }>).slice(0, 6).map((row) => Number(row.id)));
 
@@ -729,6 +730,8 @@ export async function getCompanyProfile(lookup: string | number): Promise<Compan
       industries: detail.industries,
       regions: detail.regions,
       launchedYear: detail.launched_year,
+      foundedYear: detail.founded && !detail.founded.approximate ? detail.founded.year : null,
+      funding: detail.funding,
       links: links.map((link) => ({ label: link.label, url: link.url, kind: link.kind })),
     },
     founders: founderRows.map((row) => toFounderCard(row, card)),

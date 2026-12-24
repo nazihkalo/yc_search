@@ -3,10 +3,8 @@
 //                   (first Wayback capture and RDAP registration) when the two agree.
 //                   Add --wikidata-only for the fast pass: misses are marked "none_wikidata" and a later
 //                   --founded run (without the flag) checks only their domain age.
-//   --descriptions  one_liner from the company's own meta/og description, for non-YC rows without one.
-// Usage: npx tsx scripts/backfill-free-company-facts.ts --founded [--wikidata-only]|--descriptions [--limit N] [--concurrency N]
+// Usage: npx tsx scripts/backfill-free-company-facts.ts --founded [--wikidata-only] [--limit N] [--concurrency N]
 // Resumable: rows already checked are skipped.
-import { load } from "cheerio";
 import { pathToFileURL } from "node:url";
 
 import { companyDomain } from "../lib/company-discovery/extract";
@@ -14,7 +12,6 @@ import { closeDb, execute, initializeDatabase, query } from "../lib/db";
 import { retryAfterMs } from "../lib/scrape-policy";
 
 const BOT_UA = "yc-search-backfill/1.0 (company research; contact via repository owner)";
-const BROWSER_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 const THIS_YEAR = new Date().getUTCFullYear();
 // Domain dates before this mostly belong to a previous owner of the domain.
 const MIN_DOMAIN_YEAR = 2010;
@@ -29,24 +26,6 @@ export function estimateFounded(e: FoundedEvidence): { year: number; source: str
   if (wayback < MIN_DOMAIN_YEAR || registered < MIN_DOMAIN_YEAR) return null;
   if (Math.abs(wayback - registered) > 1) return null;
   return { year: Math.max(wayback, registered), source: "domain_age" };
-}
-
-const JUNK_DESCRIPTION = /(just another wordpress site|^home$|^welcome|lorem ipsum|coming soon|domain (is )?for sale|cookies?|javascript|enable js|403 forbidden|access denied|page not found|default description|^website$)/i;
-
-/** The company's own description of itself, from og/twitter/meta description tags. */
-export function extractSiteDescription(html: string): string | null {
-  const $ = load(html.slice(0, 300_000));
-  const candidates = [
-    $('meta[property="og:description"]').attr("content"),
-    $('meta[name="description"]').attr("content"),
-    $('meta[name="twitter:description"]').attr("content"),
-  ];
-  for (const raw of candidates) {
-    const text = (raw ?? "").replace(/\s+/g, " ").trim();
-    if (text.length < 25 || JUNK_DESCRIPTION.test(text)) continue;
-    return text.length > 280 ? `${text.slice(0, 277).replace(/\s+\S*$/, "")}…` : text;
-  }
-  return null;
 }
 
 /** SPARQL that maps each domain's homepage URL variants to its earliest Wikidata inception year. */
@@ -185,42 +164,13 @@ export async function backfillFounded({ limit = 100_000, concurrency = 8, wikida
   return { checked: rows.length, ...counts };
 }
 
-export async function backfillDescriptions({ limit = 100_000, concurrency = 24 } = {}) {
-  const rows = await targets(
-    "COALESCE(one_liner, '') = '' AND source_kind NOT IN ('yc', 'forbes_ai50') AND site_description_checked_at IS NULL", limit);
-  let found = 0, checked = 0, errors = 0;
-  await pool(rows, concurrency, async (row) => {
-    try {
-      const url = /^https?:\/\//i.test(row.website) ? row.website : `https://${row.website}`;
-      const res = await fetchWithRetry(url, { headers: { "user-agent": BROWSER_UA, accept: "text/html" }, timeoutMs: 15_000 }, 2);
-      const html = res?.ok && /html/i.test(res.headers.get("content-type") ?? "") ? await res.text().catch(() => "") : "";
-      const description = html ? extractSiteDescription(html) : null;
-      if (description) found++;
-      await execute(`UPDATE companies SET site_description_checked_at = NOW(),
-          one_liner = COALESCE(NULLIF(one_liner, ''), @description),
-          search_text = CASE WHEN @description::text IS NULL THEN search_text ELSE search_text || ' ' || @description END,
-          needs_embed = CASE WHEN @description::text IS NULL THEN needs_embed ELSE 1 END
-        WHERE id = @id`, { id: row.id, description });
-    } catch (error) {
-      errors++; // left unmarked, retried next run
-      if (errors <= 5) console.warn(`${row.domain}: ${String(error)}`);
-    }
-    if (++checked % 500 === 0) console.log(`descriptions ${checked}/${rows.length} found=${found} errors=${errors}`);
-  });
-  return { checked: rows.length, found, errors };
-}
-
 async function main() {
   const arg = (name: string) => { const i = process.argv.indexOf(name); return i > 0 ? Number(process.argv[i + 1]) : undefined; };
   const options = { limit: arg("--limit"), concurrency: arg("--concurrency"), wikidataOnly: process.argv.includes("--wikidata-only") || undefined };
   const clean = Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined));
   await initializeDatabase();
   if (process.argv.includes("--founded")) console.log(JSON.stringify(await backfillFounded(clean)));
-  else if (process.argv.includes("--descriptions")) {
-    const { limit, concurrency } = clean as { limit?: number; concurrency?: number };
-    console.log(JSON.stringify(await backfillDescriptions({ limit, concurrency })));
-  }
-  else throw new Error("Pass --founded or --descriptions");
+  else throw new Error("Pass --founded; descriptions moved to scripts/check-site-profiles.ts");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -190,6 +190,17 @@ npx tsx scripts/backfill-free-company-facts.ts --founded --wikidata-only
 npx tsx scripts/extract-site-facts.ts --write --concurrency 32
 ```
 
+It also reads the homepage of every company that is not from YC, up to `--profile-batch` (default 200) per
+round, for what the company states about itself: a description, location, founding year, social accounts
+and careers page. This uses plain HTTP requests, with no model and no paid service. The facts are kept in
+`company_site_profiles`; a description also fills an empty `one_liner`, and a founding year is used only
+when Wikidata has none. A site is read again after 180 days, and one that fails is retried after a day,
+then after twice as long each time. To run it by hand:
+
+```bash
+npx tsx scripts/check-site-profiles.ts --limit 1000 --concurrency 24
+```
+
 The domain-age pass (`--founded` without `--wikidata-only`) stays manual: it is slow, both services it
 asks throttle, and it found a year for only about 9% of companies.
 

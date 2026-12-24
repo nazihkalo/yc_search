@@ -148,6 +148,8 @@ export type CompanyProfileOutput =
         industries: string[];
         regions: string[];
         launchedYear: number | null;
+        foundedYear: number | null;
+        funding: string | null;
         links: Array<{ label: string; url: string; kind: string }>;
       };
       founders: FounderCard[];
