@@ -32,7 +32,7 @@ Before expanding, review a sample of accepted relationships against their source
 
    Do not start it with `npm run vendor:worker`. On a deploy, npm exits as soon as it receives SIGTERM, without waiting for the worker, so the container stops while companies are mid-crawl and their leases expire. Started directly under tini, the worker receives SIGTERM, claims nothing new, and finishes the companies in progress. It logs `vendor_worker_stopping`, then `vendor_worker_drained`.
 
-   Railway reads only the root `railway.json`, and does not apply its `drainingSeconds`. Set these in the service's settings instead:
+   These settings are recorded in `.railway/railway.ts` (see [Railway configuration](railway.md)):
 
    - **Deploy → Teardown:** turn on Teardown and set Draining to 210 seconds, longer than the 180-second per-company limit. Leave Overlap at 0.
    - **Build → Watch Paths:** `lib/**`, `db/**`, `scripts/**`, `Dockerfile`, `package.json`, `package-lock.json`, `requirements-crawl4ai.txt`. Without them, every merge to main redeploys the worker, including changes to the site alone.

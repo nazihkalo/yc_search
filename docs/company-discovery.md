@@ -34,7 +34,7 @@ Publisher source filters include memberships on existing YC companies, with dist
 ## Schedule on Railway
 
 1. Deploy the updated application and migrate its schema before using the new search/detail queries. Existing sync services should also run this version so the embedding pass reads list context.
-2. Create a separate service from this repository. Set its start command to `npm run discover:companies -- --pages=30 --searches=8 --lookback=4 --profiles=5 --browser`, its cron schedule to `0 5 * * *` (**05:00 UTC**), and its restart policy to `NEVER`. These values are recorded in `railway.company-discovery.json`; new Railway services may require configuring them directly in service settings because legacy config-file paths are deprecated.
+2. Create a separate service from this repository. Set its start command to `npm run discover:companies -- --pages=30 --searches=8 --lookback=4 --profiles=5 --browser`, its cron schedule to `0 5 * * *` (**05:00 UTC**), and its restart policy to `NEVER`. These values are recorded in `.railway/railway.ts` (see [Railway configuration](railway.md)).
 3. Set `DATABASE_URL`, `OPENAI_API_KEY`, and `EXA_API_KEY` on this service. Set `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` for the shared Dockerfile's Next.js build. The Dockerfile installs Crawl4AI if `--browser` is enabled later. Use the OpenAI endpoint appropriate to the key; do not inherit an unrelated gateway setting.
 4. Check the JSON summary in service logs and the database queries below. A batch may finish with `partial` status even when the process exits normally; alert on source failures and run status, not process exit alone.
 
