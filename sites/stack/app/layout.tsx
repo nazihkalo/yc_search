@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Archivo } from "next/font/google";
 import Link from "next/link";
 
+import { MainNav } from "../components/main-nav";
 import { STACK_CATEGORIES } from "../../../lib/stack/providers";
 import { SECTORS } from "../../../lib/stack/sectors";
 import { Analytics } from "../components/analytics";
@@ -31,18 +32,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <header className="top">
           <Link href="/" className="wordmark"><Mark size={26} />{BRAND.name}</Link>
           <Command categories={STACK_CATEGORIES.map(({ id, label, group }) => ({ id, label, group }))} sectors={SECTORS.map(({ id, label }) => ({ id, label }))} />
-          <nav aria-label="Main">
-            <Link href="/shortlist">Shortlist</Link>
-            <Link href="/find">Find companies</Link>
-            <Link href="/versus">Compare</Link>
-            <Link href="/my-stack">My stack</Link>
-            <Link href="/method">Method</Link>
-          </nav>
+          <MainNav />
           <ThemeToggle />
         </header>
         <main id="main">{children}</main>
         <footer className="foot">
-          <p>Counts reflect public evidence, not market share. <Link href="/method">How this is collected</Link></p>
+          <p>Counts reflect public evidence, not market share. <Link href="/method">How this is collected</Link> · <Link href="/find">Find companies by tool</Link> · <Link href="/compare">Compare companies</Link></p>
         </footer>
         <Analytics projectKey={process.env.POSTHOG_PROJECT_KEY || ""} host={process.env.POSTHOG_HOST || "https://us.i.posthog.com"} />
       </body>

@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { EXPORT_ROWS, FIND_PAGE, groupParams, many, MAX_TOOLS, one, yearsLabel, type Params } from "../../../../lib/stack/finder";
+import { EXPORT_ROWS, FIND_PAGE, many, MAX_TOOLS, one, yearsLabel, type Params } from "../../../../lib/stack/finder";
+import { peerParams } from "../../../../lib/stack/peers";
 import { findCompanies, getToolsByToken } from "../../../../lib/stack/tool-queries";
-import { getCohorts } from "../../cached";
+import { boardJobs, getCohorts } from "../../cached";
 import { EvidenceLinks } from "../../components/evidence";
-import { GroupFields } from "../../components/group-fields";
 import { Logo } from "../../components/logo";
-import { ToolPicker } from "../../components/tool-picker";
+import { PeerPicker } from "../../components/peer-picker";
+import { ToolBoard } from "../../components/tool-board";
 import { companyHref, findHref, hostOf, idFromToken, plural, vendorHref } from "../../links";
 import { groupOf } from "../../request";
 
@@ -26,23 +27,23 @@ export default async function FindPage({ searchParams }: Props) {
   const lacks = listed.filter((tool) => !uses.some((other) => other.id === tool.id));
   const page = Math.max(1, Math.min(1000, Math.floor(Number(one(params.page))) || 1));
   const { total, companies } = await findCompanies(uses.map((tool) => tool.id), lacks.map((tool) => tool.id), group, (page - 1) * FIND_PAGE, FIND_PAGE);
-  const href = findHref(uses, lacks, groupParams(group));
+  const href = findHref(uses, lacks, peerParams(group));
   const pageHref = (next: number) => `${href}${next > 1 ? `&page=${next}` : ""}`;
   const pages = Math.ceil(total / FIND_PAGE);
   const names = (tools: { name: string }[], word: string) => tools.map((tool) => tool.name).join(`, `).replace(/, ([^,]*)$/, ` ${word} $1`);
   const label = (id: string) => cohorts.find((cohort) => cohort.id === id)?.label;
   const narrowed = [label(group.sector), label(group.list), yearsLabel(group)].filter(Boolean).join(", ");
+  const picked = [...uses, ...lacks.map((tool) => ({ ...tool, without: true }))].map(({ id, name, slug, domain, ...rest }) => ({ id, name, slug, domain, without: "without" in rest }));
+  const jobs = await boardJobs();
   return (
     <>
-      <section className="intro"><h1>Find companies</h1><p>Pick the tools they use, and any they don’t. The address holds your search, so you can share or bookmark it.</p></section>
-      <form action="/find" className="ask" key={href}>
-        <ToolPicker name="with" label="Uses all of" initial={uses} max={MAX_TOOLS} />
-        <ToolPicker name="without" label="Not known to use" initial={lacks} max={MAX_TOOLS} />
-        <div className="narrow"><GroupFields group={group} cohorts={cohorts} /><button type="submit" className="button">Find companies</button></div>
-      </form>
+      <section className="opening"><h1>{uses.length ? <>Who uses {names(uses, "and")}{lacks.length ? <> but not {names(lacks, "or")}</> : null}</> : "Who uses what"}</h1>
+        {uses.length ? null : <p>Tap a tool to see the companies that use it. Tap more to narrow the list.</p>}
+        <PeerPicker group={group} cohorts={cohorts} label="Which companies" href={(next) => findHref(uses, lacks, next)} /></section>
+      <ToolBoard page="/find" jobs={jobs} picked={picked} max={MAX_TOOLS} extra={peerParams(group).toString()} />
       {uses.length ? (
-        <section className="block">
-          <div className="block-head"><h2>{plural(total, "company", "companies")} using {names(uses, "and")}</h2>
+        <section className="found-list" id="results">
+          <div className="block-head"><h2>{plural(total, "company", "companies")}</h2>
             {total ? <a className="more" href={href.replace("/find?", "/find/export?")} download>Download CSV</a> : null}</div>
           <p className="lede">{narrowed ? `${narrowed}. ` : ""}{lacks.length ? `Leaves out companies with public evidence of ${names(lacks, "or")}; one of these may still use it without saying so. ` : ""}
             {total > EXPORT_ROWS ? `The file holds the first ${EXPORT_ROWS.toLocaleString("en-US")}. ` : ""}{group.from !== null || group.to !== null ? "Companies with no known founding year are left out." : ""}</p>

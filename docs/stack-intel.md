@@ -217,15 +217,20 @@ Nothing is generated ahead of time. Pages and `/sitemap.xml` (an index of `/site
 
 ## Decision pages
 
-Pages for choosing a tool or finding companies. Each keeps its choices in the address, so any result can be shared. Queries are in `lib/stack/tool-queries.ts`.
+A stack is a set of jobs, and companies like the reader's have already filled them. The home page shows how much is on record (companies, tools, categories, sourced links) and maps every category with its leading tools, for a group of companies picked with one tap. The other pages open one part of the same board. Each keeps its choices in the address, so any result can be shared. Queries are in `lib/stack/tool-queries.ts`.
 
 | Address | Question it answers |
 | --- | --- |
-| `/versus/<tool>/<tool>` | How do the companies behind each tool differ? |
-| `/shortlist?category=` | What do companies in a sector, list or founding-year range use for one job? |
+| `/?peers=` | What do companies like mine run for each job, and what sets them apart? |
+| `/versus/<tool>/<tool>` | How do the companies behind each tool differ? Without tools it lists ready-made matchups. |
+| `/shortlist?category=&peers=` | What does one group use for one job? Without a job it returns to the board. |
 | `/find?with=&without=` | Which companies use these tools, and are not known to use those? `/find/export` returns the same search as CSV, up to 2,000 rows. |
 | `/my-stack?t=` | Which companies have a stack like mine, and what do they use that I don't? |
 | `/switches` | Which published vendor lists dropped one tool and added another of the same kind? |
+
+**Jobs and groups** are listed in `lib/stack/slots.ts` and `lib/stack/peers.ts`; their icons are in `sites/stack/components/icons.tsx`. `peers=` is a short name for a sector, list or founding-year range, and the older `sector=`, `list=`, `from=` and `to=` still work. `slots.ts` holds the jobs offered for tapping, matchups and the job strip; the home map covers every category in `providers.ts`. Shares on a job page are of the companies with a known tool for it, not of the whole group.
+
+**Verdicts** (`lib/stack/verdict.ts`) are the sentences at the top of a comparison. They are fixed rules: a line about age or sector needs a gap of 15 points and 10 companies behind each tool.
 
 **Evidence strength** (`lib/stack/freshness.ts`) labels each link strong, good or light by the kind of source, beside the month the source was last seen.
 

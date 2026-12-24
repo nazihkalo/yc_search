@@ -2,6 +2,9 @@ import { unstable_cache } from "next/cache";
 
 import type { Group } from "../../lib/stack/finder";
 import * as q from "../../lib/stack/queries";
+import { ANYONE } from "../../lib/stack/peers";
+import { STACK_CATEGORIES } from "../../lib/stack/providers";
+import { PICK_SLOTS } from "../../lib/stack/slots";
 import * as t from "../../lib/stack/tool-queries";
 
 // Pages that aggregate the whole graph read through here. Each result is kept for
@@ -24,6 +27,13 @@ export const countStackCompanies = cached("company-count", q.countStackCompanies
 export const getFoundingYears = cached("founding-years", q.getFoundingYears);
 
 export const getShortlist = cached("shortlist", (category: string, group: Group) => t.getShortlist(category, group));
+export const getUsualStack = cached("usual-stack-all", (group: Group) => t.getUsualStack(STACK_CATEGORIES.map((category) => category.id), group));
+export const getGroupTotals = cached("group-totals", (group: Group) => t.getGroupTotals(group));
+/** The best-known tools for each job, for picking by logo. */
+export const boardJobs = async (perJob = 6) => {
+  const stack = await getUsualStack(ANYONE);
+  return PICK_SLOTS.flatMap(({ category, label }) => { const found = stack.find((slot) => slot.category === category); return found ? [{ category: category as string, label, tools: found.tools.slice(0, perJob).map(({ id, name, slug, domain }) => ({ id, name, slug, domain })) }] : []; });
+};
 export const getToolComparison = cached("tool-comparison", (ids: number[]) => t.getToolComparison(ids));
 export const getSwitches = cached("switches", t.getSwitches);
 /** Every categorised tool with its count: what typed names are matched against. */
