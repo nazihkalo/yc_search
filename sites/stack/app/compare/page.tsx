@@ -5,6 +5,7 @@ import { STACK_CATEGORIES } from "../../../../lib/stack/providers";
 import { getCompanies, getStack } from "../../../../lib/stack/queries";
 import { getMostDocumented } from "../../cached";
 import { Logo } from "../../components/logo";
+import { CompareTabs } from "../../components/compare-tabs";
 import { SearchBox } from "../../components/search-box";
 import { companyHref, companyToken, hostOf, idFromToken, vendorHref } from "../../links";
 
@@ -26,7 +27,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <section className="intro"><h1>Compare stacks</h1><p>Pick up to four companies. Tools used by more than one are highlighted.</p></section>
+      <section className="intro"><h1>Compare stacks</h1><CompareTabs current="companies" /><p>Pick up to four companies. Tools used by more than one are highlighted.</p></section>
       {companies.length < MAX ? <div className="picker"><SearchBox compareWith={selected} /></div> : null}
       {suggestions.length ? <p className="suggest">Well documented: {suggestions.map((company, index) => <span key={company.id}>{index ? ", " : ""}<Link href={href([...selected, companyToken(company)])}>{company.name}</Link></span>)}</p> : null}
       {companies.length ? (

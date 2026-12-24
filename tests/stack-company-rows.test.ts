@@ -31,5 +31,5 @@ test("a row carries the strongest evidence of each kind and nothing the table do
   assert.deepEqual(strongestPerKind(evidence).map((item) => item.url), ["a", "b"]);
   const stored = { id: 1, name: "Harvey", slug: "harvey", website: "harvey.ai", one_liner: "Legal AI", prominence: 7, evidence: evidence.map((item) => ({ ...item, confidence: 0.9, seenAt: "2026-12-22" })) };
   assert.deepEqual(companyRows([stored], new Map([[1, ["sector:legal"]]])), [{ id: 1, name: "Harvey", slug: "harvey", website: "harvey.ai", one_liner: "Legal AI", tags: ["sector:legal"],
-    evidence: [{ kind: "case_study", url: "a", text: "first" }, { kind: "logo", url: "b", text: null }] }]);
+    evidence: [{ kind: "case_study", url: "a", text: "first", seenAt: "2026-12-22" }, { kind: "logo", url: "b", text: null, seenAt: "2026-12-22" }] }]);
 });

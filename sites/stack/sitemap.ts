@@ -1,8 +1,8 @@
-import { getSitemapRows } from "./cached";
+import { getCatalog, getSitemapRows } from "./cached";
 import { STACK_CATEGORIES } from "../../lib/stack/providers";
 import { topicsForCategories } from "../../lib/stack/topics";
 import { SITE_URL } from "./brand";
-import { companyHref, companyTopicHref, vendorHref } from "./links";
+import { companyHref, inOrder, companyTopicHref, vendorHref, versusHref } from "./links";
 
 // The sitemap is read from the live graph on each request: a company that gains
 // a tool gains its topic pages here, with no build or deploy.
@@ -10,13 +10,22 @@ import { companyHref, companyTopicHref, vendorHref } from "./links";
 /** Well under the protocol's 50,000 URLs per file, so a file stays fast to serve. */
 export const SITEMAP_PAGE = 10_000;
 
+/** Comparisons worth finding in a search engine: the leaders of each category, where each has enough companies to say something. */
+export const VERSUS_LEADERS = 4;
+export const VERSUS_MIN_COMPANIES = 10;
+
 type Entry = { path: string; updated?: Date };
 
 export async function sitemapEntries(): Promise<Entry[]> {
   const { companies, vendors, categories } = await getSitemapRows();
+  const catalog = await getCatalog();
   const known = new Set<string>(STACK_CATEGORIES.map((category) => category.id));
   return [
-    { path: "/" }, { path: "/method" },
+    { path: "/" }, { path: "/method" }, { path: "/shortlist" }, { path: "/find" }, { path: "/versus" }, { path: "/my-stack" }, { path: "/switches" },
+    ...STACK_CATEGORIES.flatMap((category) => {
+      const leaders = catalog.filter((tool) => tool.category === category.id && tool.companies >= VERSUS_MIN_COMPANIES).slice(0, VERSUS_LEADERS);
+      return leaders.flatMap((a, index) => leaders.slice(index + 1).map((b) => ({ path: versusHref(inOrder([a, b])) })));
+    }),
     ...categories.filter((category) => known.has(category.id)).map((category) => ({ path: `/category/${category.id}`, updated: category.updated })),
     // An uncategorised vendor is a name read from a document and not yet reviewed ("Guide", "12"): its page is noindex.
     ...vendors.filter((vendor) => vendor.category && known.has(vendor.category)).map((vendor) => ({ path: vendorHref(vendor), updated: vendor.updated })),

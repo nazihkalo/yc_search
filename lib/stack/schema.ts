@@ -21,8 +21,26 @@ CREATE TABLE IF NOT EXISTS stack_slugs (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_stack_slugs_current ON stack_slugs(kind, entity_id) WHERE current;
 `;
 
+// Readers' corrections, read by a person; see lib/stack/corrections.ts.
+export const CORRECTIONS_SCHEMA = `
+CREATE TABLE IF NOT EXISTS stack_corrections (
+  id BIGSERIAL PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('company', 'vendor')),
+  entity_id BIGINT NOT NULL,
+  reason TEXT NOT NULL,
+  message TEXT NOT NULL,
+  source_url TEXT,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'accepted', 'rejected')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  closed_at TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_stack_corrections_once ON stack_corrections(kind, entity_id, MD5(message));
+CREATE INDEX IF NOT EXISTS idx_stack_corrections_created ON stack_corrections(created_at);
+`;
+
 export const STACK_SCHEMA = `
 ${SLUG_SCHEMA}
+${CORRECTIONS_SCHEMA}
 ALTER TABLE vendors ADD COLUMN IF NOT EXISTS stack_category TEXT;
 CREATE INDEX IF NOT EXISTS idx_vendors_stack_category ON vendors(stack_category);
 -- Vendor pages look up the company at the vendor's domain by website host.

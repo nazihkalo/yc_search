@@ -8,6 +8,9 @@ import { ABSENCE_NOTE, companyFaq, stackSummary, topicQuestion } from "../../../
 import { getCompany, getStackOverlap, resolveAddress } from "../../../../../lib/stack/queries";
 import { topicsForCategories } from "../../../../../lib/stack/topics";
 import { SITE_URL } from "../../../brand";
+import { getSwitches } from "../../../cached";
+import { Correction } from "../../../components/correction";
+import { SwitchList } from "../../../components/switch-list";
 import { JsonLd, breadcrumbData, faqData } from "../../../components/json-ld";
 import { EvidenceLinks } from "../../../components/evidence";
 import { Logo } from "../../../components/logo";
@@ -44,7 +47,8 @@ export default async function CompanyPage({ params }: Props) {
   if (!company) notFound();
   const host = hostOf(company.website);
   // Ranked by how uncommon the shared tools are. A company with too few tools keeps the plain shared-count list in the margin.
-  const overlap = await getStackOverlap(company.id);
+  const [overlap, switches] = await Promise.all([getStackOverlap(company.id), getSwitches()]);
+  const moves = switches.filter((change) => change.company.id === company.id);
   const sections = [...STACK_CATEGORIES.map((category) => ({ id: category.id as string, label: category.label, tools: company.stack.filter((tool) => tool.category === category.id) })),
     { id: "other", label: "Other vendors", tools: company.stack.filter((tool) => !tool.category) }].filter((section) => section.tools.length);
   return (
@@ -127,6 +131,14 @@ export default async function CompanyPage({ params }: Props) {
           <StackOverlap company={company} tools={overlap.tools} rows={overlap.companies} />
         </section>
       ) : null}
+      {moves.length ? (
+        <section className="block" id="changes">
+          <h2>Changes to its vendor list</h2>
+          <p className="lede">Tools that left {company.name}’s published vendor list as others of the same kind joined it. The list does not say why, or that one replaced the other.</p>
+          <SwitchList rows={moves} hideCompany />
+        </section>
+      ) : null}
+      <Correction kind="company" id={company.id} name={company.name} />
     </>
   );
 }

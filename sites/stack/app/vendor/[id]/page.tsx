@@ -4,20 +4,23 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 
 import { COMPANY_PAGE, companyRows } from "../../../../../lib/stack/company-rows";
+import { one, type Params } from "../../../../../lib/stack/finder";
 import { pickPairs } from "../../../../../lib/stack/pairing";
 import { categoryById, getCompanyTags, getPairing, getVendor, getVendorHistory, resolveAddress } from "../../../../../lib/stack/queries";
-import { getPairingBase } from "../../../cached";
+import { getCatalog, getPairingBase, getSwitches } from "../../../cached";
 import { CompanyFilter } from "../../../components/company-filter";
+import { Correction } from "../../../components/correction";
 import { HistoryChart } from "../../../components/history-chart";
 import { JsonLd, breadcrumbData, itemListData } from "../../../components/json-ld";
 import { Logo } from "../../../components/logo";
 import { PairedList } from "../../../components/paired-list";
+import { SwitchList } from "../../../components/switch-list";
 import { RoleSwitch } from "../../../components/role-switch";
 import { SITE_URL } from "../../../brand";
-import { companyHref, idFromToken, plural, vendorHref } from "../../../links";
+import { companyHref, idFromToken, plural, vendorHref, versusHref } from "../../../links";
 
 export const dynamic = "force-dynamic";
-type Props = { params: Promise<{ id: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<Params> };
 const load = cache(async (token: string) => {
   const address = await resolveAddress("vendor", token, idFromToken);
   if (address?.redirect) permanentRedirect(`/vendor/${address.redirect}`);
@@ -32,11 +35,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     robots: vendor.category && categoryById(vendor.category) ? undefined : { index: false } };
 }
 
-export default async function VendorPage({ params }: Props) {
+export default async function VendorPage({ params, searchParams }: Props) {
   const vendor = await load((await params).id);
   if (!vendor) notFound();
+  const query = await searchParams;
   const category = vendor.category ? categoryById(vendor.category) : null;
-  const [{ tags, byCompany }, history, pairing, pairingBase] = await Promise.all([getCompanyTags(vendor.id), getVendorHistory(vendor.id), getPairing(vendor.id), getPairingBase()]);
+  const [{ tags, byCompany }, history, pairing, pairingBase, catalog, switches] = await Promise.all([getCompanyTags(vendor.id), getVendorHistory(vendor.id), getPairing(vendor.id), getPairingBase(), getCatalog(), getSwitches()]);
+  const moves = switches.filter((change) => [...change.dropped, ...change.added].some((tool) => tool.id === vendor.id));
+  const known = (id: string, kind: string) => (tags.some((tag) => tag.id === id && tag.kind === kind) ? id : "");
+  const rivals = category ? catalog.filter((other) => other.category === category.id && other.id !== vendor.id).slice(0, 4) : [];
   // Tools that stand out among this vendor's customers. Without any, the plain "used beside it" list stays in the margin.
   const pairs = pickPairs(pairing.paired, pairing.customers, pairingBase);
   const beside = vendor.paired.length ? (
@@ -59,6 +66,7 @@ export default async function VendorPage({ params }: Props) {
           <h1>Who uses {vendor.name}</h1>
           <p>{plural(vendor.companies.length, "company", "companies")} with public evidence.
             {category ? <> See all <Link href={`/category/${category.id}`}>{category.label.toLowerCase()}</Link>.</> : null}</p>
+          {rivals.length ? <p className="sectors">{rivals.map((other) => <Link key={other.id} href={versusHref([vendor, other])}>{vendor.name} vs {other.name}</Link>)}</p> : null}
           {vendor.asCompany ? <RoleSwitch current="vendor" companyHref={companyHref(vendor.asCompany)} vendorHref={vendorHref(vendor)} tools={vendor.asCompany.tools} users={vendor.companies.length} /> : null}
         </div>
       </section>
@@ -77,11 +85,19 @@ export default async function VendorPage({ params }: Props) {
           </div>
         </section>
       ) : null}
+      {moves.length ? (
+        <section className="block" id="moves">
+          <div className="block-head"><h2>Moves to and from {vendor.name}</h2><Link className="more" href="/switches">All list changes</Link></div>
+          <p className="lede">Companies whose published vendor list dropped one tool and added another of the same kind. The list does not say why, or that one replaced the other.</p>
+          <SwitchList rows={moves.slice(0, 10)} focus={vendor.id} />
+        </section>
+      ) : null}
       <div className={showAside ? "split" : "split solo"}>
         <section>
           <h2>Companies</h2>
           {vendor.companies.length ? (
-            <CompanyFilter key={vendor.id} vendorId={vendor.id} noun={vendor.name} tags={tags} total={vendor.companies.length}
+            <CompanyFilter key={vendor.id} vendor={{ id: vendor.id, name: vendor.name, slug: vendor.slug }} tags={tags} total={vendor.companies.length}
+              start={{ text: one(query.q).slice(0, 80), sector: known(one(query.sector), "sector"), list: known(one(query.list), "list") }}
               initial={companyRows(vendor.companies.slice(0, COMPANY_PAGE), byCompany)} />
           ) : <p className="empty">No indexed company is linked to {vendor.name} yet.</p>}
         </section>
@@ -98,6 +114,7 @@ export default async function VendorPage({ params }: Props) {
           </aside>
         ) : null}
       </div>
+      <Correction kind="vendor" id={vendor.id} name={vendor.name} />
     </>
   );
 }

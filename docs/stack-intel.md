@@ -55,6 +55,8 @@ npm run stack:customers                                # only vendor pages and s
 npm run stack:vendors -- add --name=Acme --domain=acme.dev --category=observability
 npm run stack:vendors -- list --pending                # vendors waiting on a category or a customer page
 npm run stack:vendors -- set --domain=acme.dev --category=devops
+npm run stack:corrections                              # corrections visitors sent, oldest first
+npm run stack:corrections -- accept 12                 # close one (or: reject 12)
 npm run stack:dev                                      # site on http://localhost:3100
 npm run test:stack                                     # set STACK_TEST_DATABASE_URL to run the database tests
 ```
@@ -89,7 +91,7 @@ No cron is needed: the worker schedules its own recurring jobs. The Dockerfile b
 
 The site sends anonymous visit events to PostHog when the `stack-site` service has `POSTHOG_PROJECT_KEY` (and optionally `POSTHOG_HOST`, default `https://us.i.posthog.com`). Without a key nothing loads. The key is read at build time too, so redeploy after setting it. Code: `sites/stack/components/analytics.tsx`, helpers in `sites/stack/analytics.ts`.
 
-Every event carries `site=whatcompaniesuse`, `$pathname` (for PostHog Web analytics), `page_type` (home, category, vendor, company, compare, method, other), `page_path`, and `cohort` when a list or sector filter is set. Events from anywhere but whatcompaniesuse.com, or from a development build, carry `is_test=true`; exclude them.
+Every event carries `site=whatcompaniesuse`, `$pathname` (for PostHog Web analytics), `page_type` (home, category, vendor, company, compare, versus, shortlist, find, my-stack, switches, method, other), `page_path`, and `cohort` when a list or sector filter is set. Events from anywhere but whatcompaniesuse.com, or from a development build, carry `is_test=true`; exclude them.
 
 | Event | Meaning |
 | --- | --- |
@@ -98,6 +100,7 @@ Every event carries `site=whatcompaniesuse`, `$pathname` (for PostHog Web analyt
 | `search_result_opened` | A result picked from search, with `surface` (command or inline), `kind`, `position` and `query_length`. |
 | `search_no_results`, `search_failed` | A completed search request with no hits, or a failed one. Fired per request while typing, so count people, not events. |
 | `compare_company_added` | A company added from the compare page picker, with `compare_count`. |
+| `correction_sent` | A correction sent, with `kind` (company or tool page) and `reason`. The message is not included. |
 | `outbound_clicked` | A link off the site, with its `domain`; `source_link=true` for evidence sources. |
 
 What is not collected: search text, full URLs, query strings, full referrer URLs, cookies (identity is kept in localStorage), person profiles, autocapture, session replay and heatmaps. PostHog adds approximate location from the IP address.
@@ -209,3 +212,23 @@ Page text comes from `lib/stack/article.ts`: sentences built from the evidence k
 Addresses are readable slugs (`/company/cognition`, `/vendor/pinecone`), kept in `stack_slugs` and assigned by the worker's `slugs` job (`lib/stack/slugs.ts`). A slug is never given to anyone else once assigned, so an indexed address always means the same company. The first company with a name gets the bare name; a later namesake gets its domain (`mercury-ai`), then a number. A renamed company gets a new slug and its old one redirects. Until a company has a slug its page is served at the id-based address (`cognition-x638`); once it has one, that address, and any retired slug, answers with a 308 redirect. `/compare` keeps id-based tokens. To assign slugs at once after a deploy, run `npm run stack:worker -- --kinds=slugs --force`.
 
 Nothing is generated ahead of time. Pages and `/sitemap.xml` (an index of `/sitemaps/<n>.xml`, 10,000 addresses each) are read from `stack_edges` on each request, so a new link adds or extends its pages as soon as the worker writes it. Set `SITE_URL` if the site is served anywhere other than https://whatcompaniesuse.com; canonical links and the sitemap use it. After the first deploy, submit `https://whatcompaniesuse.com/sitemap.xml` in Google Search Console.
+
+## Decision pages
+
+Pages for choosing a tool or finding companies. Each keeps its choices in the address, so any result can be shared. Queries are in `lib/stack/tool-queries.ts`.
+
+| Address | Question it answers |
+| --- | --- |
+| `/versus/<tool>/<tool>` | How do the companies behind each tool differ? |
+| `/shortlist?category=` | What do companies in a sector, list or founding-year range use for one job? |
+| `/find?with=&without=` | Which companies use these tools, and are not known to use those? `/find/export` returns the same search as CSV, up to 2,000 rows. |
+| `/my-stack?t=` | Which companies have a stack like mine, and what do they use that I don't? |
+| `/switches` | Which published vendor lists dropped one tool and added another of the same kind? |
+
+**Evidence strength** (`lib/stack/freshness.ts`) labels each link strong, good or light by the kind of source, beside the month the source was last seen.
+
+**Changes** (`lib/stack/switches.ts`) compare neighbouring snapshots of the same vendor list, including those `npm run stack:history` reads from the web archive. A change means the list changed; it does not prove one tool replaced the other. With no archived lists the page is empty and the home page does not link to it.
+
+**Search** (`lib/stack/search-intent.ts`) reads questions such as "clerk vs auth0" or "companies using stripe but not okta", web domains, common nicknames and small typos. It is rules only; no model is called.
+
+**Corrections** go to the `stack_corrections` table and change nothing by themselves. Closing one with `stack:corrections` only marks it; fix the data separately. Sending is limited per visitor (10 an hour, counted in each server's memory) and to 200 a day overall.

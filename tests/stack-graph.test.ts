@@ -18,6 +18,9 @@ import { claim, complete, enqueue, fail, renew } from "../lib/stack/queue";
 import { COMPANY_SOURCES, dedupeMembers, websiteFromDetail } from "../lib/stack/portfolios";
 import { getCategoryCounts, getCompany, getCompanyTags, getSitemapRows, getVendorCompanyRows, getVendors, resolveAddress, searchGraph } from "../lib/stack/queries";
 import { assignSlugs } from "../lib/stack/slugs";
+import { closeCorrection, DAILY_LIMIT, listCorrections, saveCorrection } from "../lib/stack/corrections";
+import { strengthOf } from "../lib/stack/freshness";
+import { findCompanies, getNeighbourTools, getShortlist, getSwitches, getToolComparison, getToolsByToken, smartSearch } from "../lib/stack/tool-queries";
 import { COMPANY_POSTS, syncCompanyPosts } from "../lib/stack/company-posts";
 import { PROVIDERS } from "../lib/stack/providers";
 import { indexedCompanies } from "../lib/stack/identity";
@@ -127,7 +130,7 @@ before(async () => {
   await initializeDatabase();
 });
 beforeEach(async () => {
-  if (databaseUrl) await getDb().query("TRUNCATE companies, vendors, company_list_sources, company_list_documents, company_list_memberships, stack_jobs, stack_domains, stack_slugs RESTART IDENTITY CASCADE");
+  if (databaseUrl) await getDb().query("TRUNCATE companies, vendors, company_list_sources, company_list_documents, company_list_memberships, stack_jobs, stack_domains, stack_slugs, stack_corrections RESTART IDENTITY CASCADE");
 });
 after(async () => { if (!admin) return; await closeDb(); await admin.query(`DROP SCHEMA ${schema} CASCADE`); await admin.end(); });
 
@@ -180,12 +183,13 @@ dbTest("both evidence streams form one graph, and well-evidenced customers join 
   const listed = (await getVendor(pinecone))!.companies;
   const later = await getVendorCompanyRows(pinecone);
   assert.deepEqual(later.map((row) => row.id), listed.map((company) => company.id));
+  const { seenAt } = listed.find((company) => company.id === 1)!.evidence[0];
   assert.deepEqual(later.find((row) => row.id === 1), { id: 1, name: "Notion", slug: listed.find((company) => company.id === 1)!.slug, website: "https://www.notion.so", one_liner: null, tags: ["yc"],
-    evidence: [{ kind: "case_study", url: "https://pinecone.io/customers/notion", text: "text" }] });
+    evidence: [{ kind: "case_study", url: "https://pinecone.io/customers/notion", text: "text", seenAt }] });
   // Page code stored as evidence keeps its source link but is never shown or sent.
   await db.query(`UPDATE stack_customer_evidence SET evidence_text = '"}},"integrations":{"posthog":{"apiKey":"phc_example"}},"styling":{"latex":true}' WHERE vendor_id = $1 AND customer_name = 'Notion'`, [pinecone]);
   assert.deepEqual((await getVendorCompanyRows(pinecone)).find((row) => row.id === 1)!.evidence,
-    [{ kind: "case_study", url: "https://pinecone.io/customers/notion", text: null }]);
+    [{ kind: "case_study", url: "https://pinecone.io/customers/notion", text: null, seenAt }]);
 });
 
 dbTest("PostgreSQL found on trust pages is an application database, under either spelling", async () => {
@@ -591,4 +595,102 @@ dbTest("a bought company's evidence and page move to the buyer, and a person can
   assert.deepEqual(await tools(1), ["Stripe"]);
   assert.deepEqual((await overrideCompany("2", "rules")).linked, 2);
   assert.deepEqual(await tools(1), ["Anthropic", "Stripe"]);
+});
+
+dbTest("tools are compared, shortlisted and combined from the same evidence", async () => {
+  const db = getDb();
+  await db.query(`INSERT INTO companies (id, name, website, source_kind, batch, founded_year) VALUES (1, 'Acme', 'https://acme.com', 'yc', 'W23', 2023), (2, 'Bolt', 'https://bolt.com', 'yc', NULL, 2010), (3, 'Cargo', 'https://cargo.com', 'yc', NULL, NULL), (-4, 'Delta', 'https://delta.com', 'vendor_customer', NULL, 2024)`);
+  await db.query("INSERT INTO stack_company_sectors (company_id, sector) VALUES (1, 'ai'), (-4, 'ai'), (2, 'fintech')");
+  const ids = await syncProviders();
+  const [auth0, okta, stripe] = ["Auth0", "Okta", "Stripe"].map((name) => Number(ids.get(name)!));
+  const own = (company: number, vendor: number, kind: string) => db.query(`INSERT INTO company_vendors (company_id, vendor_id, raw_vendor_name, relationship_type, confidence, evidence_url, source_type, evidence_snippet) VALUES ($1, $2, 'x', $3, 0.9, 'https://x.com/' || $3, 'crawl4ai_trust', 'x')`, [company, vendor, kind]);
+  const story = (company: number, vendor: number, kind: string) => db.query(`INSERT INTO stack_customer_evidence (vendor_id, kind, evidence_url, customer_key, customer_name, evidence_text, company_id, resolution) VALUES ($1, $2, 'https://v.com/' || $2, $3, 'x', 'x', $4, 'domain')`, [vendor, kind, `c${company}`, company]);
+  await own(1, auth0, "subprocessor"); await own(1, stripe, "disclosed_vendor"); await story(1, stripe, "logo");
+  await own(2, okta, "disclosed_vendor"); await story(2, stripe, "case_study"); await story(2, auth0, "logo");
+  await story(3, stripe, "logo"); await story(-4, auth0, "logo"); await story(-4, stripe, "logo");
+  const anyone = { sector: "", list: "", from: null, to: null };
+
+  const found = async (uses: number[], lacks: number[] = [], group: Partial<typeof anyone> | object = {}) => (await findCompanies(uses, lacks, { ...anyone, ...group }, 0, 10)).companies.map((company) => company.id);
+  assert.deepEqual(await found([auth0, stripe]), [1, 2, -4]);
+  assert.deepEqual(await found([auth0, stripe], [okta]), [1, -4]);
+  // Cargo's founding year is not known, so a year leaves it out.
+  assert.deepEqual(await found([stripe], [], { from: 2000 }), [1, 2, -4]);
+  assert.deepEqual(await found([stripe], [], { from: 2020, sector: "sector:ai", list: "yc" }), [1]);
+  assert.deepEqual(await found([]), []);
+  const paged = await findCompanies([stripe], [], anyone, 3, 10);
+  assert.deepEqual([paged.total, paged.companies.map((company) => company.name)], [4, ["Delta"]]);
+  assert.deepEqual((await findCompanies([stripe], [], anyone, 0, 1)).companies[0].evidence.map((item) => [item.vendorId, item.kind]), [[stripe, "disclosed_vendor"], [stripe, "logo"]]);
+
+  const shortlist = await getShortlist("identity-providers", anyone);
+  assert.deepEqual([shortlist.companies, shortlist.tools.map((tool) => [tool.name, tool.companies, tool.strong])], [3, [["Auth0", 3, 1], ["Okta", 1, 0]]]);
+  // Better evidence comes first among the examples.
+  assert.equal(shortlist.tools[0].examples[0].name, "Acme");
+  assert.deepEqual((await getShortlist("identity-providers", { ...anyone, sector: "sector:fintech" })).companies, 1);
+  assert.deepEqual(await getShortlist("identity-providers", { ...anyone, from: 2090 }), { companies: 0, tools: [] });
+
+  const compared = await getToolComparison([auth0, okta], new Date("2026-06-01"));
+  assert.deepEqual(compared.profiles.map((profile) => [profile.companies, profile.strength, profile.young, profile.old, profile.examples.map((company) => company.name)]),
+    [[3, { strong: 1, good: 0, light: 2 }, 2, 1, ["Acme", "Delta"]], [1, { strong: 0, good: 1, light: 0 }, 0, 1, []]]);
+  assert.deepEqual(compared.pairs.map((pair) => [pair.companies, pair.examples.map((company) => company.name)]), [[1, ["Bolt"]]]);
+  // The database and the browser grade evidence alike.
+  for (const vendor of [auth0, okta, stripe]) {
+    const graded = { strong: 0, good: 0, light: 0 };
+    for (const company of (await getVendor(vendor))!.companies) graded[strengthOf(company.evidence)] += 1;
+    assert.deepEqual((await getToolComparison([vendor])).profiles[0].strength, graded);
+  }
+  // Retired and id-based addresses, merged vendors and repeats all lead to one tool.
+  await assignSlugs();
+  await db.query("UPDATE vendors SET stack_merged_into = $1 WHERE id = $2", [auth0, okta]);
+  assert.deepEqual((await getToolsByToken(["okta", `auth0-${auth0}`, "nothing", "stripe"], (token) => Number(token.match(/-(\d+)$/)?.[1]) || null)).map((tool) => tool.name), ["Auth0", "Stripe"]);
+  assert.deepEqual((await getNeighbourTools([1, 2, 3, -4], [stripe], 2)).map((tool) => [tool.name, tool.companies]), [["Auth0", 3]]);
+});
+
+dbTest("search answers questions, addresses and typos", async () => {
+  const db = getDb();
+  await db.query(`INSERT INTO companies (id, name, website, source_kind) VALUES (1, 'Harvey', 'https://harvey.ai', 'yc'), (2, 'Replit', 'https://replit.com', 'yc')`);
+  const ids = await syncProviders();
+  for (const [company, name] of [[1, "Auth0"], [2, "Auth0"], [2, "Okta"], [1, "Datadog"]] as const)
+    await db.query(`INSERT INTO company_vendors (company_id, vendor_id, raw_vendor_name, relationship_type, confidence, evidence_url, source_type, evidence_snippet) VALUES ($1, $2, 'x', 'subprocessor', 0.9, 'https://x.com', 'crawl4ai_trust', 'x')`, [company, ids.get(name)]);
+  const catalog = await getVendors("all");
+  const hrefs = { versus: (tools: { name: string }[]) => `versus ${tools.map((tool) => tool.name)}`, companies: () => "companies", find: (uses: { name: string }[], lacks: { name: string }[]) => `find ${uses.map((tool) => tool.name)} not ${lacks.map((tool) => tool.name)}` };
+  const search = async (text: string, only: "company" | "vendor" | null = null) => (await smartSearch(text, only, catalog, hrefs)).map((hit) => (hit.type === "link" ? hit.href : `${hit.type} ${hit.name}`));
+  assert.deepEqual(await search("okta vs auth0"), ["versus Okta,Auth0", "vendor Okta", "vendor Auth0"]);
+  assert.deepEqual(await search("okta alternatives"), ["/category/identity-providers", "versus Okta,Auth0", "vendor Auth0"]);
+  assert.deepEqual(await search("companies using auth0 but not okta"), ["find Auth0 not Okta", "vendor Auth0"]);
+  assert.deepEqual(await search("https://www.replit.com/about"), ["company Replit"]);
+  assert.deepEqual(await search("what does replit use"), ["company Replit"]);
+  assert.deepEqual(await search("Harvy"), ["company Harvey"]);
+  assert.deepEqual(await search("datadgo"), ["vendor Datadog"]);
+  // The company picker gets companies only.
+  assert.deepEqual(await search("auth0", "company"), []);
+  assert.deepEqual(await search("repllit", "company"), ["company Replit"]);
+  for (const text of ["", "   ", "%_", "'; DROP TABLE vendors; --"]) assert.deepEqual(await search(text), []);
+});
+
+dbTest("changes are read from archived lists, and corrections wait for a person", async () => {
+  const db = getDb();
+  await db.query("INSERT INTO companies (id, name, website, source_kind) VALUES (1, 'Acme', 'https://acme.com', 'yc')");
+  const ids = await syncProviders();
+  const snapshot = async (at: string, names: string[], reliable = true) => {
+    const { rows } = await db.query("INSERT INTO stack_history_snapshots (company_id, page_url, captured_at, vendors, reliable) VALUES (1, 'https://acme.com/subprocessors', $1, $2, $3) RETURNING id", [at, names.length, reliable]);
+    for (const name of names) await db.query("INSERT INTO stack_history_vendors (snapshot_id, vendor_id) VALUES ($1, $2)", [rows[0].id, ids.get(name)]);
+  };
+  assert.deepEqual(await getSwitches(), []);
+  await snapshot("2023-01-01", ["Auth0", "Stripe", "Datadog"]);
+  await snapshot("2023-04-01", ["Okta", "Stripe", "Datadog"]);
+  await snapshot("2023-07-01", ["Okta", "Stripe", "Datadog"]);
+  // An unreadable copy cannot bring the tool back.
+  await snapshot("2023-09-01", ["Auth0"], false);
+  assert.deepEqual((await getSwitches()).map((change) => [change.company.name, change.dropped.map((tool) => tool.name), change.added.map((tool) => tool.name)]), [["Acme", ["Auth0"], ["Okta"]]]);
+
+  const correction = { kind: "company" as const, entityId: 1, reason: "outdated" as const, message: "Moved to Okta", sourceUrl: null };
+  assert.equal(await saveCorrection(correction), "saved");
+  assert.equal(await saveCorrection(correction), "saved");
+  assert.equal(await saveCorrection({ ...correction, entityId: 99 }), "unknown");
+  const open = await listCorrections();
+  assert.deepEqual(open.map((row) => [row.name, row.message]), [["Acme", "Moved to Okta"]]);
+  await db.query("INSERT INTO stack_corrections (kind, entity_id, reason, message) SELECT 'company', 1, 'other', 'x' || n FROM generate_series(1, $1::int) n", [DAILY_LIMIT]);
+  assert.equal(await saveCorrection({ ...correction, message: "One more" }), "full");
+  assert.equal(await closeCorrection(Number(open[0].id), "accepted"), 1);
+  assert.equal(await closeCorrection(Number(open[0].id), "rejected"), 0);
 });

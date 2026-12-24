@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 
+import { STALE_MONTHS, STRENGTH_LABEL, STRENGTH_NOTE } from "../../../../lib/stack/freshness";
 import { EVIDENCE_LABEL } from "../../../../lib/stack/queries";
+import { MAX_LOSS } from "../../../../lib/stack/switches";
 import { getCoverage } from "../../cached";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +24,10 @@ export default async function MethodPage() {
       <p>Companies disclose vendors on their subprocessor, security and privacy pages. Vendors publish customers on their own sites; {crawled} vendor sites are crawled. A few pairs come from a company’s own post about a tool it runs, such as an engineering post on its own site; these are added by hand, each with a sentence quoted from the post. Each pair links to the page that supports it.</p>
       <table className="ledger"><thead><tr><th scope="col">Evidence</th><th scope="col">Pairs</th></tr></thead>
         <tbody>{kinds.map((row) => <tr key={row.kind}><th scope="row">{EVIDENCE_LABEL[row.kind]}</th><td>{n(row.edges)}</td></tr>)}</tbody></table>
+      <h2>How strong the evidence is</h2>
+      <table className="ledger"><thead><tr><th scope="col">Mark</th><th scope="col">Meaning</th></tr></thead>
+        <tbody>{(["strong", "good", "light"] as const).map((strength) => <tr key={strength}><th scope="row">{STRENGTH_LABEL[strength]}</th><td>{STRENGTH_NOTE[strength]}.</td></tr>)}</tbody></table>
+      <p>The month beside each source is when it was last seen naming the tool, not when the company started or stopped using it. A source last seen more than {STALE_MONTHS} months ago is marked “last seen”. A customer story can stay online long after a company has moved on.</p>
       <h2>How customers are matched</h2>
       <p>A customer story is matched when it links to the company’s own domain. Without that link, the name must belong to exactly one company that also owns the matching domain. Anything less is held back and not counted.</p>
       <table className="ledger"><thead><tr><th scope="col">Held back because</th><th scope="col">Mentions</th></tr></thead>
@@ -30,6 +36,8 @@ export default async function MethodPage() {
       <p>Every company with a known stack is also checked as a vendor: if it publishes its own customers, those are read too, and a customer named by two vendors is added to the index. Each pass can therefore reach companies that no list mentions.</p>
       <h2>How lists are followed over time</h2>
       <p>Subprocessor pages change as companies add and drop vendors. Archived copies of those pages since 2020 come from the Internet Archive’s Wayback Machine, one per quarter at most, and are read with the same extractor as today’s pages. Where two copies list the same vendors, the copies between them are assumed to as well, so a vendor added and dropped again in between can be missed. A copy with fewer than three vendors, or a long table that yields few, is treated as unreadable and not counted. Only companies that publish a subprocessor list are included, which leans toward larger and more regulated companies.</p>
+      <h2>How list changes are found</h2>
+      <p>A change is shown when one archived copy of a company’s vendor list names a tool, the next does not, and that next copy adds another tool of the same category. The dropped tool must stay off every later copy and have no evidence today; the added one must appear again later. Changes are skipped when the list lost more than {MAX_LOSS * 100}% of its vendors at once, when the copies are more than two years apart, or when the two names look like one vendor. A company may use a tool without listing it, so a dropped name is not proof that it stopped.</p>
       <h2>How sectors are assigned</h2>
       <p>A company’s sector comes from Y Combinator’s own labels where they exist, and otherwise from keywords in the company’s description of itself. A company that sells a tool tracked here is also grouped with the other vendors of that tool. Keyword rules misfile some companies, and a company with no description has no sector.</p>
       <h2>What the counts do not show</h2>

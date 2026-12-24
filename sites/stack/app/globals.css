@@ -248,3 +248,32 @@ kbd { font: inherit; font-size: 12px; padding: 1px 6px; border: 1px solid var(--
 .overlap-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-width: 0; font-size: 14px; } .overlap-tools a { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; white-space: nowrap; } .overlap-tools a:hover { text-decoration: underline; } .overlap-tools .more { color: var(--soft); }
 .overlap-compare { font-weight: 600; font-size: 14px; white-space: nowrap; } .jump-to { margin-top: 10px; font-size: 14px; }
 @media (max-width: 960px) { .overlap li { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; padding: 10px 0; } .overlap-share { grid-column: 1 / -1; grid-row: 2; } .overlap-tools { grid-column: 1 / -1; grid-row: 3; } .overlap-compare { grid-column: 2; grid-row: 1; } }
+
+/* Pages that answer a question: compare tools, shortlist, find companies, my stack, list changes. */
+.top nav a { white-space: nowrap; }
+@media (max-width: 1080px) { .top { flex-wrap: wrap; } .top nav { order: 4; flex: 1 0 100%; margin-left: 0; overflow-x: auto; scrollbar-width: none; } .top .theme-toggle { margin-left: auto; } }
+.tabs { display: flex; gap: 6px; margin-top: 16px; } .tabs a, a.chip, nav.quick a { padding: 5px 12px; border-radius: 3px; background: var(--wash); text-decoration: none; } .tabs a[aria-current], nav.quick a[aria-current] { background: var(--ink); color: var(--paper); }
+nav.quick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; } nav.quick span { color: var(--soft); } nav.quick a[aria-current] span { color: inherit; opacity: .75; }
+.strength { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; } .strength > span { display: inline-flex; gap: 2px; } .strength i { width: 5px; height: 11px; border-radius: 1px; background: var(--rule); }
+.strength.strong i, .strength.good i:not(:last-child), .strength.light i:first-child { background: var(--ink); }
+.evidence time { color: var(--soft); font-size: 13px; white-space: nowrap; } .evidence time.old { text-decoration: underline dotted; text-underline-offset: 3px; }
+.ask { display: grid; gap: 18px; max-width: 900px; padding: 18px; background: var(--wash); border-radius: 3px; } .ask.narrow { display: flex; max-width: none; margin-bottom: 0; }
+.ask fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } .ask legend, .ask label > span, .correction label > span { padding: 0; margin-bottom: 6px; font-size: 13px; color: var(--soft); }
+.ask .search { max-width: 420px; } .ask .search input, .ask select, .ask input[type=number], .ask textarea, .correction select, .correction input, .correction textarea { font: inherit; font-size: 16px; color: inherit; background: var(--paper); border: 1px solid var(--rule); border-radius: 3px; }
+.ask select, .ask input[type=number] { height: 40px; padding: 0 10px; } .ask input[type=number] { width: 120px; } .ask select { max-width: 260px; } .ask textarea, .correction textarea { width: 100%; padding: 10px 12px; resize: vertical; } .ask > label { display: grid; } .ask .button { justify-self: start; }
+.ask .narrow { margin: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; } .chips li { display: inline-flex; align-items: center; gap: 8px; padding: 4px 4px 4px 8px; background: var(--paper); border: 1px solid var(--rule); border-radius: 3px; }
+.chips button { width: 28px; height: 28px; font: inherit; font-size: 18px; line-height: 1; color: var(--soft); background: none; border: 0; border-radius: 3px; cursor: pointer; } .chips button:hover { color: var(--ink); background: var(--wash); }
+.hint { color: var(--soft); font-size: 13px; } .soft { color: var(--soft); font-size: 13px; } .note { margin-top: 14px; } .act { margin-bottom: 18px; } .combine { font-size: 14px; }
+.found { min-width: 640px; } .found tbody th p { margin-top: 4px; max-width: 44ch; font-weight: 400; font-size: 14px; color: var(--soft); } .switches { min-width: 560px; }
+.pages { display: flex; gap: 18px; padding-top: 18px; } .pages span { color: var(--soft); }
+.versus tbody th { width: 190px; font-weight: 400; color: var(--soft); } .versus td strong { font-size: 18px; } .versus small { display: block; font-size: 13px; font-weight: 400; color: var(--soft); }
+.skip-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.both { display: grid; gap: 16px; margin-top: 14px; } .both p { margin-top: 4px; max-width: 80ch; }
+.halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; } .halves h3 { margin-bottom: 8px; } .halves small { color: var(--soft); font-weight: 400; }
+.shortlist small { display: block; margin-top: 4px; font-size: 13px; color: var(--soft); }
+.ways.asks { margin-bottom: 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); } .ways.asks a { background: var(--wash); border-color: transparent; } .ways.asks a:hover { border-color: var(--ink); }
+.correction { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule); } .correction summary { cursor: pointer; color: var(--soft); } .correction form { display: grid; gap: 14px; max-width: 520px; margin-top: 14px; } .correction label { display: grid; } .correction select, .correction input { height: 40px; padding: 0 10px; } .correction .button { justify-self: start; } .correction > p { margin-top: 12px; }
+.correction .trap { position: absolute; left: -9999px; }
+@media (max-width: 860px) { .halves { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 620px) { .ask.narrow label, .ask .narrow label { flex: 1 1 140px; } .ask select, .ask input[type=number] { width: 100%; max-width: none; } .versus thead th:first-child { width: 112px; } .versus.fits { min-width: 0; } .versus.fits th, .versus.fits td { padding-right: 12px; overflow-wrap: anywhere; } }

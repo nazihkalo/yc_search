@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 import { COMPANY_PAGE, filterCompanies, type CompanyQuery, type CompanyRow, type CompanyRowsPage } from "../../../lib/stack/company-rows";
 import type { CompanyTag } from "../../../lib/stack/queries";
-import { companyHref, hostOf } from "../links";
+import { companyHref, findHref, hostOf } from "../links";
 import { EvidenceLinks } from "./evidence";
 import { Logo } from "./logo";
 
@@ -24,10 +24,11 @@ async function fetchPage(vendorId: number, query: CompanyQuery, offset: number, 
  * Narrows a long list of companies by name and by what the companies are. `initial` holds the first rows of `total`.
  * A list that fits in the page is filtered here; for a longer one, matches and further rows are asked for when needed.
  */
-export function CompanyFilter({ vendorId, initial, total, tags, noun }: { vendorId: number; initial: CompanyRow[]; total: number; tags: CompanyTag[]; noun: string }) {
-  const [text, setText] = useState("");
-  const [sector, setSector] = useState("");
-  const [list, setList] = useState("");
+export function CompanyFilter({ vendor, initial, total, tags, start }: { vendor: { id: number; name: string; slug: string | null }; initial: CompanyRow[]; total: number; tags: CompanyTag[]; start: CompanyQuery }) {
+  const { id: vendorId, name: noun } = vendor;
+  const [text, setText] = useState(start.text);
+  const [sector, setSector] = useState(start.sector);
+  const [list, setList] = useState(start.list);
   const [loaded, setLoaded] = useState<CompanyRowsPage & { key: string }>({ key: "", total, rows: initial });
   const [failed, setFailed] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -57,6 +58,15 @@ export function CompanyFilter({ vendorId, initial, total, tags, noun }: { vendor
     }, 140);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [waiting, vendorId, key, term, sector, list, attempt]);
+
+  // The filter stays in the address, so a reload or a shared link shows the same companies.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    for (const [name, value] of [["q", text.trim()], ["sector", sector], ["list", list]]) { if (value) params.set(name, value); else params.delete(name); }
+    const next = `${window.location.pathname}${params.size ? `?${params}` : ""}${window.location.hash}`;
+    if (next !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, "", next);
+  }, [text, sector, list]);
+  const group = new URLSearchParams([["sector", sector], ["list", list]].filter(([, value]) => value));
 
   const showMore = async () => {
     setLoadingMore(true);
@@ -101,6 +111,7 @@ export function CompanyFilter({ vendorId, initial, total, tags, noun }: { vendor
             {top.map((tag) => <button key={tag.id} type="button" aria-pressed={sector === tag.id} onClick={() => setSector(sector === tag.id ? "" : tag.id)}>{tag.label} <span>{tag.companies.toLocaleString("en-US")}</span></button>)}
           </div>
         ) : null}
+        <p className="combine"><Link href={findHref([vendor], [], group)}>Combine with other tools, or download as CSV</Link></p>
         <p role="status">
           {error ? "The list could not be loaded." : waiting ? "Searching…" : filtered ? `${view.total.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} companies` : null}
           {error && waiting ? <button type="button" className="clear" onClick={() => { setFailed(null); setAttempt(attempt + 1); }}>Try again</button> : null}
