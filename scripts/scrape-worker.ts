@@ -4,17 +4,20 @@ import { getScrapeWorkerConcurrency } from "../lib/env";
 import { embedCompanies } from "./embed-companies";
 import { backfillFounded } from "./backfill-free-company-facts";
 import { checkSiteFacts } from "./extract-site-facts";
+import { checkSiteProfiles } from "./check-site-profiles";
 import { scrapeCompanies } from "./scrape-companies";
 
-// Scrapes company websites, embeds companies and looks up founding years as they are
-// queued, instead of the daily sync's fixed allowance. Run one replica, with SCRAPE_DEDICATED_WORKER=1 on the
+// Scrapes company websites, embeds companies, reads what their homepages state and looks up
+// founding years as they are queued, instead of the daily sync's fixed allowance. Run one replica, with SCRAPE_DEDICATED_WORKER=1 on the
 // sync worker: neither claims rows, so two scrapers would fetch the same companies.
 
 async function backlog() {
-  return queryOne<{ scrape: number; embed: number; facts: number }>(`
+  return queryOne<{ scrape: number; embed: number; facts: number; profiles: number }>(`
     SELECT COUNT(*) FILTER (WHERE needs_website_scrape = 1 AND COALESCE(TRIM(website), '') != '')::int AS scrape,
            COUNT(*) FILTER (WHERE needs_embed = 1)::int AS embed,
-           COUNT(*) FILTER (WHERE source_kind <> 'yc' AND site_facts_checked_at IS NULL AND website ~* '^https?://')::int AS facts
+           COUNT(*) FILTER (WHERE source_kind <> 'yc' AND site_facts_checked_at IS NULL AND website ~* '^https?://')::int AS facts,
+           (SELECT COUNT(*) FROM companies c LEFT JOIN company_site_profiles p ON p.company_id = c.id
+             WHERE c.source_kind <> 'yc' AND c.website ~* '^https?://' AND (p.company_id IS NULL OR p.next_check_at <= NOW()))::int AS profiles
     FROM companies`);
 }
 
@@ -43,7 +46,7 @@ function intArg(args: string[], name: string, fallback: number) {
 
 async function main() {
   const args = process.argv.slice(2);
-  const known = ["--continuous", "--scrape-batch=", "--embed-batch=", "--facts-batch=", "--idle-seconds="];
+  const known = ["--continuous", "--scrape-batch=", "--embed-batch=", "--facts-batch=", "--profile-batch=", "--idle-seconds="];
   const unknown = args.filter((arg) => !known.some((prefix) => prefix.endsWith("=") ? arg.startsWith(prefix) : arg === prefix));
   if (unknown.length) throw new Error(`Unknown arguments: ${unknown.join(", ")}`);
   const continuous = args.includes("--continuous");
@@ -51,6 +54,7 @@ async function main() {
   const scrapeBatch = intArg(args, "scrape-batch", concurrency * 10);
   const embedBatch = intArg(args, "embed-batch", 200);
   const factsBatch = intArg(args, "facts-batch", 200);
+  const profileBatch = intArg(args, "profile-batch", 200);
   const idleMs = intArg(args, "idle-seconds", 300) * 1000;
   await initializeDatabase();
 
@@ -76,8 +80,18 @@ async function main() {
       if (!facts?.site || facts.site.modelOutage || facts.site.requested < factsBatch) await idle();
     } while (!stopping);
   };
+  // Homepage facts are free and need no model, so they do not wait for the founding years either.
+  const profilesLoop = async () => {
+    do {
+      const profiles = await checkSiteProfiles({ limit: profileBatch, concurrency, shouldStop })
+        .catch((error) => { console.error(JSON.stringify({ event: "profiles_failed", error: String(error) })); return null; });
+      if (profiles?.requested) console.log(JSON.stringify({ event: "profiles_batch", ...profiles }));
+      if (!continuous || stopping) break;
+      if (!profiles || profiles.requested < profileBatch) await idle();
+    } while (!stopping);
+  };
   try {
-    const facts = factsLoop();
+    const facts = Promise.all([factsLoop(), profilesLoop()]);
     do {
       const scrape = await scrapeCompanies({ limit: scrapeBatch, concurrency, shouldStop });
       // Embedding throws when no company could be embedded, e.g. during an API outage. Keep

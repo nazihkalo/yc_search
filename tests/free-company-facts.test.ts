@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { estimateFounded, extractSiteDescription, fetchWithRetry, wikidataQuery } from "../scripts/backfill-free-company-facts";
+import { estimateFounded, fetchWithRetry, wikidataQuery } from "../scripts/backfill-free-company-facts";
+import { extractSiteDescription } from "../lib/site-profile";
 
 test("estimateFounded prefers Wikidata over domain age", () => {
   assert.deepEqual(estimateFounded({ wikidata: 2021, wayback: 2000, registered: 2001 }), { year: 2021, source: "wikidata" });

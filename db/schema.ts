@@ -164,6 +164,25 @@ CREATE TABLE IF NOT EXISTS company_funding_rounds (
   extracted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_company_funding_rounds_company ON company_funding_rounds(company_id);
+-- From scripts/check-site-profiles.ts: what a company's homepage states in its own tags, links and structured data.
+-- A failed check keeps the last facts and moves next_check_at. checked_at is the last successful read.
+CREATE TABLE IF NOT EXISTS company_site_profiles (
+  company_id INTEGER PRIMARY KEY REFERENCES companies(id) ON DELETE CASCADE,
+  source_url TEXT,
+  description TEXT,
+  location TEXT,
+  founded_year INTEGER,
+  linkedin_url TEXT,
+  x_url TEXT,
+  github_url TEXT,
+  youtube_url TEXT,
+  careers_url TEXT,
+  checked_at TIMESTAMPTZ,
+  next_check_at TIMESTAMPTZ NOT NULL,
+  failures INTEGER NOT NULL DEFAULT 0,
+  error TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_company_site_profiles_due ON company_site_profiles(next_check_at);
 
 ALTER TABLE sync_runs ADD COLUMN IF NOT EXISTS website_scrape_requested INTEGER;
 ALTER TABLE sync_runs ADD COLUMN IF NOT EXISTS website_scrape_success INTEGER;

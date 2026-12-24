@@ -12,6 +12,8 @@ type BuildCompanyLinksInput = {
   snapshotWebsiteUrl?: string | null;
   contentMarkdown?: string | null;
   additionalContentMarkdown?: string | string[] | null;
+  /** Checked to be the company's own. They come first, and links of the same kind found in page text are left out. */
+  ownLinks?: CompanyLink[];
 };
 
 function normalizeUrl(url: string) {
@@ -127,6 +129,7 @@ export function buildCompanyLinks({
   snapshotWebsiteUrl,
   contentMarkdown,
   additionalContentMarkdown,
+  ownLinks = [],
 }: BuildCompanyLinksInput): CompanyLink[] {
   const canonicalWebsite = normalizeUrl(website ?? "") ?? normalizeUrl(snapshotWebsiteUrl ?? "") ?? null;
   const canonicalWebsiteHost = getHostname(canonicalWebsite);
@@ -139,7 +142,9 @@ export function buildCompanyLinks({
   const derived = [
     canonicalWebsite ? { label: "Website", url: canonicalWebsite, kind: "website" as const } : null,
     ycUrl ? { label: "YC", url: ycUrl, kind: "yc" as const } : null,
-    ...extractedUrls.map((url) => classifyUrl(url, canonicalWebsiteHost)),
+    ...ownLinks,
+    ...extractedUrls.map((url) => classifyUrl(url, canonicalWebsiteHost))
+      .filter((link) => !link || !ownLinks.some((own) => own.label === link.label)),
   ].filter((item): item is CompanyLink => Boolean(item));
 
   const unique = dedupeLinks(derived);
@@ -149,7 +154,8 @@ export function buildCompanyLinks({
       if (KIND_PRIORITY[left.kind] !== KIND_PRIORITY[right.kind]) {
         return KIND_PRIORITY[left.kind] - KIND_PRIORITY[right.kind];
       }
-      return left.label.localeCompare(right.label);
+      const own = Number(ownLinks.some((link) => link.label === right.label)) - Number(ownLinks.some((link) => link.label === left.label));
+      return own || left.label.localeCompare(right.label);
     })
-    .slice(0, 6);
+    .slice(0, Math.max(6, ownLinks.length + 2));
 }

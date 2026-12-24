@@ -4,6 +4,7 @@ import { ArrowUpDown } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { cn } from "../../lib/utils";
+import { CompanyLogo } from "../company-logo";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
@@ -88,19 +89,7 @@ export function ResultsTable({
             >
               <TableCell>
                 <div className="flex items-start gap-3">
-                  {company.small_logo_thumb_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={company.small_logo_thumb_url}
-                      alt={`${company.name} logo`}
-                      className="mt-0.5 size-10 rounded-xl border border-border/70 object-cover"
-                      loading="lazy"
-                    />
-                  ) : (
-                    <div className="mt-0.5 flex size-10 items-center justify-center rounded-xl border border-border/70 bg-muted text-[10px] text-muted-foreground">
-                      {company.name.slice(0, 2).toUpperCase()}
-                    </div>
-                  )}
+                  <CompanyLogo name={company.name} src={company.small_logo_thumb_url} website={company.website} className="mt-0.5 size-10 text-[10px]" />
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <p className="text-base font-medium">{company.name}</p>

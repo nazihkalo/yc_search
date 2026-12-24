@@ -37,6 +37,7 @@ import { FILTER_VARIANTS } from "@/components/niko-table/lib/constants";
 import type { DataTableColumnDef } from "@/components/niko-table/types";
 import { badgeStyleFor } from "@/lib/colors";
 import { sourceBadgeTone, sourceLabel } from "@/lib/company-source";
+import { CompanyLogo } from "../company-logo";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent } from "../ui/card";
@@ -69,8 +70,6 @@ const SOURCE_OPTIONS = [
   { label: "YC", value: "yc" },
   { label: "Forbes AI 50", value: "forbes_ai50" },
 ];
-const FALLBACK_LOGO_SRC = "/placeholders/company-logo.svg";
-const failedLogoUrls = new Set<string>();
 
 export function ResultsNikoPreviewTable({
   results,
@@ -242,11 +241,7 @@ export function ResultsNikoPreviewTable({
           return (
             <div className="min-w-[260px] py-1">
               <div className="flex items-start gap-3">
-                <CompanyLogo
-                  key={company.small_logo_thumb_url ?? `fallback-${company.id}`}
-                  src={company.small_logo_thumb_url}
-                  companyName={company.name}
-                />
+                <CompanyLogo name={company.name} src={company.small_logo_thumb_url} website={company.website} className="mt-0.5 size-10 rounded-lg" />
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-base font-semibold tracking-tight text-foreground">
@@ -1049,43 +1044,5 @@ const BatchHierarchyFilterMenu = memo(function BatchHierarchyFilterMenu({
         </div>
       </PopoverContent>
     </Popover>
-  );
-});
-
-const CompanyLogo = memo(function CompanyLogo({
-  src,
-  companyName,
-}: {
-  src: string | null;
-  companyName: string;
-}) {
-  const [hasFailed, setHasFailed] = useState(() =>
-    src ? failedLogoUrls.has(src) : true,
-  );
-
-  if (!src || hasFailed) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={FALLBACK_LOGO_SRC}
-        alt={`${companyName} placeholder logo`}
-        className="mt-0.5 size-10 rounded-lg border border-border/70 bg-muted/40 object-cover"
-        loading="lazy"
-      />
-    );
-  }
-
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={src}
-      alt={`${companyName} logo`}
-      className="mt-0.5 size-10 rounded-lg border border-border/70 object-cover"
-      loading="lazy"
-      onError={() => {
-        failedLogoUrls.add(src);
-        setHasFailed(true);
-      }}
-    />
   );
 });

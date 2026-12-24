@@ -13,9 +13,12 @@ import {
   Users,
 } from "lucide-react";
 
+import { foundedLabel } from "../../lib/company-facts";
+import type { CompanyLink } from "../../lib/company-links";
 import { cn } from "../../lib/utils";
 import { sourceBadgeTone, sourceLabel } from "../../lib/company-source";
 import { badgeStyleFor } from "../../lib/colors";
+import { CompanyLogo } from "../company-logo";
 import { Badge } from "../ui/badge";
 
 type EnrichedFounder = {
@@ -73,7 +76,8 @@ type CompanyDetailPayload = {
   source_url: string | null;
   source_year: number | null;
   source_list_name: string | null;
-  founded_year: number | null;
+  founded: { year: number; approximate: boolean } | null;
+  site_links: CompanyLink[];
   funding: string | null;
   enriched_founders: EnrichedFounder[];
   company_lists?: Array<{ source_url: string; title: string; list_year: number | null; region: string | null; rank: number | null }>;
@@ -173,19 +177,7 @@ function DetailContent({ company }: { company: CompanyDetailPayload }) {
     <article className="flex flex-col gap-6">
       <header className="flex flex-col gap-4 rounded-xl border border-border/60 bg-card/60 p-5">
         <div className="flex items-start gap-4">
-          {company.small_logo_thumb_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={company.small_logo_thumb_url}
-              alt={`${company.name} logo`}
-              className="size-16 rounded-xl border border-border/60 bg-background object-cover"
-              loading="lazy"
-            />
-          ) : (
-            <div className="flex size-16 items-center justify-center rounded-xl border border-border/60 bg-muted text-sm font-semibold uppercase text-muted-foreground">
-              {company.name.slice(0, 2)}
-            </div>
-          )}
+          <CompanyLogo name={company.name} src={company.small_logo_thumb_url} website={company.website} className="size-16 border-border/60 text-sm font-semibold" />
           <div className="min-w-0 flex-1">
             <h1 className="text-2xl font-semibold tracking-tight text-foreground">{company.name}</h1>
             {company.one_liner ? (
@@ -242,8 +234,8 @@ function DetailContent({ company }: { company: CompanyDetailPayload }) {
             </span>
           ) : null}
           {company.launched_year ? <span>Launched {company.launched_year}</span> : null}
-          {company.founded_year ? <span>Founded {company.founded_year}</span> : null}
-          {company.funding ? <span>{company.funding} funding</span> : null}
+          {company.founded && !company.launched_year ? <span>Founded {foundedLabel(company.founded).toLowerCase()}</span> : null}
+          {company.funding ? <span>{/ raised/.test(company.funding) ? company.funding : `${company.funding} funding`}</span> : null}
         </div>
 
         {company.company_lists?.length ? (
@@ -260,6 +252,7 @@ function DetailContent({ company }: { company: CompanyDetailPayload }) {
           {company.website ? (
             <DetailLink href={company.website} icon={Globe} label="Website" />
           ) : null}
+          {company.site_links.map((link) => <DetailLink key={link.url} href={link.url} icon={link.kind === "linkedin" ? Linkedin : link.kind === "x" ? Twitter : link.kind === "github" ? Github : ExternalLink} label={link.label} />)}
           {company.url ? <DetailLink href={company.url} icon={ExternalLink} label="YC profile" /> : null}
           {company.source_url && company.source_url !== company.url ? (
             <DetailLink href={company.source_url} icon={ExternalLink} label={sourceLabel(company.source_kind)} />
