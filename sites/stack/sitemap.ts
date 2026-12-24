@@ -21,7 +21,7 @@ export async function sitemapEntries(): Promise<Entry[]> {
   const catalog = await getCatalog();
   const known = new Set<string>(STACK_CATEGORIES.map((category) => category.id));
   return [
-    { path: "/" }, { path: "/method" }, { path: "/shortlist" }, { path: "/find" }, { path: "/versus" }, { path: "/my-stack" }, { path: "/switches" },
+    { path: "/" }, { path: "/method" }, { path: "/find" }, { path: "/versus" }, { path: "/my-stack" }, { path: "/switches" },
     ...STACK_CATEGORIES.flatMap((category) => {
       const leaders = catalog.filter((tool) => tool.category === category.id && tool.companies >= VERSUS_MIN_COMPANIES).slice(0, VERSUS_LEADERS);
       return leaders.flatMap((a, index) => leaders.slice(index + 1).map((b) => ({ path: versusHref(inOrder([a, b])) })));

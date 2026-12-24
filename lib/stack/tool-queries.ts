@@ -54,6 +54,29 @@ export async function getShortlist(category: string, group: Group, examples = 6)
   };
 }
 
+export type StackSlot = { category: StackCategory; /** Companies in the group with a known tool for this job: what every share is out of. */ companies: number; /** Every tool the group is known to use for it; `tools` holds the leading ones. */ known: number; tools: (Tool & { companies: number })[] };
+/** The tools a group of companies uses for each of several jobs, most used first. */
+export async function getUsualStack(categories: StackCategory[], group: Group, limit = 40): Promise<StackSlot[]> {
+  const rows = await query<{ category: StackCategory; total: number; known: number; id: number; name: string; slug: string | null; domain: string | null; companies: number }>(`
+    WITH pairs AS (SELECT DISTINCT v.stack_category AS category, v.id AS vendor_id, c.id AS company_id FROM stack_edges e JOIN vendors v ON v.id = e.vendor_id JOIN companies c ON c.id = e.company_id
+        WHERE v.stack_category = ANY(string_to_array(@categories, ',')) AND ${GROUP_FILTER}),
+      totals AS (SELECT category, COUNT(DISTINCT company_id)::int AS total, COUNT(DISTINCT vendor_id)::int AS known FROM pairs GROUP BY 1),
+      ranked AS (SELECT category, vendor_id, COUNT(*)::int AS companies, ROW_NUMBER() OVER (PARTITION BY category ORDER BY COUNT(*) DESC, vendor_id) AS place FROM pairs GROUP BY 1, 2)
+    SELECT r.category, t.total, t.known, v.id::int AS id, ${V_NAME} AS name, ${V_SLUG}, v.domain, r.companies FROM ranked r JOIN totals t USING (category) JOIN vendors v ON v.id = r.vendor_id WHERE r.place <= @limit ORDER BY r.place`,
+  { categories: categories.join(","), ...group, limit });
+  return categories.flatMap((category) => {
+    const mine = rows.filter((row) => row.category === category);
+    return mine.length ? [{ category, companies: mine[0].total, known: mine[0].known, tools: mine.map(({ id, name, slug, domain, companies }) => ({ id, name, slug, domain, category, companies })) }] : [];
+  });
+}
+
+/** How much is on record for a group: companies with any tool, the categorised tools they use, and company-tool links. */
+export async function getGroupTotals(group: Group) {
+  const [totals] = await query<{ companies: number; tools: number; links: number }>(`SELECT COUNT(DISTINCT c.id)::int AS companies, COUNT(DISTINCT v.id) FILTER (WHERE v.stack_category IS NOT NULL)::int AS tools, COUNT(DISTINCT (c.id, v.id))::int AS links
+    FROM stack_edges e JOIN vendors v ON v.id = e.vendor_id JOIN companies c ON c.id = e.company_id WHERE ${GROUP_FILTER}`, { ...group });
+  return totals;
+}
+
 export type FoundEvidence = { vendorId: number; kind: EvidenceKind; url: string | null; text: string | null; seenAt: string };
 export type FoundCompany = CompanyRef & { one_liner: string | null; year: number | null; evidence: FoundEvidence[] };
 /** Companies with evidence of every tool in `uses`, none known to use one in `lacks`, best known first. */

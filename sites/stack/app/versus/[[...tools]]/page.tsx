@@ -1,17 +1,21 @@
+import { Equal } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
-import { cache } from "react";
+import { cache, Fragment } from "react";
 
 import { monthLabel } from "../../../../../lib/stack/freshness";
 import { pickPairs } from "../../../../../lib/stack/pairing";
 import { categoryById, getPairing } from "../../../../../lib/stack/queries";
 import { getToolsByToken, type ToolProfile } from "../../../../../lib/stack/tool-queries";
+import { slotFor, SLOTS } from "../../../../../lib/stack/slots";
+import { verdicts } from "../../../../../lib/stack/verdict";
 import { SITE_URL } from "../../../brand";
 import { getCatalog, getPairingBase, getReach, getSwitches, getToolComparison } from "../../../cached";
 import { CompareTabs } from "../../../components/compare-tabs";
 import { JsonLd, breadcrumbData } from "../../../components/json-ld";
 import { Logo } from "../../../components/logo";
+import { Matchup, Split } from "../../../components/matchup";
 import { SwitchList } from "../../../components/switch-list";
 import { VersusPicker } from "../../../components/versus-picker";
 import { companyHref, findHref, idFromToken, inOrder, plural, vendorHref, vendorToken, versusHref } from "../../../links";
@@ -19,6 +23,7 @@ import { VERSUS_MIN_COMPANIES } from "../../../sitemap";
 
 export const dynamic = "force-dynamic";
 const MAX = 4;
+type Row = Awaited<ReturnType<typeof getCatalog>>[number];
 type Props = { params: Promise<{ tools?: string[] }> };
 
 const load = cache(async (path: string) => {
@@ -51,10 +56,12 @@ export default async function VersusPage({ params }: Props) {
   const [comparison, catalog, reach, base, pairings, switches] = await Promise.all([ids.length ? getToolComparison(ids) : null, getCatalog(), getReach(ids), getPairingBase(), Promise.all(ids.map((id) => getPairing(id))), getSwitches()]);
   const category = tools.length && tools.every((tool) => tool.category === tools[0].category) && tools[0].category ? categoryById(tools[0].category) : null;
   const rivals = tools.length && tools[0].category ? catalog.filter((tool) => tool.category === tools[0].category && !ids.includes(tool.id)).slice(0, 5) : [];
-  const starters = tools.length ? [] : (["identity-providers", "observability", "app-db", "payments"] as const).flatMap((id) => { const pair = catalog.filter((tool) => tool.category === id).slice(0, 2); return pair.length === 2 ? [inOrder(pair)] : []; });
+  // The leaders of each job, closest race first. A runaway leader is no matchup.
+  const matchups = tools.length ? [] : SLOTS.flatMap((slot): [Row, Row][] => { const [a, b] = catalog.filter((tool) => tool.category === slot.category); return a && b && b.companies / a.companies >= 0.1 ? [[a, b]] : []; }).sort((x, y) => y[1].companies / y[0].companies - x[1].companies / x[0].companies);
   const moves = switches.filter((change) => change.dropped.some((tool) => ids.includes(tool.id)) && change.added.some((tool) => ids.includes(tool.id)));
   const name = (id: number) => tools.find((tool) => tool.id === id)!;
   const profiles = comparison?.profiles ?? [];
+  const said = comparison ? verdicts(comparison, new Map(tools.map((tool) => [tool.id, tool.name]))) : [];
   const row = (label: string, cell: (profile: ToolProfile, index: number) => React.ReactNode, note?: string) => (
     <tr><th scope="row">{label}{note ? <small>{note}</small> : null}</th>{profiles.map((profile, index) => <td key={profile.id}>{cell(profile, index) ?? <span className="unknown">Too little evidence</span>}</td>)}</tr>
   );
@@ -62,12 +69,25 @@ export default async function VersusPage({ params }: Props) {
   return (
     <>
       {tools.length > 1 ? <JsonLd data={breadcrumbData([{ name: "Home", url: SITE_URL }, { name: "Compare tools", url: `${SITE_URL}/versus` }, { name: tools.map((tool) => tool.name).join(" vs "), url: SITE_URL + versusHref(tools) }])} /> : null}
-      <section className="intro"><h1>{tools.length > 1 ? tools.map((tool) => tool.name).join(" vs ") : "Compare tools"}</h1><CompareTabs current="tools" />
-        <p>{tools.length > 1 ? "Which companies use each, and how they differ." : "Pick up to four tools to see which companies use each."}{category && tools.length > 1 ? <> See all <Link href={`/category/${category.id}`}>{category.label}</Link>.</> : null}</p></section>
-      {tools.length < MAX ? <VersusPicker selected={tools.map(vendorToken)} /> : null}
-      {rivals.length && tools.length < MAX ? <p className="suggest">Add: {rivals.map((tool, index) => <span key={tool.id}>{index ? ", " : ""}<Link href={versusHref([...tools, tool])}>{tool.name}</Link></span>)}</p> : null}
-      {starters.length ? <p className="suggest">For example: {starters.map((pair, index) => <span key={pair[0].id}>{index ? ", " : ""}<Link href={versusHref(pair)}>{pair.map((tool) => tool.name).join(" vs ")}</Link></span>)}</p> : null}
-      {comparison ? (
+      {tools.length > 1 ? (
+        <section className="opening faceoff">
+          <h1 className="sr">{tools.map((tool) => tool.name).join(" vs ")}</h1>
+          <div className="corners" aria-hidden="true">{tools.map((tool, index) => <Fragment key={tool.id}>{index ? <i>vs</i> : null}<span><Logo domain={tool.domain} size={tools.length > 2 ? 48 : 72} /><strong>{tool.name}</strong></span></Fragment>)}</div>
+          {tools.length === 2 ? <Split tools={[profiles[0], profiles[1]]} /> : null}
+          {said.length ? <ul className="verdicts">{said.map((line) => <li key={line.kind}>{line.tool ? <Logo domain={name(line.tool).domain} size={24} /> : <Equal size={24} strokeWidth={1.75} aria-hidden="true" />}{line.text}</li>)}</ul> : null}
+        </section>
+      ) : (
+        <section className="opening"><h1>{tools.length ? `${tools[0].name} or…` : "This or that?"}</h1><p>{tools.length ? "Pick what to put it against." : "Pick a matchup to see who uses each and how they differ."}</p>{tools.length ? null : <CompareTabs current="tools" />}</section>
+      )}
+      {tools.length === 1 && rivals.length ? <div className="matchups">{rivals.map((tool) => <Matchup key={tool.id} tools={[{ ...tools[0], companies: catalog.find((item) => item.id === tools[0].id)?.companies ?? 0 }, tool]} label={slotFor(tools[0].category) ? undefined : category?.label} />)}</div> : null}
+      {matchups.length ? <div className="matchups">{matchups.map((pair) => <Matchup key={pair[0].id} tools={pair} />)}</div> : null}
+      {tools.length < MAX ? (
+        <div className="add-tool">
+          {tools.length > 1 && rivals.length ? <><span>Add</span>{rivals.map((tool) => <Link key={tool.id} href={versusHref([...tools, tool])}><Logo domain={tool.domain} size={20} />{tool.name}</Link>)}</> : null}
+          <VersusPicker selected={tools.map(vendorToken)} />
+        </div>
+      ) : null}
+      {comparison && tools.length > 1 ? (
         <div className="scroll" role="region" aria-label="Tool comparison" tabIndex={0}>
           <table className={`ledger compare versus${tools.length < 3 ? " fits" : ""}`}>
             <thead><tr><th scope="col"><span className="skip-label">Measure</span></th>{tools.map((tool) => (
@@ -95,7 +115,7 @@ export default async function VersusPage({ params }: Props) {
           <p className="caveat">A company can be named by both because it moved from one to the other: older sources stay online.</p>
         </section>
       ) : null}
-      {moves.length ? <section className="block"><h2>Moves between them</h2><p className="lede">Companies whose published vendor list dropped one and added the other.</p><SwitchList rows={moves.slice(0, 20)} /></section> : null}
+      {moves.length ? <section className="block"><h2>Switched from one to the other</h2><p className="lede">Companies whose published vendor list dropped one and added the other.</p><SwitchList rows={moves.slice(0, 20)} /></section> : null}
       {tools.length > 1 ? <p className="caveat">Counts are public evidence, not market share: a vendor that publishes more customer stories has more companies here. <Link href="/method">How this is collected</Link></p> : null}
     </>
   );
