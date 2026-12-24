@@ -32,7 +32,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Link href="/" className="wordmark"><Mark size={26} />{BRAND.name}</Link>
           <Command categories={STACK_CATEGORIES.map(({ id, label, group }) => ({ id, label, group }))} sectors={SECTORS.map(({ id, label }) => ({ id, label }))} />
           <nav aria-label="Main">
-            <Link href="/compare">Compare</Link>
+            <Link href="/shortlist">Shortlist</Link>
+            <Link href="/find">Find companies</Link>
+            <Link href="/versus">Compare</Link>
+            <Link href="/my-stack">My stack</Link>
             <Link href="/method">Method</Link>
           </nav>
           <ThemeToggle />

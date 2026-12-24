@@ -1,6 +1,8 @@
 import { unstable_cache } from "next/cache";
 
+import type { Group } from "../../lib/stack/finder";
 import * as q from "../../lib/stack/queries";
+import * as t from "../../lib/stack/tool-queries";
 
 // Pages that aggregate the whole graph read through here. Each result is kept for
 // CACHE_SECONDS and refreshed in the background after that, so a busy database
@@ -20,6 +22,12 @@ export const getYoungDocumented = cached("young-documented", (limit: number) => 
 export const getRecentlyAdded = cached("recently-added", (limit: number) => q.getRecentlyAdded(limit));
 export const countStackCompanies = cached("company-count", q.countStackCompanies);
 export const getFoundingYears = cached("founding-years", q.getFoundingYears);
+
+export const getShortlist = cached("shortlist", (category: string, group: Group) => t.getShortlist(category, group));
+export const getToolComparison = cached("tool-comparison", (ids: number[]) => t.getToolComparison(ids));
+export const getSwitches = cached("switches", t.getSwitches);
+/** Every categorised tool with its count: what typed names are matched against. */
+export const getCatalog = () => getVendors("all");
 
 const categoryCounts = cached("category-counts", async () => [...(await q.getCategoryCounts())]);
 export const getCategoryCounts = async () => new Map(await categoryCounts());

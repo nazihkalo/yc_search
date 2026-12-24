@@ -4,7 +4,7 @@ import Link from "next/link";
 import { pickGap, pickRaces, weekNumber } from "../../../lib/stack/explore";
 import { STACK_CATEGORIES } from "../../../lib/stack/providers";
 import { validCohort, type VendorRow } from "../../../lib/stack/queries";
-import { getCohorts, getCoverage, getGenerations, getMostDocumented, getRecentlyAdded, getVendors, getYoungDocumented } from "../cached";
+import { getCohorts, getCoverage, getGenerations, getMostDocumented, getRecentlyAdded, getSwitches, getVendors, getYoungDocumented } from "../cached";
 import { Cohorts } from "../components/cohorts";
 import { CompanyFeed, type FeedRow } from "../components/company-feed";
 import { GapList } from "../components/generation-gap";
@@ -28,7 +28,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
   // The explore sections describe every company, so a cohort view keeps to the category sheet.
   const exploring = cohort === "all";
   const [cohorts, vendors, documented, explore] = await Promise.all([getCohorts(), getVendors(cohort), getMostDocumented(cohort, exploring ? DEEPEST : 12),
-    exploring ? Promise.all([getGenerations(), getYoungDocumented(FEED), getRecentlyAdded(FEED), getCoverage()]) : null]);
+    exploring ? Promise.all([getGenerations(), getYoungDocumented(FEED), getRecentlyAdded(FEED), getCoverage(), getSwitches()]) : null]);
   const byCategory = new Map<string, VendorRow[]>();
   for (const vendor of vendors) byCategory.set(vendor.category, [...(byCategory.get(vendor.category) ?? []), vendor]);
   const groups = [...new Set(STACK_CATEGORIES.map((category) => category.group))];
@@ -101,7 +101,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
     );
   }
 
-  const [generations, young, added, coverage] = explore;
+  const [generations, young, added, coverage, switches] = explore;
   const gap = pickGap(generations);
   const races = pickRaces(byCategory, weekNumber()).map((id) => STACK_CATEGORIES.find((category) => category.id === id)!);
   const feedRow = (note: (row: (typeof young)[number]) => string) => (row: (typeof young)[number]): FeedRow =>
@@ -128,12 +128,19 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
           <div><dt>sourced links</dt><dd>{coverage.totals.edges.toLocaleString("en-US")}</dd></div>
         </dl>
       </section>
+      <nav className="ways asks" aria-label="Questions to answer">
+        <Link href="/shortlist"><strong>What should we use?</strong><span>The tools companies like yours pick, by sector and age</span></Link>
+        <Link href="/versus"><strong>This tool or that one?</strong><span>Who uses each, side by side</span></Link>
+        <Link href="/find"><strong>Who uses both?</strong><span>Companies by the tools they use, to share or download</span></Link>
+        <Link href="/my-stack"><strong>How does our stack compare?</strong><span>The closest companies, and what they use that you don’t</span></Link>
+        {switches.length ? <Link href="/switches"><strong>Who changed tools?</strong><span>What companies dropped and added on their vendor lists</span></Link> : null}
+      </nav>
       <nav className="ways" aria-label="Ways to explore">
         {gap ? <a href="#generations"><strong>Generation gap</strong><span>What young companies use that older ones don’t</span></a> : null}
         {hasFeed ? <a href="#new"><strong>New and well documented</strong><span>Young companies and fresh additions with deep stacks</span></a> : null}
         <a href="#categories"><strong>Categories</strong><span>Who leads in each of {categoryCount} categories</span></a>
         {documented.length ? <a href="#deepest"><strong>Deepest stacks</strong><span>The companies we know the most about</span></a> : null}
-        <Link href="/compare"><strong>Compare</strong><span>Two companies’ stacks side by side</span></Link>
+        <Link href="/compare"><strong>Compare companies</strong><span>Up to four companies’ stacks side by side</span></Link>
       </nav>
 
       {gap ? (

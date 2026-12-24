@@ -7,7 +7,16 @@ type Addressed = { id: number; name: string; slug?: string | null };
 export const companyHref = (company: Addressed) => `/company/${company.slug ?? companyToken(company)}`;
 // Discovered companies have negative ids; "x" keeps the sign out of the URL.
 export const companyToken = (company: { id: number; name: string }) => `${slugify(company.name)}-${company.id < 0 ? `x${-company.id}` : company.id}`;
-export const vendorHref = (vendor: Addressed) => `/vendor/${vendor.slug ?? `${slugify(vendor.name)}-${vendor.id}`}`;
+/** A tool in a query string or a comparison address: its slug, or the id-based form until it has one. */
+export const vendorToken = (vendor: Addressed) => vendor.slug ?? `${slugify(vendor.name)}-${vendor.id}`;
+export const versusHref = (tools: Addressed[]) => `/versus${tools.map((tool) => `/${vendorToken(tool)}`).join("")}`;
+/** One address per comparison, whichever tool was picked first. */
+export const inOrder = <T extends Addressed>(tools: T[]) => [...tools].sort((a, b) => vendorToken(a).localeCompare(vendorToken(b)));
+export function findHref(uses: Addressed[], lacks: Addressed[] = [], group = new URLSearchParams()) {
+  const params = new URLSearchParams([...uses.map((tool) => ["with", vendorToken(tool)]), ...lacks.map((tool) => ["without", vendorToken(tool)]), ...group]);
+  return `/find${params.size ? `?${params}` : ""}`;
+}
+export const vendorHref = (vendor: Addressed) => `/vendor/${vendorToken(vendor)}`;
 
 // Ids are Postgres integers, so some run to ten digits; anything larger would make the query fail.
 const MAX_ID = 2_147_483_647;

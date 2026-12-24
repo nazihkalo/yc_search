@@ -10,18 +10,18 @@ import { buildFoundingChart, type YearRow } from "./founding-years";
 import { HOST_OF, sameBusinessDomains } from "./domains";
 import { GAP_MIN_COMPANIES, generationYears, type GapVendor, type Generations } from "./explore";
 import { PAIR_MIN_SHARED, type PairedVendor } from "./pairing";
-import { OVERLAP_MIN_SHARED, OVERLAP_MIN_TOOLS, rankOverlap, type OverlapCandidate } from "./overlap";
+import { OVERLAP_MIN_SHARED, OVERLAP_MIN_TOOLS, TYPED_MIN_SHARED, TYPED_MIN_TOOLS, TYPED_MIN_TOTAL, rankOverlap, type OverlapCandidate } from "./overlap";
 
 // Page queries read stack_slugs, which the site creates itself if no worker has migrated yet.
 type Params = Parameters<typeof rawQuery>[1];
-async function query<T extends Record<string, unknown>>(text: string, params?: Params) { await ensureSlugTable(); return rawQuery<T>(text, params); }
-async function queryOne<T extends Record<string, unknown>>(text: string, params?: Params) { await ensureSlugTable(); return rawQueryOne<T>(text, params); }
+export async function query<T extends Record<string, unknown>>(text: string, params?: Params) { await ensureSlugTable(); return rawQuery<T>(text, params); }
+export async function queryOne<T extends Record<string, unknown>>(text: string, params?: Params) { await ensureSlugTable(); return rawQueryOne<T>(text, params); }
 /** The current readable address of the row aliased `alias`, or NULL until the worker assigns one. */
 const slugOf = (kind: "company" | "vendor", alias: string) => `(SELECT s.slug FROM stack_slugs s WHERE s.kind = '${kind}' AND s.entity_id = ${alias}.id AND s.current)`;
-const C_SLUG = `${slugOf("company", "c")} AS slug`;
-const V_SLUG = `${slugOf("vendor", "v")} AS slug`;
+export const C_SLUG = `${slugOf("company", "c")} AS slug`;
+export const V_SLUG = `${slugOf("vendor", "v")} AS slug`;
 // A vendor is shown under its plain name where the stored one carries a legal form.
-const V_NAME = "COALESCE(v.stack_name, v.canonical_name)";
+export const V_NAME = "COALESCE(v.stack_name, v.canonical_name)";
 
 export type Cohort = { id: string; label: string; companies: number; kind: "list" | "sector" | "tool" };
 export type VendorRow = { id: number; name: string; slug: string | null; domain: string | null; category: StackCategory; companies: number };
@@ -41,7 +41,7 @@ const COHORT_FILTER = `(@cohort = 'all' OR (@cohort = 'yc' AND c.source_kind = '
   SELECT 1 FROM company_list_memberships lm JOIN company_list_sources ls ON ls.url = lm.source_url
   WHERE lm.company_id = c.id AND ls.publisher = @cohort)
   OR (@cohort LIKE 'sector:%' AND EXISTS (SELECT 1 FROM stack_company_sectors cs WHERE cs.company_id = c.id AND cs.sector = substr(@cohort, 8))))`;
-const PROMINENCE = "(SELECT COUNT(DISTINCT source_url) FROM company_list_memberships lm WHERE lm.company_id = c.id)";
+export const PROMINENCE = "(SELECT COUNT(DISTINCT source_url) FROM company_list_memberships lm WHERE lm.company_id = c.id)";
 
 export function validCohort(value: string | string[] | undefined) {
   if (typeof value !== "string") return "all";
@@ -129,7 +129,7 @@ export async function getVendor(requested: number) {
   return { ...vendor, id, companies, paired: paired.map((row) => ({ ...row, id: Number(row.id) })), unlinked, asCompany };
 }
 
-function groupEvidence<T extends { id: number; kind: EvidenceKind; confidence: string; evidence_url: string | null; evidence_text: string | null; last_seen_at: Date }>(rows: T[]) {
+export function groupEvidence<T extends { id: number; kind: EvidenceKind; confidence: string; evidence_url: string | null; evidence_text: string | null; last_seen_at: Date }>(rows: T[]) {
   const grouped = new Map<number, Omit<T, "kind" | "confidence" | "evidence_url" | "evidence_text" | "last_seen_at"> & { evidence: Evidence[] }>();
   for (const { kind, confidence, evidence_url, evidence_text, last_seen_at, ...rest } of rows) {
     const entry = grouped.get(rest.id as number) ?? { ...rest, evidence: [] };
@@ -180,6 +180,7 @@ export async function getCompanies(ids: number[]) {
   return ids.map((id) => rows.find((row) => row.id === id)).filter((row): row is CompanyRef => Boolean(row));
 }
 
+export type SearchLink = { type: "link"; kind: "compare" | "find" | "category"; label: string; href: string; meta: string };
 export type SearchHit = { type: "company" | "vendor"; id: number; name: string; slug: string | null; domain: string | null; count: number; category: string | null };
 /** Tools and companies whose name starts with the text, or has a word that does. `only` narrows to one kind. */
 export async function searchGraph(text: string, only: SearchHit["type"] | null = null): Promise<SearchHit[]> {
@@ -303,7 +304,7 @@ export async function getCompanyTags(vendorId: number) {
 }
 
 // A sourced founding year, else a free estimate, else the YC batch year (flagged, since it trails founding).
-const FOUNDING_YEAR = "COALESCE(c.founded_year, c.founded_year_estimate, substring(c.batch from '(?:19|20)[0-9]{2}')::int)";
+export const FOUNDING_YEAR = "COALESCE(c.founded_year, c.founded_year_estimate, substring(c.batch from '(?:19|20)[0-9]{2}')::int)";
 const BATCH_DATED = "(c.founded_year IS NULL AND c.founded_year_estimate IS NULL)";
 
 /** The category's vendors by the founding year of the companies using them, colored in `ranked` order. */
@@ -441,33 +442,42 @@ export type OverlapCompany = CompanyRef & { shared: number; total: number; tools
  * The companies whose categorised tools overlap most with this company's, each with the tools in common, least widely used first.
  * Null when the company has too few tools for an overlap to mean anything, or nothing comes close.
  */
-export async function getStackOverlap(companyId: number, limit = 8): Promise<{ tools: number; companies: OverlapCompany[] } | null> {
+export function getStackOverlap(companyId: number, limit = 8) {
+  return overlapWith({ sql: "SELECT vendor_id FROM stack_edges WHERE company_id = @companyId", params: { companyId } }, companyId, limit);
+}
+
+/** The same for a list of tools someone typed in, which can be shorter than a researched stack. */
+export function getToolsOverlap(vendorIds: number[], limit = 8) {
+  return overlapWith({ sql: "SELECT UNNEST(string_to_array(@own, ',')::bigint[])", params: { own: vendorIds.join(",") } }, 0, limit, { minTools: TYPED_MIN_TOOLS, minShared: TYPED_MIN_SHARED, minTotal: TYPED_MIN_TOTAL });
+}
+
+async function overlapWith(own: { sql: string; params: NonNullable<Params> }, except: number, limit: number, least = { minTools: OVERLAP_MIN_TOOLS, minShared: OVERLAP_MIN_SHARED, minTotal: 0 }): Promise<{ tools: number; companies: OverlapCompany[] } | null> {
   // A tool's weight is the log of how rare it is: one used by every company adds nothing, one used by ten adds a lot.
   const rows = await query<{ id: string | null; shared: number; total: number; shared_weight: number; total_weight: number }>(`
     WITH pairs AS MATERIALIZED (SELECT DISTINCT e.company_id, e.vendor_id FROM stack_edges e JOIN vendors v ON v.id = e.vendor_id WHERE v.stack_category IS NOT NULL),
       weight AS MATERIALIZED (SELECT vendor_id, LN((SELECT COUNT(DISTINCT company_id) FROM pairs)::float / COUNT(*)) AS w FROM pairs GROUP BY 1),
       weighted AS MATERIALIZED (SELECT p.company_id, p.vendor_id, w.w FROM pairs p JOIN weight w USING (vendor_id)),
-      own AS MATERIALIZED (SELECT vendor_id, w FROM weighted WHERE company_id = @companyId),
+      own AS MATERIALIZED (SELECT vendor_id, w FROM weight WHERE vendor_id IN (${own.sql})),
       cand AS MATERIALIZED (SELECT p.company_id, COUNT(*)::int AS shared, SUM(o.w)::float AS shared_weight FROM weighted p JOIN own o USING (vendor_id)
-        WHERE p.company_id <> @companyId GROUP BY 1 HAVING COUNT(*) >= @minShared)
+        WHERE p.company_id <> @except GROUP BY 1 HAVING COUNT(*) >= @minShared)
     SELECT NULL::bigint AS id, 0 AS shared, COUNT(*)::int AS total, 0::float AS shared_weight, COALESCE(SUM(w), 0)::float AS total_weight FROM own
     UNION ALL SELECT cand.company_id, cand.shared, COUNT(*)::int, cand.shared_weight, SUM(p.w)::float FROM weighted p JOIN cand USING (company_id) GROUP BY cand.company_id, cand.shared, cand.shared_weight`,
-  { companyId, minShared: OVERLAP_MIN_SHARED });
-  const own = rows.find((row) => row.id === null);
-  if (!own || own.total < OVERLAP_MIN_TOOLS) return null;
+  { ...own.params, except, minShared: least.minShared });
+  const mine = rows.find((row) => row.id === null);
+  if (!mine || mine.total < least.minTools) return null;
   const candidates = rows.flatMap((row): OverlapCandidate[] => row.id === null ? [] : [{ id: Number(row.id), shared: row.shared, total: row.total, sharedWeight: row.shared_weight, totalWeight: row.total_weight }]);
-  const ranked = rankOverlap(candidates, { tools: own.total, weight: own.total_weight }, limit);
+  const ranked = rankOverlap(candidates, { tools: mine.total, weight: mine.total_weight }, limit, least);
   if (!ranked.length) return null;
   const ids = inList("c", ranked.map((row) => row.id));
   const [companies, tools] = await Promise.all([
     getCompanies(ranked.map((row) => row.id)),
     query<OverlapTool & { company_id: string }>(`
       SELECT DISTINCT b.company_id, v.id::int AS id, ${V_NAME} AS name, ${V_SLUG}, v.domain, used.companies
-      FROM stack_edges a JOIN stack_edges b ON b.vendor_id = a.vendor_id JOIN vendors v ON v.id = a.vendor_id
-      JOIN (SELECT vendor_id, COUNT(DISTINCT company_id)::int AS companies FROM stack_edges WHERE vendor_id IN (SELECT vendor_id FROM stack_edges WHERE company_id = @companyId) GROUP BY 1) used ON used.vendor_id = v.id
-      WHERE a.company_id = @companyId AND b.company_id IN (${ids.sql}) AND v.stack_category IS NOT NULL ORDER BY used.companies, name`, { ...ids.params, companyId }),
+      FROM stack_edges b JOIN vendors v ON v.id = b.vendor_id
+      JOIN (SELECT vendor_id, COUNT(DISTINCT company_id)::int AS companies FROM stack_edges WHERE vendor_id IN (${own.sql}) GROUP BY 1) used ON used.vendor_id = v.id
+      WHERE b.company_id IN (${ids.sql}) AND v.stack_category IS NOT NULL ORDER BY used.companies, name`, { ...ids.params, ...own.params }),
   ]);
-  return { tools: own.total, companies: ranked.flatMap((row): OverlapCompany[] => {
+  return { tools: mine.total, companies: ranked.flatMap((row): OverlapCompany[] => {
     const company = companies.find((item) => item.id === row.id);
     return company ? [{ ...company, shared: row.shared, total: row.total,
       tools: tools.filter((tool) => Number(tool.company_id) === row.id).map(({ id, name, slug, domain }) => ({ id, name, slug, domain })) }] : [];

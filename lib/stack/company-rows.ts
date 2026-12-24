@@ -6,7 +6,7 @@ import type { EvidenceKind } from "./evidence-kinds";
 /** Rows in the page itself, and in each later request. */
 export const COMPANY_PAGE = 200;
 
-type RowEvidence = { kind: EvidenceKind; url: string | null; text: string | null };
+type RowEvidence = { kind: EvidenceKind; url: string | null; text: string | null; seenAt: string };
 export type CompanyRow = { id: number; name: string; slug: string | null; website: string | null; one_liner: string | null; tags: string[]; evidence: RowEvidence[] };
 export type CompanyQuery = { text: string; sector: string; list: string };
 export type CompanyRowsPage = { total: number; rows: CompanyRow[] };
@@ -21,7 +21,7 @@ export function strongestPerKind<T extends { kind: EvidenceKind }>(evidence: T[]
 export function companyRows(companies: Omit<CompanyRow, "tags">[], tags: Map<number, string[]>): CompanyRow[] {
   return companies.map(({ id, name, slug, website, one_liner, evidence }) => ({
     id, name, slug, website, one_liner, tags: tags.get(id) ?? [],
-    evidence: strongestPerKind(evidence).map(({ kind, url, text }) => ({ kind, url, text })),
+    evidence: strongestPerKind(evidence).map(({ kind, url, text, seenAt }) => ({ kind, url, text, seenAt })),
   }));
 }
 
