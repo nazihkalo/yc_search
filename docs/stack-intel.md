@@ -78,6 +78,8 @@ No model is used. Crawling honours robots.txt and the per-domain pacing in `lib/
 
 ## Deploying
 
+Service settings live in `.railway/railway.ts`; see [Railway configuration](railway.md).
+
 Two Railway services from this repo, both with `DATABASE_URL`:
 
 - **Site**: config `railway.stack-site.json` (`npm run stack:start`, health check `/api/health`).

@@ -244,7 +244,7 @@ npm run db:import:sqlite
 
 For the dedicated vendor worker, fixed-cohort pilot, and retry/refresh settings, see [Operate the vendor pipeline](docs/vendor-pipeline.md).
 
-This repo is configured for Railway via `Dockerfile` + `railway.json`.
+This repo is configured for Railway via `Dockerfile` + `.railway/railway.ts`. See [Railway configuration](docs/railway.md) before changing a service.
 
 Recommended Railway setup:
 
