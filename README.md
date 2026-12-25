@@ -173,7 +173,7 @@ This keeps scraping and embedding one-time unless company data/content changes.
 
 The daily sync scrapes and embeds at most `SYNC_SCRAPE_LIMIT` and `SYNC_EMBED_LIMIT` companies
 per run. To keep up with large imports, run the scrape worker instead
-(`npm run scrape:worker -- --continuous`, Railway config in `railway.scrape-worker.json`) and set
+(`npm run scrape:worker -- --continuous`, Railway config in `.railway/railway.ts`) and set
 `SCRAPE_DEDICATED_WORKER=1` on the sync service, which then leaves website scrapes and embeddings
 to the worker. Run one replica: the worker does not claim rows, so two would scrape the same
 companies. It takes companies never tried first, retries a failed site after 20 hours, embeds a

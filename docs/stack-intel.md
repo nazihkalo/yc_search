@@ -82,10 +82,10 @@ Service settings live in `.railway/railway.ts`; see [Railway configuration](rail
 
 Two Railway services from this repo, both with `DATABASE_URL`:
 
-- **Site**: config `railway.stack-site.json` (`npm run stack:start`, health check `/api/health`).
-- **Worker**: config `railway.stack-worker.json` (`npm run stack:worker -- --continuous --concurrency=8`). Scale by adding replicas or raising `--concurrency`; throughput is bounded by the per-site gap, not by worker count.
+- **Site** (`stack-site`): `npm run stack:start`. `/api/health` reports whether it is up; Railway is not set to check it.
+- **Worker** (`stack-worker`): `npm run stack:work`. Scale by adding replicas or raising `STACK_CONCURRENCY`; throughput is bounded by the per-site gap, not by worker count.
 
-On Railway the two services are deployed without a per-service start command: each sets `START_SCRIPT` (`stack:start` for the site, `stack:work` for the worker, with `STACK_CONCURRENCY` for its width) and the Dockerfile runs that npm script. The JSON configs above are the equivalent if a config file path is set on the service instead.
+On Railway the two services are deployed without a per-service start command: each sets `START_SCRIPT` (`stack:start` for the site, `stack:work` for the worker, with `STACK_CONCURRENCY` for its width) and the Dockerfile runs that npm script.
 
 No cron is needed: the worker schedules its own recurring jobs. The Dockerfile builds both Next apps. The worker logs a `stack_health` line every five minutes; alert on `failing` rising or `oldest_ready_seconds` growing past a day.
 

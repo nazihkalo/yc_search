@@ -24,7 +24,7 @@ Before expanding, review a sample of accepted relationships against their source
 ## Deploy a Railway worker
 
 1. Deploy the updated application and run `npm run db:migrate` before starting the new worker. The vendor tables are additive; existing vendor displays keep using the compatibility tables.
-2. Create a Railway service from the same repository and Dockerfile. Set the service's start command to the value recorded in `railway.vendor-worker.json`:
+2. Create a Railway service from the same repository and Dockerfile. Set the service's start command to the value recorded in `.railway/railway.ts`:
 
    ```bash
    /usr/bin/tini -- node_modules/.bin/tsx scripts/vendor-worker.ts --continuous --limit=25
