@@ -9,9 +9,10 @@ import { getCompany, getStackOverlap, resolveAddress } from "../../../../../lib/
 import { topicsForCategories } from "../../../../../lib/stack/topics";
 import { SITE_URL } from "../../../brand";
 import { getSwitches } from "../../../cached";
+import { AboutFacts } from "../../../components/about";
 import { Correction } from "../../../components/correction";
 import { SwitchList } from "../../../components/switch-list";
-import { JsonLd, breadcrumbData, faqData } from "../../../components/json-ld";
+import { JsonLd, breadcrumbData, faqData, organizationData } from "../../../components/json-ld";
 import { EvidenceLinks } from "../../../components/evidence";
 import { Logo } from "../../../components/logo";
 import { RoleSwitch } from "../../../components/role-switch";
@@ -55,11 +56,12 @@ export default async function CompanyPage({ params }: Props) {
     <>
       {company.faq.length ? <JsonLd data={faqData(company.faq)} /> : null}
       <JsonLd data={breadcrumbData([{ name: "Home", url: SITE_URL }, { name: company.name, url: SITE_URL + companyHref(company) }])} />
+      {host ? <JsonLd data={organizationData(company.name, host, company.about)} /> : null}
       <section className="intro entity">
         <Logo domain={host} size={48} />
         <div>
           <h1>What {company.name} uses</h1>
-          <p>{company.one_liner ? `${company.one_liner.replace(/\.$/, "")}. ` : ""}{host ? <a href={`https://${host}`} target="_blank" rel="noopener noreferrer">{host}</a> : null}</p>
+          {company.about.description ? <p>{company.about.description}</p> : null}
           {company.asVendor ? <RoleSwitch current="company" companyHref={companyHref(company)} vendorHref={vendorHref({ ...company.asVendor, name: company.name })} tools={company.stack.length} users={company.asVendor.companies} /> : null}
           {company.includes.length ? <p>Includes {company.includes.map((item) => item.name).join(", ")}, whose {company.includes.length > 1 ? "websites now lead" : "website now leads"} to {company.name}.</p> : null}
           <p>{company.summary}{company.stack.length ? ` ${ABSENCE_NOTE(company.name)}` : ""}</p>
@@ -67,6 +69,7 @@ export default async function CompanyPage({ params }: Props) {
         </div>
         <Link className="button" href={`/compare?c=${companyToken(company)}`}>Compare stack</Link>
       </section>
+      <AboutFacts host={host} about={company.about} />
       <div className="split">
         <section>
           <h2>{company.stack.length ? plural(company.stack.length, "tool") : "Stack"}</h2>

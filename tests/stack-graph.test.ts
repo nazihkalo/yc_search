@@ -222,6 +222,19 @@ dbTest("a company's own post becomes an edge once the company is indexed, and le
   assert.equal((await getCompany(1))!.stack.length, 0);
 });
 
+dbTest("company and tool pages show what the business says about itself", async () => {
+  const db = getDb();
+  await syncProviders();
+  await db.query(`INSERT INTO companies (id, name, website, source_kind, one_liner, founded_year_estimate, founded_year_estimate_source) VALUES (1, 'Ionic Security', 'https://twilio.com', 'yc', 'Data security', 2011, 'wikidata'), (2, 'Datadog', 'https://www.datadoghq.com/', 'yc', NULL, 2010, 'wikidata')`);
+  await db.query(`INSERT INTO company_site_profiles (company_id, description, location, linkedin_url, next_check_at) VALUES (2, 'See metrics in one place.', 'New York', 'https://www.linkedin.com/company/datadog', NOW())`);
+  const vendor = async (name: string) => getVendor(Number((await db.query("SELECT id FROM vendors WHERE canonical_name = $1", [name])).rows[0].id));
+  const datadog = (await getCompany(2))!.about;
+  assert.equal(datadog.description, "See metrics in one place.");
+  assert.deepEqual(datadog.facts, [{ label: "Founded", value: "2010" }, { label: "Location", value: "New York" }]);
+  assert.deepEqual((await vendor("Datadog"))!.about, datadog);
+  assert.equal((await vendor("Twilio"))!.about, null);
+});
+
 dbTest("every page gets a readable address that is never reused, and old addresses redirect", async () => {
   const db = getDb();
   await db.query(`INSERT INTO companies (id, name, website, source_kind) VALUES (1, 'Mercury', 'https://mercury.com', 'yc'), (2, 'Mercury', 'https://mercury.ai', 'yc'), (3, 'Lonely', 'https://lonely.dev', 'yc')`);

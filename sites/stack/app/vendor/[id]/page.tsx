@@ -8,6 +8,7 @@ import { one, type Params } from "../../../../../lib/stack/finder";
 import { pickPairs } from "../../../../../lib/stack/pairing";
 import { categoryById, getCompanyTags, getPairing, getVendor, getVendorHistory, resolveAddress } from "../../../../../lib/stack/queries";
 import { getCatalog, getPairingBase, getSwitches } from "../../../cached";
+import { AboutFacts } from "../../../components/about";
 import { CompanyFilter } from "../../../components/company-filter";
 import { Correction } from "../../../components/correction";
 import { HistoryChart } from "../../../components/history-chart";
@@ -64,12 +65,14 @@ export default async function VendorPage({ params, searchParams }: Props) {
         <Logo domain={vendor.domain} size={48} />
         <div>
           <h1>Who uses {vendor.name}</h1>
+          {vendor.about?.description ? <p>{vendor.about.description}</p> : null}
           <p>{plural(vendor.companies.length, "company", "companies")} with public evidence.
             {category ? <> See all <Link href={`/category/${category.id}`}>{category.label.toLowerCase()}</Link>.</> : null}</p>
           {rivals.length ? <p className="sectors">{rivals.map((other) => <Link key={other.id} href={versusHref([vendor, other])}>{vendor.name} vs {other.name}</Link>)}</p> : null}
           {vendor.asCompany ? <RoleSwitch current="vendor" companyHref={companyHref(vendor.asCompany)} vendorHref={vendorHref(vendor)} tools={vendor.asCompany.tools} users={vendor.companies.length} /> : null}
         </div>
       </section>
+      <AboutFacts host={vendor.domain} about={vendor.about} />
       {showHistory ? <HistoryChart years={history} vendor={vendor.name} /> : null}
       {pairs ? (
         <section className="pairs" id="paired">

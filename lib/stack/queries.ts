@@ -2,6 +2,7 @@ import { query as rawQuery, queryOne as rawQueryOne } from "../db";
 import { looksLikePageCode } from "../page-code";
 import { ensureSlugTable } from "./slugs";
 import { companyRows } from "./company-rows";
+import { ABOUT_COLUMNS, ABOUT_JOINS, MAKERS_SQL, aboutOf, makerOf, type AboutRow } from "./about";
 import type { EvidenceKind } from "./evidence-kinds";
 import { PROVIDERS, STACK_CATEGORIES, type StackCategory } from "./providers";
 import { COMPANY_SOURCES } from "./portfolios";
@@ -112,7 +113,7 @@ export async function getVendor(requested: number) {
     SELECT v.id, ${V_NAME} AS name, ${V_SLUG}, v.domain, v.stack_category AS category, r.checked_at
     FROM vendors v LEFT JOIN stack_provider_runs r ON r.vendor_id = v.id WHERE v.id = @id`, { id });
   if (!vendor) return null;
-  const [companies, paired, unlinked, asCompany] = await Promise.all([
+  const [companies, paired, unlinked, asCompany, makers] = await Promise.all([
     vendorCompanies(id),
     // Shared companies, not similarity: both counts are shown so the reader can judge.
     query<{ id: string; name: string; slug: string | null; domain: string | null; category: StackCategory; companies: number }>(`
@@ -125,8 +126,10 @@ export async function getVendor(requested: number) {
     // The same business as a customer: a company at this vendor's domain with a stack of its own.
     vendor.domain ? queryOne<CompanyRef & { tools: number }>(`SELECT c.id, c.name, ${C_SLUG}, c.website, COUNT(DISTINCT e.vendor_id)::int AS tools FROM companies c JOIN stack_edges e ON e.company_id = c.id
       WHERE ${HOST_OF("c.website")} = ANY(string_to_array(@domains, ',')) GROUP BY c.id ORDER BY tools DESC, c.id LIMIT 1`, { domains: sameBusinessDomains(vendor.domain).join(",") }) : null,
+    vendor.domain ? query<AboutRow>(MAKERS_SQL, { domains: sameBusinessDomains(vendor.domain).join(",") }) : [],
   ]);
-  return { ...vendor, id, companies, paired: paired.map((row) => ({ ...row, id: Number(row.id) })), unlinked, asCompany };
+  const maker = makerOf(vendor.name, makers);
+  return { ...vendor, id, about: maker ? aboutOf(maker) : null, companies, paired: paired.map((row) => ({ ...row, id: Number(row.id) })), unlinked, asCompany };
 }
 
 export function groupEvidence<T extends { id: number; kind: EvidenceKind; confidence: string; evidence_url: string | null; evidence_text: string | null; last_seen_at: Date }>(rows: T[]) {
@@ -147,8 +150,8 @@ export async function getStack(companyId: number) {
 }
 
 export async function getCompany(id: number) {
-  const company = await queryOne<CompanyRef & { one_liner: string | null; all_locations: string | null; batch: string | null; team_size: number | null }>(
-    `SELECT c.id, c.name, ${C_SLUG}, c.website, COALESCE(NULLIF(c.one_liner, ''), split_part(p.description, ' | ', 1)) AS one_liner, c.all_locations, c.batch, c.team_size FROM companies c LEFT JOIN stack_company_profiles p ON p.company_id = c.id WHERE c.id = @id`, { id });
+  const company = await queryOne<CompanyRef & { batch: string | null } & AboutRow>(
+    `SELECT c.id, c.name, ${C_SLUG}, c.website, c.batch, ${ABOUT_COLUMNS} FROM companies c ${ABOUT_JOINS} WHERE c.id = @id`, { id });
   if (!company) return null;
   const [stack, sectorRows, lists, asVendor, similar, includes] = await Promise.all([
     getStack(id),
@@ -166,7 +169,7 @@ export async function getCompany(id: number) {
   // Tool sectors first: "sells vector databases" says more than "AI".
   const sectors = sectorRows.map((row) => ({ id: row.sector, label: sectorLabel(row.sector) })).filter((row): row is { id: string; label: string } => Boolean(row.label))
     .sort((a, b) => Number(b.id.startsWith("tool:")) - Number(a.id.startsWith("tool:")) || SECTORS.findIndex((x) => x.id === a.id) - SECTORS.findIndex((x) => x.id === b.id));
-  return { ...company, stack, sectors, lists, asVendor, similar, includes };
+  return { id: company.id, name: company.name, slug: company.slug, website: company.website, batch: company.batch, about: aboutOf(company), stack, sectors, lists, asVendor, similar, includes };
 }
 
 export async function getMostDocumented(cohort: string, limit: number) {
