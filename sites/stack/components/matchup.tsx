@@ -13,9 +13,9 @@ export function Matchup({ tools, label }: { tools: [Side, Side]; label?: string 
     <Link className="matchup" href={versusHref(inOrder(tools))}>
       <span className="job"><JobIcon category={a.category} />{label ?? slotFor(a.category)?.label}</span>
       <span className="sides">
-        <span><Logo domain={a.domain} size={36} /><strong className="name">{a.name}</strong></span>
+        <span><Logo domain={a.domain} tool={a.name} size={36} /><strong className="name">{a.name}</strong></span>
         <i aria-hidden="true">vs</i><span className="sr"> vs </span>
-        <span><Logo domain={b.domain} size={36} /><strong className="name">{b.name}</strong></span>
+        <span><Logo domain={b.domain} tool={b.name} size={36} /><strong className="name">{b.name}</strong></span>
       </span>
       <Split tools={tools} />
     </Link>

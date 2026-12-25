@@ -23,7 +23,7 @@ export function GapList({ title, rows, max, young, old }: { title: string; rows:
           const [low, high] = youngLow ? [row.youngShare, row.oldShare] : [row.oldShare, row.youngShare];
           return (
             <li key={row.id} title={`${row.young.toLocaleString("en-US")} of ${young.toLocaleString("en-US")} young companies, ${row.old.toLocaleString("en-US")} of ${old.toLocaleString("en-US")} older companies`}>
-              <Link href={vendorHref(row)}><Logo domain={row.domain} /><span className="name">{row.name}</span></Link>
+              <Link href={vendorHref(row)}><Logo domain={row.domain} tool={row.name} /><span className="name">{row.name}</span></Link>
               <div className="gap-track" style={{ backgroundSize: `${100 / (max * 10)}% 100%` }}>
                 <span className="gap-link" style={{ left: at(low), width: at(high - low) }} />
                 <span className={`gap-dot ${youngLow ? "young" : "old"}`} style={{ left: at(low) }}><b className="before"><span className="sr">{youngLow ? "Young" : "Older"} companies: </span>{percent(low)}</b></span>

@@ -29,7 +29,7 @@ export function CompanyFeed({ tabs }: { tabs: { id: string; label: string; rows:
               <Logo domain={hostOf(row.website)} size={32} />
               <span className="feed-who"><span className="name">{row.name}</span><span className="feed-note">{row.note}</span></span>
               <span className="feed-tools" aria-hidden="true">
-                {row.tools.map((tool) => <span key={tool.domain} title={tool.name}><Logo domain={tool.domain} size={22} /></span>)}
+                {row.tools.map((tool) => <span key={tool.domain} title={tool.name}><Logo domain={tool.domain} tool={tool.name} size={22} /></span>)}
                 {row.vendors > row.tools.length ? <span className="feed-more">+{row.vendors - row.tools.length}</span> : null}
               </span>
               <span className="count"><strong>{row.vendors}</strong> {plural(row.vendors, "tool").replace(/^[\d,]+ /, "")}</span>

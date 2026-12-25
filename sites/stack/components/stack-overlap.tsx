@@ -21,7 +21,7 @@ export function StackOverlap({ company, tools, rows }: { company: { id: number; 
             <span className="count"><strong>{other.shared}</strong> of {tools} shared</span>
           </span>
           <span className="overlap-tools">
-            {other.tools.slice(0, NAMED).map((tool) => <Link key={tool.id} href={vendorHref(tool)}><Logo domain={tool.domain} size={16} />{tool.name}</Link>)}
+            {other.tools.slice(0, NAMED).map((tool) => <Link key={tool.id} href={vendorHref(tool)}><Logo domain={tool.domain} tool={tool.name} size={16} />{tool.name}</Link>)}
             {other.tools.length > NAMED ? <span className="more">+{other.tools.length - NAMED}</span> : null}
           </span>
           <Link className="overlap-compare" href={`/compare?c=${companyToken(company)}&c=${companyToken(other)}`} aria-label={`Compare ${company.name} with ${other.name}`}>Compare</Link>

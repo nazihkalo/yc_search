@@ -49,7 +49,7 @@ export function ToolBoard({ jobs, picked, max, page, extra = "", children }: { j
             <li key={tool.id} className={tool.without ? "without" : undefined}>
               {page === "/find" ? <button type="button" className="flip" aria-pressed={!tool.without} onClick={() => go(latest.current.map((item) => item.id === tool.id ? { ...item, without: !item.without } : item))} title="Switch between using and not using">
                 {tool.without ? <Minus size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}{tool.without ? "not using" : "using"}</button> : null}
-              <Logo domain={tool.domain} /><span>{tool.name}</span>
+              <Logo domain={tool.domain} tool={tool.name} /><span>{tool.name}</span>
               <button type="button" onClick={() => toggle(tool, "tray")} aria-label={`Remove ${tool.name}`}><X size={15} aria-hidden="true" /></button>
             </li>
           ))}</ul>
@@ -64,7 +64,7 @@ export function ToolBoard({ jobs, picked, max, page, extra = "", children }: { j
             <h2 className="job"><JobIcon category={job.category} />{job.label}</h2>
             <div>{job.tools.map((tool) => (
               <button key={tool.id} type="button" aria-pressed={has(tool.id)} disabled={full && !has(tool.id)} onClick={() => toggle(tool, "board")}>
-                <Logo domain={tool.domain} size={24} /><span>{tool.name}</span>{has(tool.id) ? <Check size={15} strokeWidth={2.5} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}
+                <Logo domain={tool.domain} tool={tool.name} size={24} /><span>{tool.name}</span>{has(tool.id) ? <Check size={15} strokeWidth={2.5} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}
               </button>
             ))}</div>
           </section>

@@ -40,7 +40,7 @@ main { padding: 0 var(--gutter) 72px; max-width: 1440px; margin: 0 auto; min-hei
 .intro { padding: clamp(28px, 5vw, 60px) 0 24px; } .intro p { margin-top: 12px; max-width: 62ch; color: var(--soft); font-size: 17px; }
 .entity { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; } .entity > div { flex: 1 1 260px; } .entity p { margin-top: 6px; }
 .button { display: inline-block; font: inherit; font-weight: 600; color: var(--paper); background: var(--ink); border: 0; border-radius: 3px; padding: 10px 16px; text-decoration: none; cursor: pointer; } .intro > .button { margin-top: 16px; } .entity > .button { margin-top: 0; }
-.logo { flex: none; display: inline-grid; place-items: center; border-radius: 3px; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px var(--rule); } .logo img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.logo { flex: none; display: inline-grid; place-items: center; border-radius: 3px; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px var(--rule); } .logo img { display: block; width: 100%; height: 100%; object-fit: contain; } .logo b { color: #5c645e; font-weight: 700; line-height: 1; }
 
 .sectors { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; } .sectors a { font-size: 13px; padding: 3px 9px; border-radius: 3px; background: var(--wash); text-decoration: none; } .sectors a:hover { box-shadow: inset 0 0 0 1px var(--soft); }
 

@@ -50,7 +50,7 @@ export default async function VendorPage({ params, searchParams }: Props) {
   const beside = vendor.paired.length ? (
     <ol className="paired">
       {vendor.paired.slice(0, pairs ? 8 : 12).map((other) => (
-        <li key={other.id}><Link href={vendorHref(other)}><Logo domain={other.domain} /><span className="name">{other.name}</span><span className="count">{other.companies} of {vendor.companies.length}</span></Link></li>
+        <li key={other.id}><Link href={vendorHref(other)}><Logo domain={other.domain} tool={other.name} /><span className="name">{other.name}</span><span className="count">{other.companies} of {vendor.companies.length}</span></Link></li>
       ))}
     </ol>
   ) : null;
@@ -62,7 +62,7 @@ export default async function VendorPage({ params, searchParams }: Props) {
       <JsonLd data={breadcrumbData([{ name: "Home", url: SITE_URL }, ...(category ? [{ name: category.label, url: `${SITE_URL}/category/${category.id}` }] : []), { name: `Who uses ${vendor.name}`, url: SITE_URL + vendorHref(vendor) }])} />
       {vendor.companies.length ? <JsonLd data={itemListData(`Companies using ${vendor.name}`, vendor.companies.slice(0, 50).map((company) => ({ name: company.name, url: SITE_URL + companyHref(company) })))} /> : null}
       <section className="intro entity">
-        <Logo domain={vendor.domain} size={48} />
+        <Logo domain={vendor.domain} tool={vendor.name} size={48} />
         <div>
           <h1>Who uses {vendor.name}</h1>
           {vendor.about?.description ? <p>{vendor.about.description}</p> : null}

@@ -29,7 +29,7 @@ export function StackBoard({ stack, group }: { stack: StackSlot[]; group: Group 
                 <Link href={jobHref(row.category, group)}>
                   <JobIcon category={row.category} size={20} />
                   <span className="what"><strong>{row.label}</strong><small>{plural(row.known, "tool")} · {plural(row.companies, "company", "companies")}</small></span>
-                  <span className="logos">{row.tools.slice(0, LOGOS).map((tool) => <span key={tool.id} title={`${tool.name}: ${plural(tool.companies, "company", "companies")}`}><Logo domain={tool.domain} size={24} /><span className="sr">{tool.name} </span></span>)}</span>
+                  <span className="logos">{row.tools.slice(0, LOGOS).map((tool) => <span key={tool.id} title={`${tool.name}: ${plural(tool.companies, "company", "companies")}`}><Logo domain={tool.domain} tool={tool.name} size={24} /><span className="sr">{tool.name} </span></span>)}</span>
                 </Link>
               </li>
             ))}</ul>

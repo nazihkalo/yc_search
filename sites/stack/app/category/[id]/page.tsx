@@ -37,7 +37,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     const shown = examples.get(vendor.id) ?? [];
     return (
       <li key={vendor.id}>
-        <Link className="vendor" href={vendorHref(vendor)}><Logo domain={vendor.domain} size={28} /><span>{vendor.name}</span></Link>
+        <Link className="vendor" href={vendorHref(vendor)}><Logo domain={vendor.domain} tool={vendor.name} size={28} /><span>{vendor.name}</span></Link>
         <div className="measure"><span className="bar" style={{ width: `${(vendor.companies / vendors[0].companies) * 100}%` }} aria-hidden="true" /><strong>{plural(vendor.companies, "company", "companies")}</strong></div>
         <p>{shown.map((company, index) => <span key={company.id}>{index ? ", " : ""}<Link href={companyHref(company)}>{company.name}</Link></span>)}
           {vendor.companies > shown.length ? <> and <Link href={vendorHref(vendor)}>{vendor.companies - shown.length} more</Link></> : null}</p>

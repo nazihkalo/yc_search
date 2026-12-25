@@ -82,7 +82,7 @@ export default async function CompanyTopicPage({ params }: Props) {
               const seen = lastSeen(tool);
               return (
                 <li key={tool.id}>
-                  <h3><Link href={vendorHref(tool)}><Logo domain={tool.domain} size={24} />{tool.name}</Link>{category ? <Link className="tag" href={`/category/${category.id}`}>{category.label}</Link> : null}</h3>
+                  <h3><Link href={vendorHref(tool)}><Logo domain={tool.domain} tool={tool.name} size={24} />{tool.name}</Link>{category ? <Link className="tag" href={`/category/${category.id}`}>{category.label}</Link> : null}</h3>
                   <p>{evidenceSentence(company.name, tool)}{seen ? ` Last confirmed ${seen}.` : ""}</p>
                   <p>{reachSentence(tool.name, reach.get(tool.id), total, category?.label ?? null)}</p>
                   <EvidenceLinks evidence={tool.evidence} />
@@ -96,7 +96,7 @@ export default async function CompanyTopicPage({ params }: Props) {
             <>
               <h2>Other options in use</h2>
               <ol className="paired">{alternatives.map((vendor) => (
-                <li key={vendor.id}><Link href={vendorHref(vendor)}><Logo domain={vendor.domain} /><span className="name">{vendor.name}</span><span className="count">{plural(vendor.companies, "company", "companies")}</span></Link></li>
+                <li key={vendor.id}><Link href={vendorHref(vendor)}><Logo domain={vendor.domain} tool={vendor.name} /><span className="name">{vendor.name}</span><span className="count">{plural(vendor.companies, "company", "companies")}</span></Link></li>
               ))}</ol>
             </>
           ) : null}

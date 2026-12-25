@@ -72,7 +72,7 @@ export default async function MyStackPage({ searchParams }: Props) {
                 <li key={company.id}><Link href={companyHref(company)}>
                   <Logo domain={hostOf(company.website)} size={32} />
                   <span><strong className="name">{company.name}</strong><small>{company.shared} of its {plural(company.total, "tool")} match</small></span>
-                  <span className="shared-tools" aria-hidden="true">{company.tools.slice(0, 5).map((tool) => <Logo key={tool.id} domain={tool.domain} size={20} />)}</span>
+                  <span className="shared-tools" aria-hidden="true">{company.tools.slice(0, 5).map((tool) => <Logo key={tool.id} domain={tool.domain} tool={tool.name} size={20} />)}</span>
                 </Link></li>
               ))}</ol>
             </section>
@@ -83,7 +83,7 @@ export default async function MyStackPage({ searchParams }: Props) {
               <h2>They also run</h2>
               <ul className="also">{suggestions.map((tool) => {
                 const rival = tools.find((item) => item.category === tool.category);
-                return <li key={tool.id}><Link href={vendorHref(tool)}><Logo domain={tool.domain} size={28} /><span><strong className="name">{tool.name}</strong><small>{slotFor(tool.category)?.label ?? categoryById(tool.category)?.label} · {tool.companies} of {overlap.companies.length}</small></span></Link>
+                return <li key={tool.id}><Link href={vendorHref(tool)}><Logo domain={tool.domain} tool={tool.name} size={28} /><span><strong className="name">{tool.name}</strong><small>{slotFor(tool.category)?.label ?? categoryById(tool.category)?.label} · {tool.companies} of {overlap.companies.length}</small></span></Link>
                   {rival ? <Link className="soft" href={versusHref(inOrder([rival, tool]))}>vs {rival.name}</Link> : null}</li>;
               })}</ul>
             </section>

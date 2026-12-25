@@ -81,7 +81,7 @@ export default async function CompanyPage({ params }: Props) {
                   {section.tools.map((tool, index) => (
                     <tr key={tool.id}>
                       {index === 0 ? <td rowSpan={section.tools.length}>{section.id === "other" ? section.label : <Link href={`/category/${section.id}`}>{section.label}</Link>}</td> : null}
-                      <th scope="row"><Link href={vendorHref(tool)}><Logo domain={tool.domain} />{tool.name}</Link></th>
+                      <th scope="row"><Link href={vendorHref(tool)}><Logo domain={tool.domain} tool={tool.name} />{tool.name}</Link></th>
                       <td><EvidenceLinks evidence={tool.evidence} /></td>
                     </tr>
                   ))}

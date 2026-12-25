@@ -116,7 +116,7 @@ export function Command({ categories, sectors }: { categories: { id: string; lab
             {items.map((item, index) => [
               index === 0 || items[index - 1].kind !== item.kind ? <li key={`h${item.kind}`} role="presentation" className="heading">{HEADING[item.kind]}</li> : null,
               <li key={item.key} id={`${listId}-${index}`} role="option" aria-selected={index === at} onMouseMove={() => setActive(index)} onClick={() => go(item)}>
-                {item.kind === "vendor" || item.kind === "company" ? <Logo domain={item.domain ?? null} /> : <span className="glyph" aria-hidden="true">{item.kind === "answer" ? "→" : item.kind === "category" ? "#" : "◆"}</span>}
+                {item.kind === "vendor" || item.kind === "company" ? <Logo domain={item.domain ?? null} tool={item.kind === "vendor" ? item.label : undefined} /> : <span className="glyph" aria-hidden="true">{item.kind === "answer" ? "→" : item.kind === "category" ? "#" : "◆"}</span>}
                 <span className="name">{item.label}</span>
                 <small>{item.meta}</small>
               </li>,

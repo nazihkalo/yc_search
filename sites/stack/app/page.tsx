@@ -56,7 +56,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
             <li key={vendor.id}>
               <Link href={vendorHref(vendor)}>
                 <span className="bar" style={{ width: `${(vendor.companies / rows[0].companies) * 100}%` }} aria-hidden="true" />
-                <Logo domain={vendor.domain} /><span className="name">{vendor.name}</span>
+                <Logo domain={vendor.domain} tool={vendor.name} /><span className="name">{vendor.name}</span>
                 <span className="count">{vendor.companies.toLocaleString("en-US")}</span>
               </Link>
             </li>
@@ -143,7 +143,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
       {apart.length ? (
         <section className="apart" aria-label={`What sets ${who} apart`}>
           <h2>What sets them apart</h2>
-          <ul>{apart.map((tool) => <li key={tool.id}><Link href={vendorHref(tool)}><Logo domain={tool.domain} size={28} /><span><strong>{tool.name}</strong><small>{tool.lift.toFixed(1)}× as common</small></span></Link></li>)}</ul>
+          <ul>{apart.map((tool) => <li key={tool.id}><Link href={vendorHref(tool)}><Logo domain={tool.domain} tool={tool.name} size={28} /><span><strong>{tool.name}</strong><small>{tool.lift.toFixed(1)}× as common</small></span></Link></li>)}</ul>
         </section>
       ) : null}
       {stack.length ? <StackBoard stack={stack} group={group} /> : <p className="empty">Too little is known about this group. Pick a wider one.</p>}
