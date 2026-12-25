@@ -26,7 +26,7 @@ async function main() {
   let stopping = false;
   const stop = new AbortController();
   // On a deploy Railway sends SIGTERM and waits the service's Draining time (210 s, set in
-  // the service's Teardown settings; railway.json's drainingSeconds is not applied) before
+  // the service's Teardown settings and .railway/railway.ts) before
   // killing the container. Claim nothing new and let companies in progress finish (each is
   // capped at VENDOR_COMPANY_TIMEOUT_MS), so their leases are not left to expire. The start
   // command must run tsx directly under tini: npm exits on SIGTERM without waiting for this

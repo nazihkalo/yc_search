@@ -1,8 +1,10 @@
 # Railway configuration
 
-`.railway/railway.ts` describes the whole Railway project: services, builders, start commands, cron schedules, replicas, domains, the database and its volume. It replaces `railway.json`, which Railway stops reading on 2027-01-01.
+`.railway/railway.ts` describes the whole Railway project: services, builders, start commands, cron schedules, replicas, domains, the database and its volume. No service reads `railway.json` any more.
 
-Five services (`yc_search`, `sync-worker`, `scrape-worker`, `stack-site`, `stack-worker`) are set to Railway's default builder and use the Dockerfile only because the root `railway.json` says so. The new file sets the Dockerfile builder on the services themselves. Apply it before the deadline.
+Every service built from this repository uses the root `Dockerfile`, which Railway detects by its name and location. Do not rename or move it.
+
+Services without a start command in the file (`scrape-worker`, `stack-site`, `stack-worker`) set a `START_SCRIPT` variable, and the Dockerfile runs that npm script.
 
 ## Change a setting
 
@@ -21,12 +23,6 @@ railway config apply            # changes production
 
 `stack-site` and `stack-worker` are not linked to the repository. Deploying new code to them still needs `railway up`.
 
-## Finish the move from railway.json
+## Known quirk: builder changes that never clear
 
-1. Run `railway config plan --verbose`. Expect five changes, each setting `build.builder` to `DOCKERFILE`, and nothing to add or destroy.
-2. Run `railway config apply`. The values match what `railway.json` already enforces, so builds should not change.
-3. Run the plan again. It should report no changes.
-4. Run `railway config migrate status`, and `railway config migrate cutover` if it still lists services.
-5. In a separate pull request, delete `railway.json` and the `railway.<service>.json` files, which Railway never read. Check that the merge builds every service with the Dockerfile.
-
-Do not delete `railway.json` before step 2: the five services would lose the setting that selects the Dockerfile.
+`railway config plan` keeps listing five changes that set `build.builder` to `DOCKERFILE`, on `yc_search`, `sync-worker`, `scrape-worker`, `stack-site` and `stack-worker`. Applying them reports success, but Railway does not save the value (seen 2026-12-25 with CLI 5.90.8). They are harmless, because the Dockerfile is detected anyway. Do not run `apply` only to clear them: each run redeploys all five services.

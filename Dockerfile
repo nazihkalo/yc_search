@@ -51,7 +51,7 @@ EXPOSE 3000
 # Node does not reap orphaned grandchildren. Without an init, every killed
 # Chromium/Playwright process stays a zombie until the container hits its PID
 # limit and new browsers cannot start. Railway runs a service's startCommand as
-# PID 1 and bypasses ENTRYPOINT, so railway.*.json start commands must also
+# PID 1 and bypasses ENTRYPOINT, so start commands set there must also
 # begin with /usr/bin/tini -- (this ENTRYPOINT covers plain `docker run`).
 ENTRYPOINT ["/usr/bin/tini", "--"]
 
