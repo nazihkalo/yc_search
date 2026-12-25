@@ -319,3 +319,7 @@ nav.quick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; } nav
   .headline { grid-template-columns: minmax(0, 1fr); } .stats { grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 12px; } .stats dd { font-size: 26px; } .stats dt { font-size: 13px; } .board { columns: 1; } .board .logos > span:nth-child(5) { display: none; }
   .picks > li { grid-template-columns: minmax(0, 1fr); } .tray { top: 156px; } .tray ul { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .tray li { white-space: nowrap; } .tray { flex-wrap: nowrap; } .workbench .to-results { white-space: nowrap; }
 }
+
+/* Company and tool pages: the business in brief, between the intro and the evidence. */
+.about { display: flex; flex-wrap: wrap; gap: 14px 40px; margin: 0; padding: 0 0 26px; } .about > div { min-width: 0; max-width: 100%; } .about dt { font-size: 13px; color: var(--soft); }
+.about dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; } .about-links { display: flex; flex-wrap: wrap; gap: 4px 14px; }
