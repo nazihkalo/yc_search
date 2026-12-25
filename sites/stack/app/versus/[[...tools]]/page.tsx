@@ -72,9 +72,9 @@ export default async function VersusPage({ params }: Props) {
       {tools.length > 1 ? (
         <section className="opening faceoff">
           <h1 className="sr">{tools.map((tool) => tool.name).join(" vs ")}</h1>
-          <div className="corners" aria-hidden="true">{tools.map((tool, index) => <Fragment key={tool.id}>{index ? <i>vs</i> : null}<span><Logo domain={tool.domain} size={tools.length > 2 ? 48 : 72} /><strong>{tool.name}</strong></span></Fragment>)}</div>
+          <div className="corners" aria-hidden="true">{tools.map((tool, index) => <Fragment key={tool.id}>{index ? <i>vs</i> : null}<span><Logo domain={tool.domain} tool={tool.name} size={tools.length > 2 ? 48 : 72} /><strong>{tool.name}</strong></span></Fragment>)}</div>
           {tools.length === 2 ? <Split tools={[profiles[0], profiles[1]]} /> : null}
-          {said.length ? <ul className="verdicts">{said.map((line) => <li key={line.kind}>{line.tool ? <Logo domain={name(line.tool).domain} size={24} /> : <Equal size={24} strokeWidth={1.75} aria-hidden="true" />}{line.text}</li>)}</ul> : null}
+          {said.length ? <ul className="verdicts">{said.map((line) => <li key={line.kind}>{line.tool ? <Logo domain={name(line.tool).domain} tool={name(line.tool).name} size={24} /> : <Equal size={24} strokeWidth={1.75} aria-hidden="true" />}{line.text}</li>)}</ul> : null}
         </section>
       ) : (
         <section className="opening"><h1>{tools.length ? `${tools[0].name} or…` : "This or that?"}</h1><p>{tools.length ? "Pick what to put it against." : "Pick a matchup to see who uses each and how they differ."}</p>{tools.length ? null : <CompareTabs current="tools" />}</section>
@@ -83,7 +83,7 @@ export default async function VersusPage({ params }: Props) {
       {matchups.length ? <div className="matchups">{matchups.map((pair) => <Matchup key={pair[0].id} tools={pair} />)}</div> : null}
       {tools.length < MAX ? (
         <div className="add-tool">
-          {tools.length > 1 && rivals.length ? <><span>Add</span>{rivals.map((tool) => <Link key={tool.id} href={versusHref([...tools, tool])}><Logo domain={tool.domain} size={20} />{tool.name}</Link>)}</> : null}
+          {tools.length > 1 && rivals.length ? <><span>Add</span>{rivals.map((tool) => <Link key={tool.id} href={versusHref([...tools, tool])}><Logo domain={tool.domain} tool={tool.name} size={20} />{tool.name}</Link>)}</> : null}
           <VersusPicker selected={tools.map(vendorToken)} />
         </div>
       ) : null}
@@ -91,7 +91,7 @@ export default async function VersusPage({ params }: Props) {
         <div className="scroll" role="region" aria-label="Tool comparison" tabIndex={0}>
           <table className={`ledger compare versus${tools.length < 3 ? " fits" : ""}`}>
             <thead><tr><th scope="col"><span className="skip-label">Measure</span></th>{tools.map((tool) => (
-              <th scope="col" key={tool.id}><Link href={vendorHref(tool)}><Logo domain={tool.domain} />{tool.name}</Link>
+              <th scope="col" key={tool.id}><Link href={vendorHref(tool)}><Logo domain={tool.domain} tool={tool.name} />{tool.name}</Link>
                 <Link className="remove" href={versusHref(tools.filter((other) => other.id !== tool.id))} aria-label={`Remove ${tool.name}`}>Remove</Link></th>
             ))}</tr></thead>
             <tbody>

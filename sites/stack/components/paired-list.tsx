@@ -24,7 +24,7 @@ export function PairedList({ vendor, rows, customers, companies, max, step }: { 
       <ol>
         {rows.map((row) => (
           <li key={row.id} title={`${count(row.shared)} of ${count(customers)} ${vendor} customers, ${count(row.total)} of ${count(companies)} companies overall`}>
-            <Link href={vendorHref(row)}><Logo domain={row.domain} /><span className="name">{row.name}</span></Link>
+            <Link href={vendorHref(row)}><Logo domain={row.domain} tool={row.name} /><span className="name">{row.name}</span></Link>
             <div className="gap-track" style={{ backgroundSize: `${(step / max) * 100}% 100%` }}>
               <span className="gap-link" style={{ left: at(row.baseline), width: at(row.share - row.baseline) }} />
               <span className="gap-dot all" style={{ left: at(row.baseline) }}><b className="before"><span className="sr">All companies: </span>{percent(row.baseline)}</b></span>

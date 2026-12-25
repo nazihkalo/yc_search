@@ -30,7 +30,7 @@ export default async function SwitchesPage({ searchParams }: { searchParams: Pro
   return (
     <>
       <section className="opening"><h1>Who switched</h1><p>Companies whose published vendor list dropped one tool and added another for the same job. A list doesn’t say why, so check the archived pages. <Link href="/method">How switches are found</Link></p></section>
-      {gained.length || lost.length ? <div className="tides">{([["Added most", gained], ["Dropped most", lost]] as const).map(([title, list]) => list.length ? <section key={title}><h2>{title}</h2><ul>{list.map(({ tool, count }) => <li key={tool.id}><Link href={vendorHref(tool)}><Logo domain={tool.domain} size={32} /><span className="name">{tool.name}</span><b>{count}×</b></Link></li>)}</ul></section> : null)}</div> : null}
+      {gained.length || lost.length ? <div className="tides">{([["Added most", gained], ["Dropped most", lost]] as const).map(([title, list]) => list.length ? <section key={title}><h2>{title}</h2><ul>{list.map(({ tool, count }) => <li key={tool.id}><Link href={vendorHref(tool)}><Logo domain={tool.domain} tool={tool.name} size={32} /><span className="name">{tool.name}</span><b>{count}×</b></Link></li>)}</ul></section> : null)}</div> : null}
       {counts.size > 1 ? (
         <nav className="peers" aria-label="Categories">
           <Link href="/switches" aria-current={category ? undefined : "true"}>All <span>{all.length.toLocaleString("en-US")}</span></Link>

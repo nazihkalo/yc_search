@@ -74,7 +74,7 @@ export function SearchBox({ compareWith, onTool, label }: { compareWith?: string
           <li key={hit.type === "link" ? hit.href : `${hit.type}${hit.id}`} id={`${listId}-${index}`} role="option" aria-selected={index === active}
             onMouseMove={() => setActive(index)} onMouseDown={(event) => { event.preventDefault(); go(hit); }}>
             {hit.type === "link" ? <><span className="glyph" aria-hidden="true">→</span><span>{hit.label}</span><small>{hit.meta}</small></> : <>
-              <Logo domain={hit.type === "vendor" ? hit.domain : hostOf(hit.domain)} />
+              <Logo domain={hit.type === "vendor" ? hit.domain : hostOf(hit.domain)} tool={hit.type === "vendor" ? hit.name : undefined} />
               <span>{hit.name}</span>
               <small>{hit.type === "vendor" ? `used by ${hit.count.toLocaleString("en-US")}` : plural(hit.count, "tool")}</small>
             </>}

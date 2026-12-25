@@ -53,7 +53,7 @@ export default async function JobPage({ searchParams }: Props) {
             const lift = before ? share / before : 0;
             return (
               <li key={tool.id} className={index === 0 ? "first" : undefined}>
-                <Link className="vendor" href={vendorHref(tool)}><Logo domain={tool.domain} size={index ? 32 : 48} /><span className="name">{tool.name}</span></Link>
+                <Link className="vendor" href={vendorHref(tool)}><Logo domain={tool.domain} tool={tool.name} size={index ? 32 : 48} /><span className="name">{tool.name}</span></Link>
                 <div><span className="meter" aria-hidden="true"><span style={{ width: percent(tool.companies, result.companies) }} /></span>
                   <span className="reading"><strong>{percent(tool.companies, result.companies)}</strong> {plural(tool.companies, "company", "companies")}{tool.companies >= 5 && lift >= 1.4 ? <em>{lift.toFixed(1)}× the usual</em> : null}</span></div>
                 <ul className="faces" aria-label={`Companies using ${tool.name}`}>
