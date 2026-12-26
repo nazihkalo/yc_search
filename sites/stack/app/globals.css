@@ -345,3 +345,15 @@ nav.quick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; } nav
 @media (max-width: 860px) { .costs li { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) { .questions { padding: 4px 14px; } .question { grid-template-columns: minmax(0, 1fr); } .question > p { padding-top: 0; } .find { flex: 1 1 150px; } }
 @media (prefers-reduced-motion: no-preference) { .costs .bar { transition: width .2s ease-out; } }
+
+/* Connecting an assistant: pick one, follow its steps. */
+.connect { display: grid; gap: 18px; } .connect > .options { gap: 8px; } .connect .pick { min-height: 46px; padding: 0 14px 0 8px; font-weight: 600; } .connect .pick small { font-weight: 400; }
+.agent-tile { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 6px; background: #fff; color: #151a16; box-shadow: 0 0 0 1px var(--rule); }
+.connect-steps { display: grid; justify-items: start; gap: 14px; padding: 20px; background: var(--wash); border-radius: 6px; } .connect-steps .button { display: inline-flex; align-items: center; gap: 6px; }
+.connect-steps ol { list-style: decimal; padding-left: 20px; } .connect-steps li { padding: 3px 0 3px 4px; } .connect-steps li::marker { color: var(--soft); } .connect-steps .count { margin: 0; white-space: normal; color: var(--soft); font-size: 13px; }
+.copy { display: flex; align-items: stretch; max-width: min(100%, 760px); background: var(--paper); border: 1px solid var(--rule); border-radius: 3px; } .copy code { flex: 0 1 auto; min-width: 0; padding: 10px 12px; font: 14px/1.5 ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.copy button { flex: none; display: inline-flex; align-items: center; gap: 6px; min-width: 92px; padding: 0 14px; font: inherit; font-weight: 600; color: inherit; background: none; border: 0; border-left: 1px solid var(--rule); cursor: pointer; } .copy button:hover { background: var(--mark); color: var(--on-mark); } .block > .copy { width: fit-content; }
+.asks { display: grid; gap: 8px; margin-top: 14px; } .asks li { width: fit-content; padding: 9px 13px; background: var(--wash); border-radius: 3px; }
+.calls { margin-top: 24px; border-top: 1px solid var(--ink); } .calls details { border-bottom: 1px solid var(--rule); } .calls summary { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 12px 0; cursor: pointer; } .calls summary code { flex: 0 0 170px; font-weight: 600; } .calls summary span { color: var(--soft); } .calls details > p { max-width: 76ch; padding-bottom: 14px; }
+.calls dl { margin: 0 0 14px; } .calls dl > div { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 2px 16px; padding: 6px 0; } .calls dt small { margin-left: 8px; color: var(--soft); font-size: 13px; } .calls dd { margin: 0; max-width: 76ch; color: var(--soft); }
+@media (max-width: 560px) { .connect .pick small { display: none; } .calls dl > div { grid-template-columns: minmax(0, 1fr); } .connect-steps { padding: 16px; } }
