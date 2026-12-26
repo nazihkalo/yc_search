@@ -11,11 +11,16 @@ import { getToolsByToken, type ToolProfile } from "../../../../../lib/stack/tool
 import { slotFor, SLOTS } from "../../../../../lib/stack/slots";
 import { verdicts } from "../../../../../lib/stack/verdict";
 import { SITE_URL } from "../../../brand";
-import { getCatalog, getPairingBase, getReach, getSwitches, getToolComparison } from "../../../cached";
+import { offeredMetrics, startingNeed } from "../../../../../lib/stack/pricing/compare";
+import { headline, sharedMetrics } from "../../../../../lib/stack/pricing/estimate";
+import { metricById } from "../../../../../lib/stack/pricing/metrics";
+import { getCatalog, getPairingBase, getPricing, getReach, getSwitches, getToolComparison } from "../../../cached";
 import { CompareTabs } from "../../../components/compare-tabs";
 import { JsonLd, breadcrumbData } from "../../../components/json-ld";
 import { Logo } from "../../../components/logo";
 import { Matchup, Split } from "../../../components/matchup";
+import { PriceBoard } from "../../../components/price-board";
+import { boardTool, StartsAt, UnitPrices } from "../../../components/pricing";
 import { SwitchList } from "../../../components/switch-list";
 import { VersusPicker } from "../../../components/versus-picker";
 import { companyHref, findHref, idFromToken, inOrder, plural, vendorHref, vendorToken, versusHref } from "../../../links";
@@ -53,7 +58,7 @@ export default async function VersusPage({ params }: Props) {
   const tools = await load(await pathOf(params));
   if (!tools) notFound();
   const ids = tools.map((tool) => tool.id);
-  const [comparison, catalog, reach, base, pairings, switches] = await Promise.all([ids.length ? getToolComparison(ids) : null, getCatalog(), getReach(ids), getPairingBase(), Promise.all(ids.map((id) => getPairing(id))), getSwitches()]);
+  const [comparison, catalog, reach, base, pairings, switches, prices] = await Promise.all([ids.length ? getToolComparison(ids) : null, getCatalog(), getReach(ids), getPairingBase(), Promise.all(ids.map((id) => getPairing(id))), getSwitches(), tools.length > 1 ? getPricing(ids) : []]);
   const category = tools.length && tools.every((tool) => tool.category === tools[0].category) && tools[0].category ? categoryById(tools[0].category) : null;
   const rivals = tools.length && tools[0].category ? catalog.filter((tool) => tool.category === tools[0].category && !ids.includes(tool.id)).slice(0, 5) : [];
   // The leaders of each job, closest race first. A runaway leader is no matchup.
@@ -62,6 +67,9 @@ export default async function VersusPage({ params }: Props) {
   const name = (id: number) => tools.find((tool) => tool.id === id)!;
   const profiles = comparison?.profiles ?? [];
   const said = comparison ? verdicts(comparison, new Map(tools.map((tool) => [tool.id, tool.name]))) : [];
+  // Prices are shown once two of the tools publish some: one price beside blanks compares nothing.
+  const priceOf = new Map(prices.map((item) => [item.id, item])), offers = prices.filter((item) => item.status === "public").map((item) => item.offer);
+  const board = offers.length > 1 ? { start: startingNeed(offers, category?.id ?? null), metrics: sharedMetrics(offers).filter((id) => id !== "seats" && prices.filter((item) => item.offer.rates.some((rate) => rate.metric === id && rate.price !== null)).length > 1).slice(0, 4) } : null;
   const row = (label: string, cell: (profile: ToolProfile, index: number) => React.ReactNode, note?: string) => (
     <tr><th scope="row">{label}{note ? <small>{note}</small> : null}</th>{profiles.map((profile, index) => <td key={profile.id}>{cell(profile, index) ?? <span className="unknown">Too little evidence</span>}</td>)}</tr>
   );
@@ -96,6 +104,12 @@ export default async function VersusPage({ params }: Props) {
             ))}</tr></thead>
             <tbody>
               {row("Companies", (profile) => { const at = reach.get(profile.id); return <><strong>{profile.companies.toLocaleString("en-US")}</strong>{at && name(profile.id).category ? <small>Number {at.rank} of {at.of} in {categoryById(name(profile.id).category!)?.label}</small> : null}</>; }, "with public evidence")}
+              {board ? <>
+                {row("Starts at", (profile) => { const price = priceOf.get(profile.id); return price ? <StartsAt offer={price.offer} /> : <span className="unknown">Not published</span>; }, "cheapest paid plan")}
+                {row("Free plan", (profile) => { const price = priceOf.get(profile.id); return price?.offer.plans.length ? <>{headline(price.offer).free ? "Yes" : "None published"}</> : <span className="unknown">Not published</span>; })}
+                {row("Charges by", (profile) => { const price = priceOf.get(profile.id), models = price ? headline(price.offer).models : []; return models.length ? <>{models.join(", ")}</> : <span className="unknown">Not published</span>; })}
+                {board.metrics.map((id) => <Fragment key={id}>{row(id === "payment_percent" ? "Payment fee" : metricById(id)!.label, (profile) => { const price = priceOf.get(profile.id); return price ? <UnitPrices offer={price.offer} metric={id} /> : <span className="unknown">Not published</span>; }, metricById(id)!.unit)}</Fragment>)}
+              </> : null}
               {row("Evidence", (profile) => profile.companies ? <><strong>{percent(profile.strength.strong + profile.strength.good, profile.companies)}</strong> strong or good<small>{profile.latest ? `Newest source seen ${monthLabel(profile.latest)}` : null}</small></> : null, "the rest is a vendor’s customer page")}
               {row(`Founded ${comparison.youngFrom} or later`, (profile) => profile.dated >= 10 ? <><strong>{percent(profile.young, profile.dated)}</strong><small>{profile.young.toLocaleString("en-US")} of {profile.dated.toLocaleString("en-US")} with a known year</small></> : null)}
               {row(`Founded before ${comparison.oldUntil + 1}`, (profile) => profile.dated >= 10 ? <><strong>{percent(profile.old, profile.dated)}</strong><small>{profile.old.toLocaleString("en-US")} of {profile.dated.toLocaleString("en-US")} with a known year</small></> : null)}
@@ -105,6 +119,14 @@ export default async function VersusPage({ params }: Props) {
             </tbody>
           </table>
         </div>
+      ) : null}
+      {board ? (
+        <section className="block" id="pricing">
+          <h2>What each would cost you</h2>
+          <p className="lede">Put in what you would use. Each tool is shown on its cheapest published plan that covers it.</p>
+          <PriceBoard key={ids.join()} tools={tools.map((tool) => boardTool(tool, priceOf.get(tool.id)))} offered={offeredMetrics(offers, board.start)} start={board.start} billing="monthly" free={false} />
+          <p className="caveat">List prices from each tool’s own pricing page, before discounts, taxes and limits the page states only in words. <Link href="/method#pricing">How prices are compared</Link></p>
+        </section>
       ) : null}
       {comparison?.pairs.length ? (
         <section className="block">

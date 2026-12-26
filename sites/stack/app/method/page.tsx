@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { STALE_MONTHS, STRENGTH_LABEL, STRENGTH_NOTE } from "../../../../lib/stack/freshness";
 import { EVIDENCE_LABEL } from "../../../../lib/stack/queries";
 import { MAX_LOSS } from "../../../../lib/stack/switches";
+import { RATES_DATE } from "../../../../lib/stack/pricing/currency";
 import { getCoverage } from "../../cached";
 
 export const dynamic = "force-dynamic";
@@ -40,6 +41,10 @@ export default async function MethodPage() {
       <p>A change is shown when one archived copy of a company’s vendor list names a tool, the next does not, and that next copy adds another tool of the same category. The dropped tool must stay off every later copy and have no evidence today; the added one must appear again later. Changes are skipped when the list lost more than {MAX_LOSS * 100}% of its vendors at once, when the copies are more than two years apart, or when the two names look like one vendor. A company may use a tool without listing it, so a dropped name is not proof that it stopped.</p>
       <h2>Where company details come from</h2>
       <p>Descriptions, locations, founding years and links come from Y Combinator, the lists below, Wikidata and each company’s own homepage. “Around” marks a founding year estimated from the age of the company’s domain. A tool page shows them only when the tool shares its website and its name with a company in the index. Details nobody published are left out.</p>
+      <h2 id="pricing">How prices are compared</h2>
+      <p>Prices come from each tool’s own public pricing pages, checked about once a week. A language model copies the plans and prices off the page, with the words around each one; a price is kept only if the same number stands in those words on the page. The model does no arithmetic.</p>
+      <p>The rest is fixed rules. Yearly prices are divided into months, and usage prices are converted to one unit, such as 1,000 emails or 1M tokens. A price whose unit cannot be converted with certainty is shown as printed and left out of rankings. Work priced in credits is converted at the tool’s own credit price, and marked as such.</p>
+      <p>The calculator picks the cheapest published plan whose allowance or usage price covers everything entered. If a page does not say what something costs, the tool gets no figure. Prices in other currencies are converted at the European Central Bank’s rate of {new Date(RATES_DATE).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" })} and marked “≈”. Discounts, taxes, one-off fees and limits a page states only in words are not included, so check the vendor’s page before you buy.</p>
       <h2>How sectors are assigned</h2>
       <p>A company’s sector comes from Y Combinator’s own labels where they exist, and otherwise from keywords in the company’s description of itself. A company that sells a tool tracked here is also grouped with the other vendors of that tool. Keyword rules misfile some companies, and a company with no description has no sector.</p>
       <h2>What the counts do not show</h2>

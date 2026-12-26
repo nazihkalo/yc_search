@@ -7,18 +7,20 @@ import { COMPANY_PAGE, companyRows } from "../../../../../lib/stack/company-rows
 import { one, type Params } from "../../../../../lib/stack/finder";
 import { pickPairs } from "../../../../../lib/stack/pairing";
 import { categoryById, getCompanyTags, getPairing, getVendor, getVendorHistory, resolveAddress } from "../../../../../lib/stack/queries";
-import { getCatalog, getPairingBase, getSwitches } from "../../../cached";
+import { getCatalog, getPairingBase, getPricing, getPricingCounts, getSwitches } from "../../../cached";
 import { AboutFacts } from "../../../components/about";
 import { CompanyFilter } from "../../../components/company-filter";
 import { Correction } from "../../../components/correction";
 import { HistoryChart } from "../../../components/history-chart";
 import { JsonLd, breadcrumbData, itemListData } from "../../../components/json-ld";
 import { Logo } from "../../../components/logo";
+import { PricingSection } from "../../../components/pricing";
 import { PairedList } from "../../../components/paired-list";
 import { SwitchList } from "../../../components/switch-list";
 import { RoleSwitch } from "../../../components/role-switch";
+import { PRICING_MIN_TOOLS } from "../../../sitemap";
 import { SITE_URL } from "../../../brand";
-import { companyHref, idFromToken, plural, vendorHref, versusHref } from "../../../links";
+import { companyHref, idFromToken, plural, pricingHref, vendorHref, versusHref } from "../../../links";
 
 export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Params> };
@@ -41,7 +43,8 @@ export default async function VendorPage({ params, searchParams }: Props) {
   if (!vendor) notFound();
   const query = await searchParams;
   const category = vendor.category ? categoryById(vendor.category) : null;
-  const [{ tags, byCompany }, history, pairing, pairingBase, catalog, switches] = await Promise.all([getCompanyTags(vendor.id), getVendorHistory(vendor.id), getPairing(vendor.id), getPairingBase(), getCatalog(), getSwitches()]);
+  const [{ tags, byCompany }, history, pairing, pairingBase, catalog, switches, [pricing], priced] = await Promise.all([getCompanyTags(vendor.id), getVendorHistory(vendor.id), getPairing(vendor.id), getPairingBase(), getCatalog(), getSwitches(), getPricing([vendor.id]), getPricingCounts()]);
+  const comparable = category && (priced.find((row) => row.category === category.id)?.published ?? 0) >= PRICING_MIN_TOOLS;
   const moves = switches.filter((change) => [...change.dropped, ...change.added].some((tool) => tool.id === vendor.id));
   const known = (id: string, kind: string) => (tags.some((tag) => tag.id === id && tag.kind === kind) ? id : "");
   const rivals = category ? catalog.filter((other) => other.category === category.id && other.id !== vendor.id).slice(0, 4) : [];
@@ -67,7 +70,8 @@ export default async function VendorPage({ params, searchParams }: Props) {
           <h1>Who uses {vendor.name}</h1>
           {vendor.about?.description ? <p>{vendor.about.description}</p> : null}
           <p>{plural(vendor.companies.length, "company", "companies")} with public evidence.
-            {category ? <> See all <Link href={`/category/${category.id}`}>{category.label.toLowerCase()}</Link>.</> : null}</p>
+            {category ? <> See all <Link href={`/category/${category.id}`}>{category.label.toLowerCase()}</Link>.</> : null}
+            {pricing && (pricing.status === "public" || pricing.status === "contact") ? <> <a href="#pricing">See pricing</a>.</> : null}</p>
           {rivals.length ? <p className="sectors">{rivals.map((other) => <Link key={other.id} href={versusHref([vendor, other])}>{vendor.name} vs {other.name}</Link>)}</p> : null}
           {vendor.asCompany ? <RoleSwitch current="vendor" companyHref={companyHref(vendor.asCompany)} vendorHref={vendorHref(vendor)} tools={vendor.asCompany.tools} users={vendor.companies.length} /> : null}
         </div>
@@ -88,6 +92,7 @@ export default async function VendorPage({ params, searchParams }: Props) {
           </div>
         </section>
       ) : null}
+      {pricing ? <PricingSection name={vendor.name} pricing={pricing} compareHref={comparable ? pricingHref(category.id) : null} categoryLabel={category?.label ?? null} /> : null}
       {moves.length ? (
         <section className="block" id="moves">
           <div className="block-head"><h2>Moves to and from {vendor.name}</h2><Link className="more" href="/switches">All list changes</Link></div>
