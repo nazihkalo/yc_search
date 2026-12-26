@@ -16,7 +16,7 @@ export default async function PricingPage() {
   const groups = [...new Set(STACK_CATEGORIES.map((category) => category.group))].map((group) => ({ group, categories: STACK_CATEGORIES.filter((category) => category.group === group && (published.get(category.id) ?? 0) >= PRICING_MIN_TOOLS) })).filter((item) => item.categories.length);
   return (
     <>
-      <section className="opening"><h1>What would it cost?</h1><p>Pick a category, put in what you would use, and see its tools ranked by their published prices.</p></section>
+      <section className="opening"><h1>What would it cost?</h1><p>Pick a category, click what you would use, and see its tools ranked by their published prices.</p></section>
       {groups.length ? groups.map(({ group, categories }) => (
         <section className="group" key={group}><h2>{group}</h2>
           <ul className="price-jobs">{categories.map((category) => (

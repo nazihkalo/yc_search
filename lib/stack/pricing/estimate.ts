@@ -1,3 +1,4 @@
+import { itemMatches } from "./items";
 import { metricById } from "./metrics";
 import { samePlan, type Offer, type Plan, type Rate } from "./normalize";
 
@@ -7,13 +8,11 @@ import { samePlan, type Offer, type Plan, type Rate } from "./normalize";
 
 /** Metric id to amount a month: { seats: 10, emails: 100000 }. */
 export type Need = Record<string, number>;
-export type EstimateOptions = { billing: "monthly" | "yearly"; free: boolean; /** Only this model or machine: "opus", "H100". */ item?: string };
+export type EstimateOptions = { billing: "monthly" | "yearly"; free: boolean; /** Only this model or machine, as itemMatches reads it: "claude", "claude/opus-5.6", "h100". */ item?: string };
 /** Priced by which model or machine is picked, so one has to be chosen, and the same one throughout. */
 export const CHOSEN = new Set(["input_tokens", "output_tokens", "cached_input_tokens", "gpu_hours"]);
 const TOKENS = new Set(["input_tokens", "output_tokens", "cached_input_tokens"]);
-const plain = (value: string | null) => (value ?? "").toLowerCase().replace(/[^a-z0-9.]+/g, "");
-export const itemMatches = (rate: Pick<Rate, "item" | "label">, wanted: string) => plain(`${rate.item ?? ""} ${rate.label}`).includes(plain(wanted));
-export type Line = { label: string; amount: number };
+export type Line = { label: string; amount: number; /** The model or machine this is the price of, and what is counted. */ item?: { name: string; of: string } };
 export type Priced = { plan: string; product: string | null; cost: number; lines: Line[]; notes: string[]; url: string; /** The price may not cover all that was asked for: the page counts something else, or does not say. */ loose: boolean };
 export type Estimate = { best: Priced | null; /** Why there is no figure. */ gap: "quote" | "need" | "unit" | "use" | "none" | null; missing: string[] };
 
@@ -77,7 +76,7 @@ function pricePlan(plan: Plan, rates: Rate[], need: Need, options: EstimateOptio
       const cost = stepped(steps, quantity, allowance?.quantity ?? 0, id === "payment_percent" ? 100 : metric.per);
       if (id === "payment_percent" && ratesFor(rates, "payment_fixed", plan.name).length) notes.push("Plus a fixed fee per payment");
       used += cost;
-      lines.push({ label: allowance?.quantity ? `${count(quantity - allowance.quantity)} extra ${metric.noun}` : `${count(quantity)} ${metric.noun}${steps[0].item ? ` (${steps[0].item})` : ""}`, amount: cost });
+      lines.push({ label: allowance?.quantity ? `${count(quantity - allowance.quantity)} extra ${metric.noun}` : `${count(quantity)} ${metric.noun}${steps[0].item ? ` (${steps[0].item})` : ""}`, amount: cost, ...(steps[0].item && CHOSEN.has(id) ? { item: { name: steps[0].item, of: metric.noun } } : {}) });
       if (steps[0].derived) notes.push(`${metric.label} priced from credits: ${steps[0].derived}`);
     } else if (id === "seats" && !allowance) {
       if (plan.per !== "seats" && plan.kind !== "usage" && quantity > 1) { notes.push("Does not say how many users this covers"); loose = true; }

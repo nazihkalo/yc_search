@@ -11,6 +11,16 @@ What each tool costs, copied from its public pricing pages and put in the same u
 5. **Normalize.** `normalize.ts` turns plans into a price a month, monthly and yearly billing apart, and usage into each metric's unit (`metrics.ts`: 1,000 emails, 1M tokens, 1 GB). Work priced in credits is converted at the tool's own credit price and says so. A price whose unit cannot be converted with certainty keeps its printed form and is never ranked.
 6. **Estimate.** `estimate.ts` finds the cheapest published plan that covers a given amount of use. When the page does not say what something costs, there is no figure. A plan sold at several volumes is kept as several plans under one name, and a stated limit beats "unlimited". `paidByUse` marks tools whose page offers pay-as-you-go before any subscription: they lead with their rate (`meterRate`), and a flat plan never stands in for a number of users.
 
+## The calculator
+
+`price-board.tsx` asks one question per row, each answered with a click. `compare.ts` decides what is offered, so that no click leads to an empty list:
+
+- **One measure at a time** (`measuresFor`). Tools rarely share two, so asking for both would rule most of them out. Input and output tokens count as one. The number of logins is asked beside another measure only when it changes a price.
+- **Amounts** (`amountsFor`) that at least one tool has a price for, with "Custom" for typing one.
+- **Models and GPUs** (`choicesFor`) come from the stored prices, with how many tools sell each. `items.ts` groups them by maker and gives the many spellings of one model a single name; add a maker or GPU there when it shows up under "Others" or not at all.
+
+The picks are kept in the address: `?input_tokens=100000000&output_tokens=20000000&item=claude/opus-5.6`.
+
 ## Tables
 
 | Table | One row per |
