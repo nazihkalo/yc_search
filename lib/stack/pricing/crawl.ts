@@ -3,7 +3,7 @@ import { getDomain } from "tldts";
 import { fetchBrowserDocument } from "../../scrape-browser";
 import { ScrapeRateLimitError } from "../../scrape-policy";
 import { fetchPage } from "../crawl";
-import { isFuller, looksLikePricing, MONEY, pageLines, plainLines, pricingLinks, talksPrice } from "./page";
+import { hasMoney, isFuller, looksLikePricing, MONEY, pageLines, plainLines, pricingLinks, talksPrice } from "./page";
 
 // Finds a vendor's pricing pages and reads their text. Plain requests first; a
 // page that arrives with hardly an amount on it is opened in a browser once. A site
@@ -28,6 +28,8 @@ export const PRICING_PAGES: Record<string, string[]> = {
   "tavily.com": ["https://www.tavily.com/pricing", "https://docs.tavily.com/documentation/api-credits"],
   "elevenlabs.io": ["https://elevenlabs.io/pricing", "https://elevenlabs.io/pricing/api"],
 };
+/** Prices sit in a slider on the page, and the vendor's plain-text copy is known to list them all. */
+const COMPLETE_COPY = new Set(["posthog.com"]);
 const GUESSES = ["/pricing", "/plans", "/pricing-plans"];
 const MAX_PAGES = 4;
 // Asks sites that pick a language or currency by request for the US English page.
@@ -55,7 +57,7 @@ async function open(url: string): Promise<Opened> {
   if (!looksLikePricing(page.url)) return page;
   const plain = await plainCopy(page.url);
   // One of the two is read, never both: the same plan in two wordings would count twice.
-  return plain && isFuller(plain, page.lines) ? { ...page, lines: plain, rendered: false } : page;
+  return plain && (isFuller(plain, page.lines) || COMPLETE_COPY.has(getDomain(page.url) ?? "") && hasMoney(plain)) ? { ...page, lines: plain, rendered: false } : page;
 }
 
 async function openPage(url: string): Promise<Opened> {

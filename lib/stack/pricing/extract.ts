@@ -8,7 +8,7 @@ import { METRICS } from "./metrics";
 
 export const PRICING_MODEL = () => process.env.PRICING_MODEL || "gpt-6-luna";
 /** Raised when the prompt, schema or checks change, so every page is read again. */
-export const EXTRACTOR_VERSION = 2;
+export const EXTRACTOR_VERSION = 3;
 
 export type RawPrice = { amount: number; interval: "month" | "year" | "week" | "day" | "once"; billed: "monthly" | "yearly" | "unstated"; quote: string };
 export type RawIncluded = { metric: string; item: string | null; quantity: number | null; unlimited: boolean; size_unit: string; quote: string };
@@ -69,7 +69,7 @@ rates: every price for use: pay-as-you-go rates, overage beyond a plan, prices p
 - interval: month or year when the charge repeats for that period ("$0.10 per GB per month", "$15 per host per month"), else none. billed: yearly if the rate needs an annual commitment, monthly if it is the month-to-month or on-demand rate, else unstated.
 - main: true for the rate most customers of the product pay for that metric; false for side features (backups, restores, imports, archives, add-ons, one region out of many).
 - plan: the plan the rate belongs to when it differs by plan, else null. over_quantity: for a price that starts beyond a volume, the number of units where it starts, else null.
-- Batch, flex, priority, cache-write and other special-mode prices: skip them; keep standard prices. At most 60 rates; if there are more, keep the newest or most prominent.
+- Batch, flex, priority, cache-write and other special-mode prices: skip them; keep standard prices. Include every model or version with a printed price, also those under "legacy", "older" or "previous". When a price falls with volume, give every step as its own rate. At most 150 rates; if there are more, keep those listed first.
 
 credit_costs: only for vendors that sell credits or units: how many credits an action uses, as printed ("1 credit per page scraped": action "Page scraped", metric pages, quantity 1, credits 1).
 
@@ -138,7 +138,8 @@ export function verify(raw: RawExtraction, pageText: string): { kept: RawExtract
   const plans = raw.plans.filter((plan) => says(plan.name) || says(plan.quote) || (dropped.push({ what: plan.name, why: "plan not on page" }), false)).map((plan) => {
     const prices = plan.prices.filter((price) => price.amount >= 0 && ok(`${plan.name} price ${price.amount}`, price.quote, price.amount || null));
     return { ...plan, prices, included: plan.included.filter((item) => item.unlimited ? says(item.quote) : item.quantity !== null && ok(`${plan.name} includes ${item.quantity} ${item.metric}`, item.quote, item.quantity)) };
-  }).filter((plan) => plan.kind !== "paid" || plan.prices.some((price) => price.amount > 0) || (dropped.push({ what: plan.name, why: "paid plan without a checked price" }), false));
+  // "$0/mo base price, pay for what you use" is not a subscription.
+  }).map((plan) => (plan.kind === "paid" && raw.rates.length && plan.prices.length && plan.prices.every((price) => price.amount === 0) ? { ...plan, kind: "usage" as const, prices: [] } : plan)).filter((plan) => plan.kind !== "paid" || plan.prices.some((price) => price.amount > 0) || (dropped.push({ what: plan.name, why: "paid plan without a checked price" }), false));
   const rates = raw.rates.filter((rate) => rate.amount > 0 && rate.quantity > 0 && ok(`${rate.label} ${rate.amount}`, rate.quote, rate.amount));
   const credit_costs = raw.credit_costs.filter((cost) => cost.credits > 0 && cost.quantity > 0 && ok(`${cost.action} ${cost.credits} credits`, cost.quote, cost.credits));
   return { kept: { ...raw, plans, rates, credit_costs }, dropped };

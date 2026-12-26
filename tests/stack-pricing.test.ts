@@ -292,3 +292,15 @@ test("a discount is not a price", () => {
   for (const line of ["Up to 50% Off", "50%+ cheaper. Best for batch training.", "Save 20% today"]) assert.equal(MONEY.test(line), false, line);
   for (const line of ["2.9% + 30¢", "0.5% of each payment", "1% per transfer", "$5", "price: 49"]) assert.equal(MONEY.test(line), true, line);
 });
+
+test("a $0 base with charges for use is pay as you go, beside optional packages", () => {
+  const steps = [[1_000_001, 0.00005], [2_000_001, 0.00003]].map(([over_quantity, amount]) => rate({ product: "Product analytics", metric: "events", label: "event", amount, quantity: 1, over_quantity, quote: `$${amount}` }));
+  const flags = rate({ product: "Feature flags & Experiments", metric: "requests", label: "request", amount: 0.0001, quantity: 1, over_quantity: 1_000_001, quote: "$0.0001" });
+  const printed = raw({ plans: [plan({ name: "Free", kind: "free" }), plan({ name: "Paid", prices: [{ amount: 0, interval: "month", billed: "monthly", quote: "$0/mo" }] }), plan({ name: "Boost", prices: [month(250)] })], rates: [...steps, flags] });
+  const page = ["Free", "Paid $0/mo", "Boost $250/mo $250", ...printed.plans.map((item) => item.quote), ...printed.plans.flatMap((item) => item.prices.map((price) => price.quote)), "$0.00005 $0.00003 $0.0001"].join("\n");
+  const offer = normalize([{ url: "https://x.test/pricing", raw: verify(printed, page).kept }]);
+  assert.equal(offer.plans.find((item) => item.name === "Paid")?.kind, "usage");
+  // The first million is free, the second costs $50, and the rest $30 a million.
+  assert.equal(estimate(offer, { events: 4e6 }, MONTHLY).best?.cost, 110);
+  assert.equal(offer.rates.at(-1)?.metric, "feature_flag_requests");
+});
