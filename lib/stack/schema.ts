@@ -250,6 +250,91 @@ CREATE TABLE IF NOT EXISTS stack_company_posts (
   UNIQUE (vendor_id, evidence_url)
 );
 
+-- Published prices; see lib/stack/pricing. One row per vendor says how the last look went.
+CREATE TABLE IF NOT EXISTS stack_pricing (
+  vendor_id BIGINT PRIMARY KEY REFERENCES vendors(id) ON DELETE CASCADE,
+  -- public: prices are printed. contact: only a sales contact. none: no pricing page. blocked: the site refuses crawlers.
+  status TEXT NOT NULL CHECK (status IN ('public', 'contact', 'none', 'blocked')),
+  url TEXT,
+  currency TEXT,
+  version_id BIGINT,
+  normalizer_version INTEGER NOT NULL DEFAULT 0,
+  checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  changed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+-- Each pricing page and what was last copied from it. The copy is kept so a new rule
+-- in normalize.ts, or an unchanged page, needs neither a fetch nor a model call.
+CREATE TABLE IF NOT EXISTS stack_pricing_pages (
+  vendor_id BIGINT NOT NULL REFERENCES vendors(id) ON DELETE CASCADE,
+  url TEXT NOT NULL,
+  position INTEGER NOT NULL DEFAULT 0,
+  price_hash TEXT NOT NULL,
+  extractor_version INTEGER NOT NULL,
+  model TEXT NOT NULL,
+  raw JSONB NOT NULL,
+  dropped JSONB NOT NULL DEFAULT '[]'::jsonb,
+  rendered BOOLEAN NOT NULL DEFAULT FALSE,
+  read_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (vendor_id, url)
+);
+-- Price history: a row for every time a vendor's prices were different from before.
+CREATE TABLE IF NOT EXISTS stack_pricing_versions (
+  id BIGSERIAL PRIMARY KEY,
+  vendor_id BIGINT NOT NULL REFERENCES vendors(id) ON DELETE CASCADE,
+  facts JSONB NOT NULL,
+  offer JSONB NOT NULL,
+  first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_stack_pricing_versions_vendor ON stack_pricing_versions(vendor_id, first_seen_at DESC);
+-- The current plans. Prices are per month for one unit of "per" (account, seats, hosts, ...).
+CREATE TABLE IF NOT EXISTS stack_pricing_plans (
+  id BIGSERIAL PRIMARY KEY,
+  vendor_id BIGINT NOT NULL REFERENCES vendors(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL,
+  product TEXT,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('free', 'paid', 'custom', 'usage')),
+  per TEXT NOT NULL,
+  per_label TEXT,
+  monthly NUMERIC,
+  yearly NUMERIC,
+  starting_at BOOLEAN NOT NULL DEFAULT FALSE,
+  minimum_units NUMERIC,
+  maximum_units NUMERIC,
+  is_floor BOOLEAN NOT NULL DEFAULT FALSE,
+  included JSONB NOT NULL DEFAULT '[]'::jsonb,
+  highlights JSONB NOT NULL DEFAULT '[]'::jsonb,
+  quote TEXT NOT NULL,
+  url TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_stack_pricing_plans_vendor ON stack_pricing_plans(vendor_id, position);
+-- The current rates. "price" is per the metric's standard quantity (lib/stack/pricing/metrics.ts), so it can be
+-- ranked across vendors; NULL means the printed price could not be converted and is only shown.
+CREATE TABLE IF NOT EXISTS stack_pricing_rates (
+  id BIGSERIAL PRIMARY KEY,
+  vendor_id BIGINT NOT NULL REFERENCES vendors(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL,
+  product TEXT,
+  plan TEXT,
+  metric TEXT NOT NULL,
+  label TEXT NOT NULL,
+  item TEXT,
+  price NUMERIC,
+  amount NUMERIC NOT NULL,
+  quantity NUMERIC NOT NULL,
+  unit TEXT NOT NULL,
+  interval TEXT NOT NULL,
+  over_quantity NUMERIC,
+  is_main BOOLEAN NOT NULL DEFAULT TRUE,
+  derived TEXT,
+  quote TEXT NOT NULL,
+  url TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_stack_pricing_rates_vendor ON stack_pricing_rates(vendor_id, position);
+CREATE INDEX IF NOT EXISTS idx_stack_pricing_rates_metric ON stack_pricing_rates(metric, price) WHERE price IS NOT NULL;
+
 CREATE OR REPLACE VIEW stack_edges AS
   SELECT COALESCE(l.target_id, cv.company_id) AS company_id, COALESCE(v.stack_merged_into, cv.vendor_id) AS vendor_id, cv.relationship_type AS kind, cv.confidence,
     cv.evidence_url, cv.evidence_snippet AS evidence_text,

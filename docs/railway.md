@@ -4,7 +4,7 @@
 
 Every service built from this repository uses the root `Dockerfile`, which Railway detects by its name and location. Do not rename or move it.
 
-Services without a start command in the file (`scrape-worker`, `stack-site`, `stack-worker`) set a `START_SCRIPT` variable, and the Dockerfile runs that npm script.
+Services without a start command in the file (`scrape-worker`, `stack-site`, `stack-worker`, `pricing-worker`) set a `START_SCRIPT` variable, and the Dockerfile runs that npm script.
 
 ## Change a setting
 
@@ -21,7 +21,7 @@ railway config apply            # changes production
 - **Dashboard edits are overwritten** by the next apply. Copy them into the file.
 - **Variables are not managed here** (`variables: { managed: false }`). Set them in the dashboard. This repository is public, so never put a secret in the file.
 
-`stack-site` and `stack-worker` are not linked to the repository. Deploying new code to them still needs `railway up`.
+`stack-site`, `stack-worker` and `pricing-worker` are not linked to the repository. Deploying new code to them still needs `railway up`.
 
 ## Known quirk: builder changes that never clear
 

@@ -3,14 +3,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { categoryById, validCohort } from "../../../../../lib/stack/queries";
-import { getCategoryCounts, getCohorts, getFoundingYears, getVendorExamples, getVendors } from "../../../cached";
+import { getCategoryCounts, getCohorts, getFoundingYears, getPricingCounts, getVendorExamples, getVendors } from "../../../cached";
 import { Cohorts } from "../../../components/cohorts";
 import { JsonLd, breadcrumbData, itemListData } from "../../../components/json-ld";
 import { FoundingChart } from "../../../components/founding-chart";
 import { Logo } from "../../../components/logo";
 import { Rail } from "../../../components/rail";
 import { SITE_URL } from "../../../brand";
-import { companyHref, plural, vendorHref, withCohort } from "../../../links";
+import { PRICING_MIN_TOOLS } from "../../../sitemap";
+import { companyHref, plural, pricingHref, vendorHref, withCohort } from "../../../links";
 
 export const dynamic = "force-dynamic";
 const FOLD_AFTER = 8;
@@ -25,7 +26,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   const category = categoryById((await params).id);
   if (!category) notFound();
   const cohort = validCohort((await searchParams).cohort);
-  const [cohorts, vendors, examples, counts] = await Promise.all([getCohorts(), getVendors(cohort, category.id), getVendorExamples(cohort, category.id, 8), getCategoryCounts()]);
+  const [cohorts, vendors, examples, counts, priced] = await Promise.all([getCohorts(), getVendors(cohort, category.id), getVendorExamples(cohort, category.id, 8), getCategoryCounts(), getPricingCounts()]);
   // Colored in ranking order, so each vendor's color matches its place in the list above it.
   const founding = vendors.length ? await getFoundingYears(cohort, category.id, vendors) : null;
   const byId = new Map(vendors.map((vendor) => [vendor.id, vendor]));
@@ -48,7 +49,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     <>
       <JsonLd data={breadcrumbData([{ name: "Home", url: SITE_URL }, { name: category.label, url: `${SITE_URL}/category/${category.id}` }])} />
       {vendors.length ? <JsonLd data={itemListData(`${category.label} used by leading companies`, vendors.slice(0, 50).map((vendor) => ({ name: vendor.name, url: SITE_URL + vendorHref(vendor) })))} /> : null}
-      <section className="intro"><h1>{category.label}</h1><p>Ranked by the number of companies with public evidence of use. <Link href={withCohort("/", `sector:tool:${category.id}`)}>See what these vendors use themselves</Link>{founding ? <>, or <a href="#founding-title">by founding year</a></> : null}.</p></section>
+      <section className="intro"><h1>{category.label}</h1><p>Ranked by the number of companies with public evidence of use. <Link href={withCohort("/", `sector:tool:${category.id}`)}>See what these vendors use themselves</Link>{founding ? <>, or <a href="#founding-title">by founding year</a></> : null}{(priced.find((row) => row.category === category.id)?.published ?? 0) >= PRICING_MIN_TOOLS ? <>, or <Link href={pricingHref(category.id)}>compare prices</Link></> : null}.</p></section>
       <Cohorts cohorts={cohorts} current={cohort} path={`/category/${category.id}`} />
       <div className="browse">
       <Rail counts={counts} cohort={cohort} current={category.id} />

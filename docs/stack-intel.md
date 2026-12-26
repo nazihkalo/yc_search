@@ -31,6 +31,7 @@ Everything is a job in one Postgres queue (`stack_jobs`), worked by `npm run sta
 | `identity` | Follows one company's website to see where it lands today | when queued, again after 30 days |
 | `anchor` | Reads one brand's website for the legal names that look like it | when queued, again after 30 days |
 | `slugs` | Gives new companies and vendors a readable page address | 15 minutes |
+| `pricing` | Reads a tool's public pricing pages; worked only by `npm run pricing:worker`, see [Tool prices](pricing.md) | 7 days |
 | `maintain` | Re-matches held evidence and promotes customers when the company index has grown | 15 minutes, only if something changed |
 
 Rules the queue enforces:
@@ -74,18 +75,19 @@ Customers that only one vendor publishes stay held by that rule. `scripts/promot
 
 A customer is also held when a company of the same name is already indexed under another domain or none: the index cannot tell from a name whether notion.so is the Notion at notion.com (it is) or modal.com is the 2016 YC company "Modal" (it is not). `scripts/resolve-name-clashes.ts` checks both sites. If either lands on the other's domain, or the pair is in `DOMAIN_GROUPS`, the customer's domain is recorded in `stack_company_domains` as another domain of the indexed company, and its evidence links there. If the customer's site is live on its own domain and every same-name company has its own live site elsewhere, or is marked closed (inactive, acquired) with no working site, the customer is added as a new company. Anything else stays held. It covers customers named by two or more vendors unless given `--min-vendors=1`, writes nothing without `--apply`, and re-matches evidence when it does.
 
-No model is used. Crawling honours robots.txt and the per-domain pacing in `lib/scrape-http.ts`.
+No model is used, except to copy prices off pricing pages. Crawling honours robots.txt and the per-domain pacing in `lib/scrape-http.ts`.
 
 ## Deploying
 
 Service settings live in `.railway/railway.ts`; see [Railway configuration](railway.md).
 
-Two Railway services from this repo, both with `DATABASE_URL`:
+Three Railway services from this repo, all with `DATABASE_URL`:
 
 - **Site** (`stack-site`): `npm run stack:start`. `/api/health` reports whether it is up; Railway is not set to check it.
+- **Prices** (`pricing-worker`): `npm run pricing:work`; also needs `OPENAI_API_KEY`. See [Tool prices](pricing.md).
 - **Worker** (`stack-worker`): `npm run stack:work`. Scale by adding replicas or raising `STACK_CONCURRENCY`; throughput is bounded by the per-site gap, not by worker count.
 
-On Railway the two services are deployed without a per-service start command: each sets `START_SCRIPT` (`stack:start` for the site, `stack:work` for the worker, with `STACK_CONCURRENCY` for its width) and the Dockerfile runs that npm script.
+On Railway the three services are deployed without a per-service start command: each sets `START_SCRIPT` (`stack:start` for the site, `stack:work` for the worker, with `STACK_CONCURRENCY` for its width) and the Dockerfile runs that npm script.
 
 No cron is needed: the worker schedules its own recurring jobs. The Dockerfile builds both Next apps. The worker logs a `stack_health` line every five minutes; alert on `failing` rising or `oldest_ready_seconds` growing past a day.
 
@@ -223,6 +225,7 @@ A stack is a set of jobs, and companies like the reader's have already filled th
 | --- | --- |
 | `/?peers=` | What do companies like mine run for each job, and what sets them apart? |
 | `/versus/<tool>/<tool>` | How do the companies behind each tool differ? Without tools it lists ready-made matchups. |
+| `/pricing/<category>?emails=&seats=` | What would each tool cost for the use I have in mind? |
 | `/shortlist?category=&peers=` | What does one group use for one job? Without a job it returns to the board. |
 | `/find?with=&without=` | Which companies use these tools, and are not known to use those? `/find/export` returns the same search as CSV, up to 2,000 rows. |
 | `/my-stack?t=` | Which companies have a stack like mine, and what do they use that I don't? |

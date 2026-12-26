@@ -42,6 +42,8 @@
     "stack:entity": "tsx scripts/stack-entity.ts",
     "stack:corrections": "tsx scripts/stack-corrections.ts",
     "stack:history": "tsx scripts/stack-history.ts",
+    "pricing:worker": "tsx scripts/pricing-worker.ts",
+    "pricing:work": "tsx scripts/pricing-worker.ts --continuous",
     "stack:dev": "next dev sites/stack --port 3100",
     "stack:build": "next build sites/stack",
     "stack:start": "next start sites/stack --hostname 0.0.0.0 --port ${PORT:-3000}",

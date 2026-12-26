@@ -14,6 +14,7 @@ import { classifyCompanies, descriptionFromHtml } from "./sectors";
 import { mergeDuplicateVendors } from "./merge";
 import { checkBrandSite, checkCompanySite, indexedCompanies, queueIdentityChecks, resolveCompanies } from "./identity";
 import { assignSlugs } from "./slugs";
+import { crawlPricing } from "./pricing/store";
 import { fetchPage } from "./crawl";
 import { claim, complete, enqueue, fail, queueStatus, renew, queueSettings, type Job, type JobResult } from "./queue";
 
@@ -31,6 +32,7 @@ import { claim, complete, enqueue, fail, queueStatus, renew, queueSettings, type
 //   anchor    read one brand's website for the legal names that look like it
 //   maintain  re-match held evidence once the company index has grown
 //   slugs     give new companies and vendors a readable page address
+//   pricing   read a vendor's public prices; only scripts/pricing-worker.ts runs these, since they need a model key and a browser
 
 const DAY = 86_400;
 const INTERVALS = { source: 7 * DAY, provider: 3 * DAY, maintain: 900, slugs: 900, discover: DAY, expand: 3600, classify: 3600 };
@@ -44,6 +46,9 @@ async function currentResolver(fresh = false) {
   if (fresh || !resolver || Date.now() - resolver.at > 300_000) resolver = { at: Date.now(), resolve: companyResolver(await indexedCompanies()) };
   return resolver.resolve;
 }
+
+/** What stack-worker takes unless told otherwise. */
+export const defaultKinds = () => Object.keys(handlers).filter((kind) => kind !== "pricing");
 
 /** Makes sure every recurring job exists. Safe to call often; existing schedules are kept. */
 export async function scheduleJobs() {
@@ -65,7 +70,7 @@ export async function forceDue(kinds: string[], keys?: string[]) {
   return execute(`UPDATE stack_jobs j SET available_at = NOW(), attempts = 0, status = 'pending'
     WHERE j.status <> 'running' AND j.kind = ANY(string_to_array(@kinds, ','))
       AND (@keys::text IS NULL OR lower(j.key) = ANY(string_to_array(@keys, ','))
-        OR (j.kind = 'provider' AND EXISTS (SELECT 1 FROM stack_providers p WHERE p.vendor_id::text = j.key AND lower(p.name) = ANY(string_to_array(@keys, ',')))))`,
+        OR (j.kind IN ('provider', 'pricing') AND EXISTS (SELECT 1 FROM stack_providers p WHERE p.vendor_id::text = j.key AND lower(p.name) = ANY(string_to_array(@keys, ',')))))`,
   { kinds: kinds.join(","), keys: wanted?.join(",") ?? null });
 }
 
@@ -175,6 +180,7 @@ const handlers: Record<string, (job: Job) => Promise<JobResult>> = {
   async anchor(job) {
     return checkBrandSite(Number(job.key));
   },
+  pricing: crawlPricing,
   async slugs() {
     const result = await assignSlugs();
     return { changed: result.company + result.vendor > 0, result };
@@ -271,7 +277,7 @@ export async function crawlHealth() {
   const [queue, failing, lag, limited, registry, flow] = await Promise.all([
     queueStatus(),
     query(`SELECT j.kind, COALESCE(p.name, j.key) AS name, j.attempts, j.last_error FROM stack_jobs j
-      LEFT JOIN stack_providers p ON j.kind IN ('provider', 'probe') AND p.vendor_id::text = j.key
+      LEFT JOIN stack_providers p ON j.kind IN ('provider', 'probe', 'pricing') AND p.vendor_id::text = j.key
       WHERE j.kind <> 'story' AND (j.status = 'dead' OR (j.status = 'pending' AND j.attempts >= 3)) ORDER BY j.kind, name LIMIT 50`),
     queryOne(`SELECT COALESCE(EXTRACT(EPOCH FROM (NOW() - MIN(available_at)))::int, 0) AS oldest_ready_seconds FROM stack_jobs WHERE status = 'pending' AND available_at <= NOW()`),
     query("SELECT domain, rate_limited, next_allowed_at FROM stack_domains WHERE rate_limited > 0 ORDER BY rate_limited DESC LIMIT 20"),

@@ -31,4 +31,5 @@ export const hostOf = (website: string | null) => {
   try { return new URL(/^https?:/.test(website) ? website : `https://${website}`).hostname.replace(/^www\./, ""); } catch { return null; }
 };
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+export const pricingHref = (category: string) => `/pricing/${category}`;
 export const companyTopicHref = (company: Addressed, topic: { slug: string }) => `${companyHref(company)}/${topic.slug}`;

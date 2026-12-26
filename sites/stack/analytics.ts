@@ -1,6 +1,6 @@
 // Pure helpers for What Companies Use analytics, kept apart from the PostHog client so they can be tested.
 
-export type PageType = "home" | "category" | "vendor" | "company" | "compare" | "versus" | "shortlist" | "find" | "my-stack" | "switches" | "method" | "other";
+export type PageType = "home" | "category" | "vendor" | "company" | "compare" | "versus" | "pricing" | "shortlist" | "find" | "my-stack" | "switches" | "method" | "other";
 
 /** Which kind of page a pathname is, with the public cohort filter when one is set. */
 export function pageInfo(pathname: string, search = ""): { page_type: PageType; cohort?: string; compare_count?: number } {
@@ -12,7 +12,7 @@ export function pageInfo(pathname: string, search = ""): { page_type: PageType; 
   if (!first) return { page_type: "home", ...extra };
   if (first === "compare") return { page_type: "compare", compare_count: params.getAll("c").length };
   if (first === "versus") return { page_type: "versus", compare_count: pathname.split("/").filter(Boolean).length - 1 };
-  if (first === "category" || first === "vendor" || first === "company" || first === "method" || first === "shortlist" || first === "find" || first === "my-stack" || first === "switches") return { page_type: first, ...extra };
+  if (first === "category" || first === "pricing" || first === "vendor" || first === "company" || first === "method" || first === "shortlist" || first === "find" || first === "my-stack" || first === "switches") return { page_type: first, ...extra };
   return { page_type: "other" };
 }
 
