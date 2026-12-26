@@ -7,7 +7,7 @@ import { estimate, headline } from "../lib/stack/pricing/estimate";
 import { statesNumber, verify, type RawExtraction, type RawPlan, type RawRate } from "../lib/stack/pricing/extract";
 import { bandStart, factsOf, normalize, offerStatus, planPrices, ratePrice } from "../lib/stack/pricing/normalize";
 import { metricById, quoted } from "../lib/stack/pricing/metrics";
-import { isFuller, looksLikePricing, pageLines, plainLines, priceHash, pricingLinks } from "../lib/stack/pricing/page";
+import { MONEY, isFuller, looksLikePricing, pageLines, plainLines, priceHash, pricingLinks } from "../lib/stack/pricing/page";
 
 const plan = (over: Partial<RawPlan>): RawPlan => ({ product: null, name: "Pro", kind: "paid", charged_per: "account", charged_per_label: null, starting_at: false, minimum_units: null, maximum_units: null, minimum_spend: false, prices: [], included: [], highlights: [], quote: "", ...over });
 const rate = (over: Partial<RawRate>): RawRate => ({ product: null, plan: null, metric: "emails", label: "Extra emails", item: null, amount: 0.9, quantity: 1000, size_unit: "none", interval: "none", billed: "unstated", main: true, over_quantity: null, quote: "$0.90 per 1,000 emails", ...over } as RawRate);
@@ -286,4 +286,9 @@ test("a vendor's own name before Search still means a web search", () => {
   const metricOf = (action: string, url: string) => normalize([{ url, raw: raw({ rates: [rate({ metric: "credits", label: "Credit", amount: 0.008, quantity: 1, quote: "$0.008 per credit" })], credit_costs: [{ action, metric: "requests", item: null, quantity: 1, size_unit: "none", credits: 1, quote: "Each request costs 1 credit" }] }) }]).rates.find((item) => item.derived)?.metric;
   assert.equal(metricOf("Tavily Search", "https://docs.tavily.com/credits"), "searches");
   assert.equal(metricOf("Vector Search", "https://db.test/pricing"), "requests");
+});
+
+test("a discount is not a price", () => {
+  for (const line of ["Up to 50% Off", "50%+ cheaper. Best for batch training.", "Save 20% today"]) assert.equal(MONEY.test(line), false, line);
+  for (const line of ["2.9% + 30¢", "0.5% of each payment", "1% per transfer", "$5", "price: 49"]) assert.equal(MONEY.test(line), true, line);
 });
