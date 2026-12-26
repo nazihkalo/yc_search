@@ -7,7 +7,7 @@ import { estimate, headline } from "../lib/stack/pricing/estimate";
 import { statesNumber, verify, type RawExtraction, type RawPlan, type RawRate } from "../lib/stack/pricing/extract";
 import { bandStart, factsOf, normalize, offerStatus, planPrices, ratePrice } from "../lib/stack/pricing/normalize";
 import { metricById, quoted } from "../lib/stack/pricing/metrics";
-import { looksLikePricing, pageLines, priceHash, pricingLinks } from "../lib/stack/pricing/page";
+import { isFuller, looksLikePricing, pageLines, plainLines, priceHash, pricingLinks } from "../lib/stack/pricing/page";
 
 const plan = (over: Partial<RawPlan>): RawPlan => ({ product: null, name: "Pro", kind: "paid", charged_per: "account", charged_per_label: null, starting_at: false, minimum_units: null, maximum_units: null, minimum_spend: false, prices: [], included: [], highlights: [], quote: "", ...over });
 const rate = (over: Partial<RawRate>): RawRate => ({ product: null, plan: null, metric: "emails", label: "Extra emails", item: null, amount: 0.9, quantity: 1000, size_unit: "none", interval: "none", billed: "unstated", main: true, over_quantity: null, quote: "$0.90 per 1,000 emails", ...over } as RawRate);
@@ -184,4 +184,73 @@ test("calls that cost cents are quoted by the thousand", () => {
   assert.deepEqual(quoted(metricById("runs")!, 3000), { price: 3, unit: "per run" });
   assert.deepEqual(quoted(metricById("searches")!, 2000), { price: 2, unit: "per search" });
   assert.deepEqual(quoted(requests, 0.3), { price: 0.3, unit: "per 1M requests" });
+});
+
+test("each volume of a plan keeps its own price", () => {
+  const emails = (quantity: number) => ({ metric: "emails", item: null, quantity, unlimited: false, size_unit: "none", quote: "" });
+  const offer = offerOf({ plans: [plan({ prices: [month(20)], included: [emails(50_000)] }), plan({ prices: [month(35)], included: [emails(100_000)] }), plan({ prices: [month(20)], included: [emails(50_000)] })], rates: [rate({ plan: "Pro", over_quantity: 50_000 })] });
+  assert.equal(offer.plans.length, 2);
+  assert.equal(estimate(offer, { emails: 100_000 }, MONTHLY).best?.cost, 35);
+  assert.equal(estimate(offer, { emails: 60_000 }, MONTHLY).best?.cost, 29);
+});
+
+test("a price covers only the size it is printed for", () => {
+  const contacts = (item: string, quantity: number | null) => ({ metric: "contacts", item, quantity, unlimited: quantity === null, size_unit: "none", quote: "" });
+  const sends = { metric: "emails", item: null, quantity: null, unlimited: true, size_unit: "none", quote: "" };
+  const list = offerOf({ plans: [plan({ prices: [month(49)], included: [contacts("Stored contacts", null), contacts("Subscribed contacts", 5000), sends] })] });
+  assert.equal(estimate(list, { contacts: 5000 }, MONTHLY).best?.cost, 49);
+  assert.equal(estimate(list, { contacts: 10_000 }, MONTHLY).best, null);
+  const sent = estimate(list, { emails: 100_000 }, MONTHLY).best!;
+  assert.equal(sent.loose, true);
+  assert.ok(sent.notes.includes("Covers 5,000 contacts"));
+});
+
+test("a monthly figure beside a yearly total is the yearly rate", () => {
+  const yearly = (amount: number) => ({ amount, interval: "year" as const, billed: "yearly" as const, quote: `$${amount} billed annually` });
+  assert.deepEqual(planPrices({ prices: [month(33), yearly(390)] }), { monthly: null, yearly: 32.5 });
+  assert.deepEqual(planPrices({ prices: [month(39), yearly(390)] }), { monthly: 39, yearly: 32.5 });
+});
+
+test("a plain-text price list reads as lines, with every amount", () => {
+  const lines = plainLines("# Pricing\n\n| Plan | Price |\n| --- | --- |\n| **Pro** | $20/mo |\n| Pro | $35/mo |\n\n[Contact](https://x.test/a) us\nprice_usd_monthly = 49");
+  assert.deepEqual(lines, ["# Pricing", "Plan | Price", "Pro | $20/mo", "Pro | $35/mo", "[Contact] us", "price_usd_monthly = 49"]);
+  assert.equal(isFuller(lines, ["Pro", "$20 /mo"]), true);
+  assert.equal(isFuller(lines, ["Pro", "$20 /mo", "Team", "$80 /mo"]), false, "leaves a price out");
+  assert.equal(isFuller(lines, ["$20 $35 $49"]), false, "adds nothing");
+});
+
+test("a step of a plan keeps only the price printed beside its volume", () => {
+  const printed = [["$20/mo", 20, "50,000"], ["$35/mo", 35, "100,000"]] as const;
+  const prices = printed.map(([text, amount, size]) => ({ ...month(amount), quote: `Pro | ${text} | ${size}` }));
+  const holds = (metric: string, quantity: number) => ({ metric, item: null, quantity, unlimited: false, size_unit: "none", quote: "" });
+  // The 50,000 runs in every step must not claim the 50,000 row.
+  const step = (quantity: number) => plan({ prices, included: [holds("emails", quantity), holds("runs", 50_000)] });
+  assert.deepEqual(offerOf({ plans: [step(50_000), step(100_000)] }).plans.map((item) => item.monthly), [20, 35]);
+});
+
+test("unlimited seats stay unlimited beside a cap on one kind of seat", () => {
+  const seats = (item: string | null, quantity: number | null) => ({ metric: "seats", item, quantity, unlimited: quantity === null, size_unit: "none", quote: "" });
+  const offer = offerOf({ plans: [plan({ prices: [month(50)], included: [seats("Admins", 3), seats(null, null)] })] });
+  assert.equal(estimate(offer, { seats: 20 }, MONTHLY).best?.cost, 50);
+});
+
+test("a search paid in credits is a search, also with its mode in brackets", () => {
+  const offer = offerOf({ rates: [rate({ metric: "credits", label: "credit", amount: 0.008, quantity: 1, quote: "$0.008 per credit" })], credit_costs: [{ action: "Basic Search (basic)", metric: "requests", item: null, quantity: 1, size_unit: "none", credits: 1, quote: "" }] });
+  assert.equal(offer.rates.find((item) => item.metric === "searches")?.price, 8);
+});
+
+test("top-ups are no plans, and a price for ten seats is not a price per seat", () => {
+  const seats = [{ metric: "seats", item: null, quantity: 10, unlimited: false, size_unit: "none", quote: "" }];
+  const topUp = plan({ prices: [{ ...month(4), quote: "4,000 credits · +$48/year" }] });
+  assert.equal(offerOf({ plans: [plan({ prices: [month(12)] }), topUp] }).plans.length, 1);
+  assert.equal(offerOf({ plans: [plan({ prices: [{ ...month(250), quote: "$250 + $100 of credits" }] })] }).plans.length, 1, "a plan with credits on top");
+  const flat = plan({ charged_per: "seats", prices: [month(180)], included: seats });
+  assert.equal(estimate(offerOf({ plans: [flat] }), { seats: 10 }, MONTHLY).best?.cost, 180);
+  const each = { ...flat, charged_per_label: "per user" };
+  assert.equal(estimate(offerOf({ plans: [each] }), { seats: 10 }, MONTHLY).best?.cost, 1800);
+});
+
+test("pages in other languages are not read as more products", () => {
+  const links = ["/fil/pricing", "/zh-hant/pricing", "/de/pricing", "/api/pricing"].map((path) => `<a href="${path}">x</a>`).join("");
+  assert.deepEqual(pricingLinks(links, "https://x.test.com/pricing", ["test.com"]), ["https://x.test.com/api/pricing"]);
 });

@@ -70,7 +70,7 @@ export function PriceBoard({ tools, offered, start, billing: firstBilling, free:
         <div className="need switch" role="group" aria-label="Billing">{(["monthly", "yearly"] as const).map((value) => <button key={value} type="button" aria-pressed={billing === value} onClick={() => { setBilling(value); share(need, value, free); }}>{value === "monthly" ? "Pay monthly" : "Pay yearly"}</button>)}</div>
         <label className="need check"><input type="checkbox" checked={free} onChange={(event) => { setFree(event.target.checked); share(need, billing, event.target.checked); }} />Count free plans</label>
       </form>
-      {priced.some((row) => row.result.best!.loose) && priced.some((row) => !row.result.best!.loose) ? <p className="count">Listed last: tools whose page does not say how many users a price covers, or that charge by another unit.</p> : null}
+      {priced.some((row) => row.result.best!.loose) && priced.some((row) => !row.result.best!.loose) ? <p className="count">Listed last: tools whose price depends on something not entered above, or whose page does not say what it covers.</p> : null}
       <p className="sr" role="status">{priced.length} of {tools.length} tools priced</p>
       {priced.length ? (
         <ol className="costs">{shown.map(({ tool, result, converted }) => {

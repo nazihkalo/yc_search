@@ -64,7 +64,11 @@ function pricePlan(plan: Plan, rates: Rate[], need: Need, options: EstimateOptio
     if (!metric) continue;
     // "Unlimited" on a plan paid by use means no cap, not free of charge.
     const included = plan.included.filter((item) => item.metric === id && (item.quantity !== null || plan.kind !== "usage" || id === "seats"));
-    const allowance = included.find((item) => !item.item) ?? included[0];
+    // "Up to 5,000 contacts" beside "unlimited stored contacts": the limit is what the price is for.
+    const whole = included.filter((item) => !item.item), named = whole.length ? whole : included;
+    const limits = named.some((item) => item.quantity !== null) ? named.filter((item) => item.quantity !== null) : named;
+    // Of two limits on a free plan, the larger is how far it goes; the other is the size the page opens with.
+    const allowance = plan.kind === "free" ? limits.reduce<typeof limits[number] | undefined>((most, item) => (!most || (item.quantity ?? Infinity) > (most.quantity ?? Infinity) ? item : most), undefined) : limits[0];
     if (allowance && (allowance.quantity === null || quantity <= allowance.quantity)) continue;
     const steps = ratesFor(rates, id, plan.kind === "usage" && !plan.name ? null : plan.name);
     // A free plan stops at its allowance.
@@ -81,14 +85,16 @@ function pricePlan(plan: Plan, rates: Rate[], need: Need, options: EstimateOptio
   }
   // A plan sized by contacts or active users says so, or its price looks like it covers everybody.
   if (plan.kind === "paid" && plan.per === "account") for (const id of ["contacts", "mau"]) {
-    const size = need[id] ? null : plan.included.find((item) => item.metric === id)?.quantity;
+    const size = need[id] ? null : plan.included.find((item) => item.metric === id && item.quantity !== null)?.quantity;
     if (size) notes.push(`Covers ${count(size)} ${metricById(id)!.noun}`);
+    // Priced by the size of a list, so a number of emails alone does not settle it.
+    if (size && id === "contacts" && need.emails) loose = true;
   }
   // With nothing charged and nothing included, "$0" would only mean the page says nothing about this use.
   if (plan.kind === "usage" && !lines.length) return { priced: null, missing: Object.keys(need) };
   if (missing.length) return { priced: null, missing };
   const cost = plan.floor ? Math.max(fee, used) : fee + used;
-  if (plan.kind !== "free" && options.billing === "monthly" && plan.monthly === null && plan.yearly !== null) notes.push("Billed yearly only");
+  if (plan.kind !== "free" && options.billing === "monthly" && plan.monthly === null && plan.yearly !== null) notes.push("Price with yearly billing");
   if (options.billing === "yearly" && plan.kind === "paid" && plan.yearly === null) notes.push("No yearly price published");
   if (plan.startingAt) notes.push("Published as a starting price");
   return { priced: { plan: plan.name, product: plan.product, cost, lines, notes, url: plan.url, loose }, missing };
