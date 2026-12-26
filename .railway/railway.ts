@@ -22,6 +22,10 @@ export default defineRailway(() => {
     build: { buildEnvironment: "V3", builder: "DOCKERFILE" },
     replicas: { "us-west2": 1 },
   });
+  const pricingWorker = service("pricing-worker", {
+    build: { buildEnvironment: "V3", builder: "DOCKERFILE" },
+    replicas: { "us-west2": 1 },
+  });
   const stackSite = service("stack-site", {
     build: { buildEnvironment: "V3", builder: "DOCKERFILE" },
     replicas: { "us-west2": 1 },
@@ -70,6 +74,6 @@ export default defineRailway(() => {
 
   return project("yc_search", {
     variables: { managed: false },
-    resources: [web, stackWorker, stackSite, companyDiscovery, vendorWorker, syncWorker, pgvector, scrapeWorker, checkSyncRuns, pgvectorVolume],
+    resources: [web, stackWorker, pricingWorker, stackSite, companyDiscovery, vendorWorker, syncWorker, pgvector, scrapeWorker, checkSyncRuns, pgvectorVolume],
   });
 });

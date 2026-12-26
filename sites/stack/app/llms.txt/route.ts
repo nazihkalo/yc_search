@@ -22,6 +22,7 @@ export function GET() {
     `- What a company uses: ${SITE_URL}/company/<company>, for example ${SITE_URL}/company/lovable`,
     `- One part of a company's stack: ${SITE_URL}/company/<company>/<topic>, for example ${SITE_URL}/company/lovable/database`,
     `- Tools in a category, ranked by how many companies use them: ${SITE_URL}/category/<category>`,
+    `- Published prices of the tools in one category, converted to the same units: ${SITE_URL}/pricing/<category>, for example ${SITE_URL}/pricing/observability`,
     `- Two to four tools side by side, by who uses them: ${SITE_URL}/versus/<tool>/<tool>, for example ${SITE_URL}/versus/clerk/auth0`,
     `- Usual tool for each job in a group of companies: ${SITE_URL}/?peers=<${PEERS.map((peers) => peers.id).join("|")}>`,
     `- Tools a group uses for one job: ${SITE_URL}/shortlist?category=<category>&peers=<group>, or in place of peers sector=sector:<id>, list=<id> and to=<year>`,

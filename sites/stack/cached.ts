@@ -5,6 +5,7 @@ import * as q from "../../lib/stack/queries";
 import { ANYONE } from "../../lib/stack/peers";
 import { STACK_CATEGORIES } from "../../lib/stack/providers";
 import { PICK_SLOTS } from "../../lib/stack/slots";
+import * as p from "../../lib/stack/pricing/queries";
 import * as t from "../../lib/stack/tool-queries";
 
 // Pages that aggregate the whole graph read through here. Each result is kept for
@@ -36,6 +37,8 @@ export const boardJobs = async (perJob = 6) => {
 };
 export const getToolComparison = cached("tool-comparison", (ids: number[]) => t.getToolComparison(ids));
 export const getSwitches = cached("switches", t.getSwitches);
+export const getPricing = cached("pricing", p.getPricing);
+export const getPricingCounts = cached("pricing-counts", p.getPricingCounts);
 /** Every categorised tool with its count: what typed names are matched against. */
 export const getCatalog = () => getVendors("all");
 

@@ -1,12 +1,13 @@
 "use client";
 
-import { ArrowRightLeft, Layers, Scale, SquareCheck } from "lucide-react";
+import { ArrowRightLeft, Layers, Scale, SquareCheck, Tag } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const LINKS = [
   { href: "/", label: "Stacks", Icon: Layers, on: ["/shortlist", "/category"] },
   { href: "/versus", label: "Compare", Icon: Scale, on: ["/compare"] },
+  { href: "/pricing", label: "Pricing", Icon: Tag, on: [] },
   { href: "/my-stack", label: "Your stack", Icon: SquareCheck, on: [] },
   { href: "/switches", label: "Switches", Icon: ArrowRightLeft, on: [] },
 ];

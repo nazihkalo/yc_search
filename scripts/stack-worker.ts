@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { closeDb, initializeDatabase, queryOne } from "../lib/db";
-import { claim, crawlHealth, forceDue, runJob, scheduleJobs } from "../lib/stack/jobs";
+import { claim, crawlHealth, defaultKinds, forceDue, runJob, scheduleJobs } from "../lib/stack/jobs";
 
 // npm run stack:worker -- --continuous [--concurrency=8]     long-running service; run as many as needed
 // npm run stack:worker                                        run everything that is due, then exit
@@ -16,13 +16,13 @@ async function main() {
   const value = (name: string) => args.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
   const concurrency = Number(value("concurrency") ?? process.env.STACK_CONCURRENCY ?? 8);
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 64) throw new Error("Concurrency must be between 1 and 64");
-  const kinds = value("kinds")?.split(",").filter(Boolean);
+  const kinds = value("kinds")?.split(",").filter(Boolean) ?? defaultKinds();
   const continuous = args.includes("--continuous");
   await initializeDatabase();
   if (args.includes("--status")) { console.log(JSON.stringify(await crawlHealth(), null, 2)); return; }
   await scheduleJobs();
   const force = args.find((arg) => arg === "--force" || arg.startsWith("--force="));
-  if (force) console.log(JSON.stringify({ event: "stack_forced", jobs: await forceDue(kinds ?? ["source", "provider"], value("force")?.split(",").filter(Boolean)) }));
+  if (force) console.log(JSON.stringify({ event: "stack_forced", jobs: await forceDue(value("kinds") ? kinds : ["source", "provider"], value("force")?.split(",").filter(Boolean)) }));
 
   let stopping = false;
   const stop = new AbortController();
@@ -31,7 +31,7 @@ async function main() {
   process.once("SIGINT", handleStop);
   const nap = (ms: number) => sleep(ms, undefined, { signal: stop.signal }).catch(() => undefined);
   const ready = async () => (await queryOne<{ n: number }>(`SELECT COUNT(*)::int AS n FROM stack_jobs
-    WHERE (status = 'pending' AND available_at <= NOW() OR status = 'running') AND (@kinds::text IS NULL OR kind = ANY(string_to_array(@kinds, ',')))`, { kinds: kinds?.join(",") ?? null }))!.n;
+    WHERE (status = 'pending' AND available_at <= NOW() OR status = 'running') AND (@kinds::text IS NULL OR kind = ANY(string_to_array(@kinds, ',')))`, { kinds: kinds.join(",") }))!.n;
 
   const totals = { done: 0, failed: 0 };
   let lastSchedule = Date.now(), lastReport = Date.now();
