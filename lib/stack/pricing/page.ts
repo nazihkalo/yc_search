@@ -8,7 +8,7 @@ import { getDomain } from "tldts";
 
 const DROP = "script,style,noscript,svg,iframe,template,nav,footer,form select,[role=navigation]";
 const BLOCK = /^(address|article|aside|blockquote|dd|div|dl|dt|fieldset|figure|form|h[1-6]|header|hr|li|main|ol|p|pre|section|table|tbody|thead|tr|ul|button|label|br|option)$/;
-export const MONEY = /(?:US\$|[$€£¥₹]|\b(?:USD|EUR|GBP)\b)\s?\d|\d\s?(?:[$€£¥]|USD\b|EUR\b|GBP\b)|\d\s?¢|\b\d+(?:\.\d+)?\s?%\s?(?:\+|per|of)|\bprice\w*\s*[=:]\s*\d/i;
+export const MONEY = /(?:US\$|[$€£¥₹]|\b(?:USD|EUR|GBP)\b)\s?\d|\d\s?(?:[$€£¥]|USD\b|EUR\b|GBP\b)|\d\s?¢|\b\d+(?:\.\d+)?\s?%\s?(?:\+(?!\s?(?:off|cheaper|less|savings?)\b)|per\b|of\b)|\bprice\w*\s*[=:]\s*\d/i;
 const PRICE_TALK = /\bfree\b|contact (?:us|sales)|custom pricing|talk to (?:us|sales)|get a (?:quote|demo)|request (?:a )?(?:quote|pricing)|let'?s talk/i;
 
 export function pageLines(html: string) {
