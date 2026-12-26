@@ -7,7 +7,7 @@ import { metricById, UNIT_FACTORS } from "./metrics";
 // comparable price, so it is shown but never ranked.
 
 /** Raised when a rule here changes; stored extractions are then normalized again without a new read. */
-export const NORMALIZER_VERSION = 9;
+export const NORMALIZER_VERSION = 10;
 
 export type Included = { metric: string; item: string | null; /** null means unlimited. */ quantity: number | null };
 export type Plan = {
@@ -106,7 +106,12 @@ function isTier(per: string, price: number | null, quote: string) {
 const money = (value: number) => `$${Number(value.toPrecision(3))}`;
 /** A call to a web search API is a search, whatever the page calls it, and is compared with other searches. */
 const SEARCH_API = /^((web|ai|basic|advanced)\s)?search(\sapi)?$|\bserp\b/i;
-const isSearch = (rate: { metric: string; product: string | null }) => rate.metric === "requests" && SEARCH_API.test(rate.product?.replace(/\([^)]*\)/g, "").trim() ?? "");
+const isSearch = (rate: { metric: string; product: string | null }, url: string) => {
+  if (rate.metric !== "requests") return false;
+  // "Tavily Search" on tavily.com is its search. "Vector Search" on a database's page is a query.
+  const name = rate.product?.replace(/\([^)]*\)/g, "").trim() ?? "", [first, ...rest] = name.split(/\s+/);
+  return SEARCH_API.test(name) || rest.length > 0 && new URL(url).hostname.split(".").includes(first.toLowerCase()) && SEARCH_API.test(rest.join(" "));
+};
 
 /** A plan sold at several volumes comes with every step's price. "Pro | $35/mo | 100,000" belongs to the step of 100,000 only. */
 function ownPrices(plan: RawPlan, _: number, all: RawPlan[]): RawPlan {
@@ -154,7 +159,7 @@ export function normalize(pages: { url: string; raw: RawExtraction }[]): Offer {
       else if (!twin.included.length && next.included.length) twin.included = next.included;
     }
     for (const printed of raw.rates) {
-      const rate = isSearch(printed) ? { ...printed, metric: "searches" } : printed;
+      const rate = isSearch(printed, url) ? { ...printed, metric: "searches" } : printed;
       // One rate printed for several commitments: the month-to-month price is the one anybody can buy.
       if (rate.billed === "yearly" && raw.rates.some((other) => other !== printed && other.billed !== "yearly" && other.metric === printed.metric && other.quantity === rate.quantity && same(other.item) === same(rate.item) && same(other.plan) === same(rate.plan) && other.over_quantity === rate.over_quantity && same(other.product) === same(rate.product))) continue;
       // An extra-seat price that repeats the plan's own seat price says nothing new.
@@ -187,7 +192,7 @@ export function normalize(pages: { url: string; raw: RawExtraction }[]): Offer {
   const bundle = plans.flatMap((plan) => { const credits = plan.included.find((item) => item.metric === "credits")?.quantity, price = plan.monthly ?? plan.yearly; return credits && price ? [{ plan, credits, price }] : []; }).sort((a, b) => a.price - b.price)[0];
   const credit = printed ? { price: printed.price!, why: `at ${money(printed.price!)} a credit` } : bundle ? { price: bundle.price / bundle.credits, why: `at the ${bundle.plan.name} plan’s ${money(bundle.price)} for ${bundle.credits.toLocaleString("en-US")} credits` } : null;
   if (credit) for (const { url, cost: printed } of costs) {
-    const cost = isSearch({ metric: printed.metric, product: printed.action }) ? { ...printed, metric: "searches" } : printed;
+    const cost = isSearch({ metric: printed.metric, product: printed.action }, url) ? { ...printed, metric: "searches" } : printed;
     const amount = round(cost.credits * credit.price);
     const price = ratePrice({ metric: cost.metric, amount, quantity: cost.quantity, size_unit: cost.size_unit, interval: "none", quote: cost.quote, label: cost.action, item: cost.item });
     if (price === null || cost.metric === "credits" || rates.some((other) => other.metric === cost.metric && same(other.item ?? other.label) === same(cost.item ?? cost.action))) continue;

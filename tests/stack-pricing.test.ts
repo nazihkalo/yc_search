@@ -281,3 +281,9 @@ test("a comparison is by one measure at a time, and only by those that price som
   assert.deepEqual(oneMeasure({ emails: 5000, sms: 10, seats: 3 }), { emails: 5000, seats: 3 });
   assert.deepEqual(oneMeasure({ seats: 3, input_tokens: 5, output_tokens: 1, gpu_hours: 9 }), { seats: 3, input_tokens: 5, output_tokens: 1 });
 });
+
+test("a vendor's own name before Search still means a web search", () => {
+  const metricOf = (action: string, url: string) => normalize([{ url, raw: raw({ rates: [rate({ metric: "credits", label: "Credit", amount: 0.008, quantity: 1, quote: "$0.008 per credit" })], credit_costs: [{ action, metric: "requests", item: null, quantity: 1, size_unit: "none", credits: 1, quote: "Each request costs 1 credit" }] }) }]).rates.find((item) => item.derived)?.metric;
+  assert.equal(metricOf("Tavily Search", "https://docs.tavily.com/credits"), "searches");
+  assert.equal(metricOf("Vector Search", "https://db.test/pricing"), "requests");
+});
