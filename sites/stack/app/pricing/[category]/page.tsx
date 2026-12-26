@@ -3,8 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import type { Params } from "../../../../../lib/stack/finder";
-import { needFrom, offeredMetrics, sharedUnit, startingNeed } from "../../../../../lib/stack/pricing/compare";
-import { CHOSEN, headline } from "../../../../../lib/stack/pricing/estimate";
+import { measuresFor, needFrom, oneMeasure, sharedUnit, startingNeed } from "../../../../../lib/stack/pricing/compare";
+import { headline } from "../../../../../lib/stack/pricing/estimate";
 import { metricById } from "../../../../../lib/stack/pricing/metrics";
 import { categoryById } from "../../../../../lib/stack/queries";
 import { SITE_URL } from "../../../brand";
@@ -31,16 +31,16 @@ export default async function CategoryPricingPage({ params, searchParams }: Prop
   // A tool nobody has looked at yet, or one without a pricing page, is no part of a price comparison.
   const listed = tools.filter((tool) => { const status = prices.get(tool.id)?.status; return status === "public" || status === "contact"; });
   const offers = listed.map((tool) => prices.get(tool.id)!.offer).filter((offer) => offer.plans.length || offer.rates.length);
-  const need = needFrom(query) ?? startingNeed(offers, category.id);
+  const asked = needFrom(query), need = asked ? oneMeasure(asked) : startingNeed(offers, category.id);
   const units = Object.keys(need).filter((id) => id !== "seats" && offers.filter((offer) => offer.rates.some((rate) => rate.metric === id && rate.price !== null)).length > 1).slice(0, 2);
   const published = listed.filter((tool) => prices.get(tool.id)!.status === "public"), top = published.slice(0, 2);
   return (
     <>
       <JsonLd data={breadcrumbData([{ name: "Home", url: SITE_URL }, { name: "Pricing", url: `${SITE_URL}/pricing` }, { name: `${category.label} pricing`, url: SITE_URL + pricingHref(category.id) }])} />
       <section className="intro"><h1>{category.label} pricing</h1>
-        <p>{published.length} of {listed.length} tools publish their prices. Put in what you would use, and each is priced on the cheapest plan that covers it.{units.some((id) => CHOSEN.has(id)) ? " Without a choice of model or machine, each tool’s cheapest is used, and named." : ""}
+        <p>{published.length} of {listed.length} tools publish their prices. Pick what you would use, and each is priced on the cheapest plan that covers it.
           {top.length === 2 ? <> Or <Link href={versusHref(top)}>compare {top[0].name} and {top[1].name}</Link>.</> : null}</p></section>
-      {listed.length ? <PriceBoard tools={listed.map((tool) => boardTool(tool, prices.get(tool.id), category.id))} offered={offeredMetrics(offers, need)} start={need} billing={query.billing === "yearly" ? "yearly" : "monthly"} free={query.free === "1"} item={typeof query.item === "string" ? query.item.slice(0, 60) : ""} /> : <p className="empty">No prices have been collected for this category yet.</p>}
+      {listed.length ? <PriceBoard tools={listed.map((tool) => boardTool(tool, prices.get(tool.id), category.id))} measures={measuresFor(offers, need)} start={need} billing={query.billing === "yearly" ? "yearly" : "monthly"} free={query.free === "1"} item={typeof query.item === "string" ? query.item.slice(0, 60) : ""} /> : <p className="empty">No prices have been collected for this category yet.</p>}
       {published.length ? (
         <section className="block"><h2>Published prices</h2><p className="lede">Most widely used first. Prices are in the currency each page prints.</p>
           <div className="scroll" role="region" aria-label="Published prices" tabIndex={0}><table className="ledger price-table">

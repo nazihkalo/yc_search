@@ -11,7 +11,7 @@ import { getToolsByToken, type ToolProfile } from "../../../../../lib/stack/tool
 import { slotFor, SLOTS } from "../../../../../lib/stack/slots";
 import { verdicts } from "../../../../../lib/stack/verdict";
 import { SITE_URL } from "../../../brand";
-import { offeredMetrics, sharedUnit, startingNeed } from "../../../../../lib/stack/pricing/compare";
+import { measuresFor, sharedUnit, startingNeed } from "../../../../../lib/stack/pricing/compare";
 import { headline, sharedMetrics } from "../../../../../lib/stack/pricing/estimate";
 import { metricById } from "../../../../../lib/stack/pricing/metrics";
 import { getCatalog, getPairingBase, getPricing, getReach, getSwitches, getToolComparison } from "../../../cached";
@@ -123,8 +123,8 @@ export default async function VersusPage({ params }: Props) {
       {board ? (
         <section className="block" id="pricing">
           <h2>What each would cost you</h2>
-          <p className="lede">Put in what you would use. Each tool is shown on its cheapest published plan that covers it.</p>
-          <PriceBoard key={ids.join()} tools={tools.map((tool) => boardTool(tool, priceOf.get(tool.id), tool.category))} offered={offeredMetrics(offers, board.start)} start={board.start} billing="monthly" free={false} />
+          <p className="lede">Pick what you would use. Each tool is shown on its cheapest published plan that covers it.</p>
+          <PriceBoard key={ids.join()} tools={tools.map((tool) => boardTool(tool, priceOf.get(tool.id), tool.category))} measures={measuresFor(offers, board.start)} start={board.start} billing="monthly" free={false} />
           <p className="caveat">List prices from each tool’s own pricing page, before discounts, taxes and limits the page states only in words. <Link href="/method#pricing">How prices are compared</Link></p>
         </section>
       ) : null}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { needFrom, sharedUnit, startingNeed, unitPrices } from "../lib/stack/pricing/compare";
+import { choicesFor, measuresFor, needFrom, oneMeasure, sharedUnit, startingNeed, unitPrices } from "../lib/stack/pricing/compare";
 import { inDollars, money } from "../lib/stack/pricing/currency";
 import { estimate, headline } from "../lib/stack/pricing/estimate";
 import { statesNumber, verify, type RawExtraction, type RawPlan, type RawRate } from "../lib/stack/pricing/extract";
@@ -137,7 +137,7 @@ test("a model's input and output prices stay together, and one model can be comp
   assert.ok(offer.rates.every((item) => item.price !== null));
   const need = { input_tokens: 1e6, output_tokens: 1e6 };
   assert.equal(estimate(offer, need, MONTHLY).best?.cost, 6);
-  assert.equal(estimate(offer, need, { ...MONTHLY, item: "opus" }).best?.cost, 30);
+  assert.equal(estimate(offer, need, { ...MONTHLY, item: "claude/opus" }).best?.cost, 30);
   assert.equal(estimate(offer, need, { ...MONTHLY, item: "gpt" }).best, null);
 });
 
@@ -253,4 +253,31 @@ test("top-ups are no plans, and a price for ten seats is not a price per seat", 
 test("pages in other languages are not read as more products", () => {
   const links = ["/fil/pricing", "/zh-hant/pricing", "/de/pricing", "/api/pricing"].map((path) => `<a href="${path}">x</a>`).join("");
   assert.deepEqual(pricingLinks(links, "https://x.test.com/pricing", ["test.com"]), ["https://x.test.com/api/pricing"]);
+});
+
+test("one model is one choice, however each page writes its name", () => {
+  const sells = (item: string, price: number) => ["input_tokens", "output_tokens"].map((metric) => rate({ metric, item, quantity: 1e6, amount: price, label: `${item} ${metric.replace("_", " ")}`, quote: `$${price} / 1M ${metric.replace("_", " ")}` }));
+  const maker = offerOf({ rates: [...sells("gpt-6.3-astra Short", 2), ...sells("gpt-6.3-astra Long", 4), ...sells("gpt-6-luna Short", 1)] });
+  const router = offerOf({ rates: [...sells("GPT-6.3 Astra", 3), ...sells("Claude Opus 5.6", 5), ...sells("Tiny 1", 0.1)] }), other = offerOf({ rates: sells("Opus 5.6", 5) });
+  const need = { input_tokens: 1e6, output_tokens: 1e6 }, choices = choicesFor([maker, router, other], need);
+  assert.deepEqual(choices.map(({ id, tools }) => [id, tools]), [["claude", 2], ["gpt", 2], ["other", 1]]);
+  assert.deepEqual(choices[1].models.map(({ id, tools }) => [id, tools]), [["gpt/gpt-6.3-astra", 2], ["gpt/gpt-6-luna", 1]]);
+  // Picking a model prices that model, not a cheaper one with a name that looks like it.
+  assert.equal(estimate(maker, need, { ...MONTHLY, item: "gpt/gpt-6.3-astra" }).best?.cost, 4);
+  assert.equal(estimate(maker, need, { ...MONTHLY, item: "gpt" }).best?.cost, 2);
+  assert.equal(estimate(maker, need, { ...MONTHLY, item: "claude" }).best, null);
+});
+
+test("machines are told apart when one name starts another", () => {
+  const offer = offerOf({ rates: [["NVIDIA GB200 NVL72", 9], ["NVIDIA B200 SXM6, 8x", 4], ["L4, A5000, 3090", 0.5], ["L40S", 1]].map(([item, amount]) => [String(item), Number(amount)] as const).map(([item, amount]) => rate({ metric: "gpu_hours", item, quantity: 1, amount, label: "GPU rental", quote: `$${amount} per GPU hour` })) });
+  assert.deepEqual(choicesFor([offer], { gpu_hours: 10 }).map((choice) => choice.id).sort(), ["b200", "gb200", "l4", "l40s", "rtx-3090", "rtx-a5000"]);
+  assert.equal(estimate(offer, { gpu_hours: 10 }, { ...MONTHLY, item: "b200" }).best?.cost, 40);
+  assert.equal(estimate(offer, { gpu_hours: 10 }, { ...MONTHLY, item: "l4" }).best?.cost, 5);
+});
+
+test("a comparison is by one measure at a time, and only by those that price something", () => {
+  const email = offerOf({ rates: [rate({})] }), seats = offerOf({ plans: [plan({ charged_per: "seats", prices: [month(10)] })] });
+  assert.deepEqual(measuresFor([email, seats, seats], { emails: 100_000 }).map((measure) => measure.id), ["emails", "seats"]);
+  assert.deepEqual(oneMeasure({ emails: 5000, sms: 10, seats: 3 }), { emails: 5000, seats: 3 });
+  assert.deepEqual(oneMeasure({ seats: 3, input_tokens: 5, output_tokens: 1, gpu_hours: 9 }), { seats: 3, input_tokens: 5, output_tokens: 1 });
 });
