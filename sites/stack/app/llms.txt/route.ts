@@ -1,5 +1,6 @@
 import { PEERS } from "../../../../lib/stack/peers";
 import { STACK_CATEGORIES } from "../../../../lib/stack/providers";
+import { OPERATIONS } from "../../agent/operations";
 import { BRAND, SITE_URL } from "../../brand";
 
 // A plain-text guide for language models and agents: what the site is, where the
@@ -31,6 +32,14 @@ export function GET() {
     `- Filter any list to a group of companies with ?cohort=yc, ?cohort=forbes_ai50 or ?cohort=forbes_cloud100`,
     `- How the data is collected and what it does not show: ${SITE_URL}/method`,
     `- Every page: ${SITE_URL}/sitemap.xml`,
+    "",
+    "## For agents and code",
+    "",
+    `- MCP server (Streamable HTTP, no sign-in): ${SITE_URL}/mcp`,
+    `- The same answers as JSON: ${SITE_URL}/api/v1/<name>, for example ${SITE_URL}/api/v1/top_tools?category=app-db&group=ai`,
+    ...OPERATIONS.map((item) => `  - ${item.name}: ${item.description}`),
+    `- OpenAPI description: ${SITE_URL}/api/v1/openapi.json`,
+    `- How to connect each assistant: ${SITE_URL}/agents`,
     "",
     "## Categories",
     "",
