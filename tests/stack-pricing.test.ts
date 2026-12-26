@@ -139,3 +139,16 @@ test("a model's input and output prices stay together, and one model can be comp
   assert.equal(estimate(offer, need, { ...MONTHLY, item: "opus" }).best?.cost, 30);
   assert.equal(estimate(offer, need, { ...MONTHLY, item: "gpt" }).best, null);
 });
+
+test("a price that leaves out what was asked for does not win", () => {
+  const unlimited = [{ metric: "storage_gb", item: null, quantity: null, unlimited: true, size_unit: "gb", quote: "" }];
+  const byUse = offerOf({ plans: [plan({ name: "Pay as you go", kind: "usage", included: unlimited })] });
+  assert.equal(estimate(byUse, { storage_gb: 100 }, MONTHLY).best, null);
+  const gpu = offerOf({ plans: [plan({ name: "On-Demand", kind: "usage", charged_per: "gpu_hours" })], rates: [rate({ metric: "gpu_hours", item: "H100", amount: 2, quantity: 1, interval: "none", label: "GPU rental", quote: "$2.00 per GPU hour" })] });
+  assert.equal(estimate(gpu, { gpu_hours: 100 }, MONTHLY).best?.cost, 200);
+  const vague = offerOf({ plans: [plan({ name: "Solo", prices: [month(12)] }), plan({ name: "Team", prices: [month(50)], included: [{ metric: "seats", item: null, quantity: 10, unlimited: false, size_unit: "none", quote: "" }] })] });
+  assert.equal(estimate(vague, { seats: 10 }, MONTHLY).best?.plan, "Team");
+  const fee = (product: string, amount: number) => rate({ metric: "payment_percent", product, amount, quantity: 1, label: `${product} fee`, quote: `${amount}% of each payment` });
+  const cards = offerOf({ plans: [plan({ product: "Tax", name: "Tax Basic", kind: "usage" })], rates: [fee("Payments", 2.9), fee("Tax", 0.5)] });
+  assert.equal(Math.round(estimate(cards, { payment_percent: 1000 }, MONTHLY).best!.cost), 29);
+});

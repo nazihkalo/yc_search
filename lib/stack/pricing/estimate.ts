@@ -14,7 +14,7 @@ const TOKENS = new Set(["input_tokens", "output_tokens", "cached_input_tokens"])
 const plain = (value: string | null) => (value ?? "").toLowerCase().replace(/[^a-z0-9.]+/g, "");
 export const itemMatches = (rate: Pick<Rate, "item" | "label">, wanted: string) => plain(`${rate.item ?? ""} ${rate.label}`).includes(plain(wanted));
 export type Line = { label: string; amount: number };
-export type Priced = { plan: string; product: string | null; cost: number; lines: Line[]; notes: string[]; url: string };
+export type Priced = { plan: string; product: string | null; cost: number; lines: Line[]; notes: string[]; url: string; /** The price may not cover all that was asked for: the page counts something else, or does not say. */ loose: boolean };
 export type Estimate = { best: Priced | null; /** Why there is no figure. */ gap: "quote" | "need" | "unit" | "none" | null; missing: string[] };
 
 const count = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 0 });
@@ -42,8 +42,9 @@ export function stepped(steps: Rate[], quantity: number, included: number, per: 
 function pricePlan(plan: Plan, rates: Rate[], need: Need, options: EstimateOptions): { priced: Priced | null; missing: string[]; unit?: string } {
   const price = plan.kind === "usage" ? 0 : base(plan, options.billing), missing: string[] = [], lines: Line[] = [], notes: string[] = [];
   if (price === null) return { priced: null, missing };
-  let used = 0, fee = price;
-  if (plan.per !== "account" && plan.per !== "other") {
+  let used = 0, fee = price, loose = false;
+  // A plan paid by use has no price of its own: its rates below are the price.
+  if (plan.kind !== "usage" && plan.per !== "account" && plan.per !== "other") {
     const wanted = need[plan.per] ?? 0;
     // Priced by something nobody entered: one host is no answer to "ten users".
     if (!wanted && plan.per !== "seats") return { priced: null, missing, unit: plan.per };
@@ -55,13 +56,15 @@ function pricePlan(plan: Plan, rates: Rate[], need: Need, options: EstimateOptio
     if (plan.minimum && plan.minimum > wanted) notes.push(`Minimum ${count(plan.minimum)} ${noun}`);
   } else if (price > 0) {
     lines.push({ label: plan.floor ? "Monthly minimum" : `${plan.name} plan`, amount: price });
-    if (plan.per === "other" && plan.perLabel) notes.push(`Priced ${plan.perLabel}; one counted`);
+    if (plan.per === "other") { notes.push(`Priced ${plan.perLabel?.toLowerCase() ?? "by another unit"}; one counted`); loose = true; }
   }
   for (const [id, quantity] of Object.entries(need)) {
-    if (!(quantity > 0) || id === plan.per) continue;
+    if (!(quantity > 0) || id === plan.per && plan.kind !== "usage") continue;
     const metric = metricById(id);
     if (!metric) continue;
-    const allowance = plan.included.find((item) => item.metric === id && !item.item) ?? plan.included.find((item) => item.metric === id);
+    // "Unlimited" on a plan paid by use means no cap, not free of charge.
+    const included = plan.included.filter((item) => item.metric === id && (item.quantity !== null || plan.kind !== "usage" || id === "seats"));
+    const allowance = included.find((item) => !item.item) ?? included[0];
     if (allowance && (allowance.quantity === null || quantity <= allowance.quantity)) continue;
     const steps = ratesFor(rates, id, plan.kind === "usage" && !plan.name ? null : plan.name);
     // A free plan stops at its allowance.
@@ -73,7 +76,7 @@ function pricePlan(plan: Plan, rates: Rate[], need: Need, options: EstimateOptio
       lines.push({ label: allowance?.quantity ? `${count(quantity - allowance.quantity)} extra ${metric.noun}` : `${count(quantity)} ${metric.noun}${steps[0].item ? ` (${steps[0].item})` : ""}`, amount: cost });
       if (steps[0].derived) notes.push(`${metric.label} priced from credits: ${steps[0].derived}`);
     } else if (id === "seats" && !allowance) {
-      if (plan.per !== "seats" && plan.kind !== "usage") notes.push("No user limit stated");
+      if (plan.per !== "seats" && plan.kind !== "usage" && quantity > 1) { notes.push("Does not say how many users this covers"); loose = true; }
     } else missing.push(id);
   }
   // A plan sized by contacts or active users says so, or its price looks like it covers everybody.
@@ -88,7 +91,7 @@ function pricePlan(plan: Plan, rates: Rate[], need: Need, options: EstimateOptio
   if (plan.kind !== "free" && options.billing === "monthly" && plan.monthly === null && plan.yearly !== null) notes.push("Billed yearly only");
   if (options.billing === "yearly" && plan.kind === "paid" && plan.yearly === null) notes.push("No yearly price published");
   if (plan.startingAt) notes.push("Published as a starting price");
-  return { priced: { plan: plan.name, product: plan.product, cost, lines, notes, url: plan.url }, missing };
+  return { priced: { plan: plan.name, product: plan.product, cost, lines, notes, url: plan.url, loose }, missing };
 }
 
 const payAsYouGo = (url: string): Plan => ({ product: null, name: "Pay as you go", kind: "usage", per: "account", perLabel: null, monthly: null, yearly: null, startingAt: false, minimum: null, maximum: null, floor: false, included: [], highlights: [], quote: "", url });
@@ -105,18 +108,21 @@ export function estimate(offer: Offer, need: Need, options: EstimateOptions): Es
   // API prices beside subscriptions are bought on their own: they name no plan and belong to another product, or are for tokens.
   const paid = offer.plans.filter((plan) => plan.kind === "paid" || plan.kind === "usage");
   const alone = offer.rates.filter((rate) => rate.plan === null && !rate.over && !rate.derived && (TOKENS.has(rate.metric) || rate.product !== null && !paid.some((plan) => plan.product === null || plan.product === rate.product)));
+  // The first fee on a payment processor's page is the one for taking a payment; the others are for add-ons.
+  const fee = offer.rates.find((rate) => rate.metric === "payment_percent");
   const picks = Object.keys(wanted).filter((id) => CHOSEN.has(id));
   const tried = [
     ...[...plans, ...bare].map((plan) => ({ plan, rates: offer.rates.filter((rate) => plan.product === null || rate.product === null || rate.product === plan.product) })),
     ...(bare.length || !alone.length ? [] : [{ plan: payAsYouGo(alone[0].url), rates: alone }]),
-  ].flatMap(({ plan, rates }): ReturnType<typeof pricePlan>[] => {
+  ].flatMap(({ plan, rates: all }): ReturnType<typeof pricePlan>[] => {
+    const rates = all.filter((rate) => rate.metric !== "payment_percent" || rate.product === fee?.product);
     if (!picks.length) return [pricePlan(plan, rates, wanted, options)];
     // One try for each model or machine, with its own prices only.
     const items = [...new Set(rates.filter((rate) => picks.includes(rate.metric) && (!options.item || itemMatches(rate, options.item))).map((rate) => rate.item))];
     if (!items.length) return options.item ? [{ priced: null, missing: picks }] : [pricePlan(plan, rates, wanted, options)];
     return items.map((item) => pricePlan(plan, rates.filter((rate) => !CHOSEN.has(rate.metric) || rate.item === item), wanted, options));
   });
-  const best = tried.flatMap((item) => (item.priced ? [item.priced] : [])).sort((a, b) => a.cost - b.cost)[0] ?? null;
+  const best = tried.flatMap((item) => (item.priced ? [item.priced] : [])).sort((a, b) => Number(a.loose) - Number(b.loose) || a.cost - b.cost)[0] ?? null;
   if (best) return { best, gap: null, missing: [] };
   const unit = tried.find((item) => item.unit)?.unit;
   if (unit) return { best: null, missing: [unit], gap: "unit" };

@@ -40,7 +40,7 @@ export function PriceBoard({ tools, offered, start, billing: firstBilling, free:
     const result: Estimate = offer ? estimate(offer, need, { billing, free, item: item.trim() || undefined }) : { best: null, gap: "none", missing: [] };
     return { tool, result, converted: Boolean(offer && tool.offer!.currency !== "USD") };
   }), [tools, need, billing, free, item]);
-  const priced = rows.filter((row) => row.result.best).sort((a, b) => a.result.best!.cost - b.result.best!.cost), rest = rows.filter((row) => !row.result.best);
+  const priced = rows.filter((row) => row.result.best).sort((a, b) => Number(a.result.best!.loose) - Number(b.result.best!.loose) || a.result.best!.cost - b.result.best!.cost), rest = rows.filter((row) => !row.result.best);
   const most = Math.max(...priced.map((row) => row.result.best!.cost), 0), shown = open ? priced : priced.slice(0, FOLD);
   const used = Object.keys(need), unused = offered.filter((id) => !(id in need));
   return (
@@ -69,6 +69,7 @@ export function PriceBoard({ tools, offered, start, billing: firstBilling, free:
         <div className="need switch" role="group" aria-label="Billing">{(["monthly", "yearly"] as const).map((value) => <button key={value} type="button" aria-pressed={billing === value} onClick={() => { setBilling(value); share(need, value, free); }}>{value === "monthly" ? "Pay monthly" : "Pay yearly"}</button>)}</div>
         <label className="need check"><input type="checkbox" checked={free} onChange={(event) => { setFree(event.target.checked); share(need, billing, event.target.checked); }} />Count free plans</label>
       </form>
+      {priced.some((row) => row.result.best!.loose) && priced.some((row) => !row.result.best!.loose) ? <p className="count">Listed last: tools whose page does not say how many users a price covers, or that charge by another unit.</p> : null}
       <p className="sr" role="status">{priced.length} of {tools.length} tools priced</p>
       {priced.length ? (
         <ol className="costs">{shown.map(({ tool, result, converted }) => {
