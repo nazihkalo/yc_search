@@ -7,7 +7,7 @@ import { metricById, UNIT_FACTORS } from "./metrics";
 // comparable price, so it is shown but never ranked.
 
 /** Raised when a rule here changes; stored extractions are then normalized again without a new read. */
-export const NORMALIZER_VERSION = 4;
+export const NORMALIZER_VERSION = 5;
 
 export type Included = { metric: string; item: string | null; /** null means unlimited. */ quantity: number | null };
 export type Plan = {
@@ -120,6 +120,8 @@ export function normalize(pages: { url: string; raw: RawExtraction }[]): Offer {
           const size = factor(item.metric, item.size_unit);
           return item.metric === "other" || size === null ? [] : [{ metric: item.metric, item: item.item, quantity: item.unlimited ? null : round(item.quantity! * size) }];
         }) };
+      // Nobody sells a plan for cents a month: that is a fee for use, copied as a plan.
+      if (kind === "paid" && (monthly ?? yearly)! < 0.5 && currency !== "other") continue;
       const twin = plans.find((other) => same(other.name) === same(next.name) && (same(other.product) === same(next.product) || other.monthly === next.monthly && other.yearly === next.yearly));
       if (!twin) plans.push(next);
       else if (!twin.included.length && next.included.length) twin.included = next.included;
