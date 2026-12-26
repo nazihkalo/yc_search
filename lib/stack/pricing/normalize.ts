@@ -7,7 +7,7 @@ import { metricById, UNIT_FACTORS } from "./metrics";
 // comparable price, so it is shown but never ranked.
 
 /** Raised when a rule here changes; stored extractions are then normalized again without a new read. */
-export const NORMALIZER_VERSION = 11;
+export const NORMALIZER_VERSION = 12;
 
 export type Included = { metric: string; item: string | null; /** null means unlimited. */ quantity: number | null };
 export type Plan = {
@@ -157,6 +157,8 @@ export function normalize(pages: { url: string; raw: RawExtraction }[]): Offer {
       const step = twin && (twin.monthly !== next.monthly || twin.yearly !== next.yearly) && next.included.some((item) => item.quantity !== null && !plans.some((other) => same(other.name) === same(next.name) && other.included.some((have) => have.metric === item.metric && have.quantity === item.quantity)) && twin.included.some((have) => have.metric === item.metric && have.quantity !== null));
       if (!twin || step) plans.push(next);
       else if (!twin.included.length && next.included.length) twin.included = next.included;
+      // The pricing page prints the price; often only the docs say how many users it covers.
+      else if (twin.url !== url && same(twin.product) === same(next.product) && twin.monthly === next.monthly && twin.yearly === next.yearly && !twin.included.some((item) => item.metric === "seats" && (item.quantity !== null || !item.item))) twin.included.push(...next.included.filter((item) => item.metric === "seats" && item.quantity !== null));
     }
     for (const printed of raw.rates) {
       const metric = isSearch(printed, url) ? "searches" : printed.metric === "requests" && /\bfeature flags?\b/i.test(printed.product ?? "") ? "feature_flag_requests" : printed.metric;

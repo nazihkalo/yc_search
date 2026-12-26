@@ -304,3 +304,18 @@ test("a $0 base with charges for use is pay as you go, beside optional packages"
   assert.equal(estimate(offer, { events: 4e6 }, MONTHLY).best?.cost, 110);
   assert.equal(offer.rates.at(-1)?.metric, "feature_flag_requests");
 });
+
+test("seats a plan includes are kept when only a second page states them", () => {
+  const seats = (item: string | null, quantity: number | null) => ({ metric: "seats", item, quantity, unlimited: quantity === null, size_unit: "none", quote: "" });
+  const extra = rate({ metric: "seats", plan: "Pro", label: "Additional seat", amount: 20, quantity: 1, interval: "month", quote: "$20 / month" });
+  const cost = (first: RawPlan["included"], fee = 20, product: string | null = null) => estimate(normalize([
+    { url: "https://x.test/pricing", raw: raw({ plans: [plan({ prices: [month(20)], included: first })], rates: [extra] }) },
+    { url: "https://x.test/docs/pro", raw: raw({ plans: [plan({ product, prices: [month(fee)], included: [seats("deploying seat", 1)] })] }) },
+  ]), { seats: 10 }, MONTHLY).best?.cost;
+  // Free viewers on the first page are not the seats that are paid for.
+  assert.equal(cost([seats("Viewer seats", null)]), 200);
+  // What the first page states itself stands, and a page with another price is not describing the same plan.
+  assert.equal(cost([seats(null, 3)]), 160);
+  assert.equal(cost([seats("Viewer seats", null)], 25), 220);
+  assert.equal(cost([seats("Viewer seats", null)], 20, "Assistant"), 220);
+});
