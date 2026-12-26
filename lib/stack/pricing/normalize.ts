@@ -7,7 +7,7 @@ import { metricById, UNIT_FACTORS } from "./metrics";
 // comparable price, so it is shown but never ranked.
 
 /** Raised when a rule here changes; stored extractions are then normalized again without a new read. */
-export const NORMALIZER_VERSION = 10;
+export const NORMALIZER_VERSION = 11;
 
 export type Included = { metric: string; item: string | null; /** null means unlimited. */ quantity: number | null };
 export type Plan = {
@@ -159,7 +159,9 @@ export function normalize(pages: { url: string; raw: RawExtraction }[]): Offer {
       else if (!twin.included.length && next.included.length) twin.included = next.included;
     }
     for (const printed of raw.rates) {
-      const rate = isSearch(printed, url) ? { ...printed, metric: "searches" } : printed;
+      const metric = isSearch(printed, url) ? "searches" : printed.metric === "requests" && /\bfeature flags?\b/i.test(printed.product ?? "") ? "feature_flag_requests" : printed.metric;
+      // "1,000,001 – 2,000,000" starts beyond 1,000,000.
+      const rate = { ...printed, metric, over_quantity: printed.over_quantity && printed.over_quantity > 100 && printed.over_quantity % 10 === 1 ? printed.over_quantity - 1 : printed.over_quantity };
       // One rate printed for several commitments: the month-to-month price is the one anybody can buy.
       if (rate.billed === "yearly" && raw.rates.some((other) => other !== printed && other.billed !== "yearly" && other.metric === printed.metric && other.quantity === rate.quantity && same(other.item) === same(rate.item) && same(other.plan) === same(rate.plan) && other.over_quantity === rate.over_quantity && same(other.product) === same(rate.product))) continue;
       // An extra-seat price that repeats the plan's own seat price says nothing new.
