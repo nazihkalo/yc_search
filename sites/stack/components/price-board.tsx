@@ -11,13 +11,14 @@ import type { Offer } from "../../../lib/stack/pricing/normalize";
 import { vendorHref } from "../links";
 import { Logo } from "./logo";
 
-export type BoardTool = { id: number; name: string; slug: string | null; domain: string | null; offer: Offer | null; status: "public" | "contact" | "none" | "blocked" | null; url: string | null };
+export type BoardTool = { id: number; name: string; slug: string | null; domain: string | null; offer: Offer | null; status: "public" | "contact" | "none" | "blocked" | null; url: string | null; /** Its price for use, when it is bought that way. */ use: { amount: string; unit: string; plans: string | null } | null };
 const FOLD = 12;
 
 const why = (tool: BoardTool, result: Estimate) => {
   if (tool.status === "blocked") return "Its site does not let us read the pricing page";
   if (!tool.offer || tool.status === "none" || tool.status === null) return "No published prices found";
   if (tool.status === "contact" || result.gap === "quote") return "Prices on request";
+  if (result.gap === "use") return "Charges for use, not by the user. Add usage above to see a figure";
   if (result.gap === "unit") return `Priced by ${metricById(result.missing[0])?.label.toLowerCase() ?? "something else"}. Add that above to see a figure`;
   if (result.gap === "need") return `No published price for ${result.missing.map((id) => metricById(id)?.label.toLowerCase() ?? id).join(" and ")}`;
   return "Prices published, but not in a form that can be compared";
@@ -40,7 +41,7 @@ export function PriceBoard({ tools, offered, start, billing: firstBilling, free:
     const result: Estimate = offer ? estimate(offer, need, { billing, free, item: item.trim() || undefined }) : { best: null, gap: "none", missing: [] };
     return { tool, result, converted: Boolean(offer && tool.offer!.currency !== "USD") };
   }), [tools, need, billing, free, item]);
-  const priced = rows.filter((row) => row.result.best).sort((a, b) => Number(a.result.best!.loose) - Number(b.result.best!.loose) || a.result.best!.cost - b.result.best!.cost), rest = rows.filter((row) => !row.result.best);
+  const priced = rows.filter((row) => row.result.best).sort((a, b) => Number(a.result.best!.loose) - Number(b.result.best!.loose) || a.result.best!.cost - b.result.best!.cost), byUse = rows.filter((row) => row.result.gap === "use" && row.tool.use), rest = rows.filter((row) => !row.result.best && !byUse.includes(row));
   const most = Math.max(...priced.map((row) => row.result.best!.cost), 0), shown = open ? priced : priced.slice(0, FOLD);
   const used = Object.keys(need), unused = offered.filter((id) => !(id in need));
   return (
@@ -83,8 +84,21 @@ export function PriceBoard({ tools, offered, start, billing: firstBilling, free:
             </li>
           );
         })}</ol>
-      ) : <p className="empty">None of these tools publishes a price for this. Change what you use, or remove a line.</p>}
+      ) : byUse.length ? null : <p className="empty">None of these tools publishes a price for this. Change what you use, or remove a line.</p>}
       {priced.length > FOLD ? <button type="button" className="button quiet" onClick={() => setOpen(!open)}>{open ? `Show the ${FOLD} cheapest` : `Show all ${priced.length}`}</button> : null}
+      {byUse.length ? (
+        <>
+          <h3 className="rates-title">Pay as you go</h3>
+          <p className="count">These charge for use, so a number of users gives no monthly cost. Add usage above to see one.</p>
+          <ul className="costs">{byUse.map(({ tool }) => (
+            <li key={tool.id}>
+              <Link className="vendor" href={vendorHref(tool)}><Logo domain={tool.domain} tool={tool.name} size={28} /><span>{tool.name}</span></Link>
+              <p><strong>{tool.use!.amount}</strong> {tool.use!.unit}</p>
+              <p>{tool.use!.plans ? <small>{tool.use!.plans}</small> : null}</p>
+            </li>
+          ))}</ul>
+        </>
+      ) : null}
       {rest.length ? (
         <details className="unpriced" open={tools.length <= 4}><summary>{rest.length} {rest.length === 1 ? "tool has" : "tools have"} no figure for this</summary>
           <ul>{rest.map(({ tool, result }) => <li key={tool.id}><Link href={vendorHref(tool)}><Logo domain={tool.domain} tool={tool.name} size={20} />{tool.name}</Link> <span>{why(tool, result)}{tool.url ? <> · <a href={tool.url} target="_blank" rel="noopener noreferrer nofollow">Pricing page</a></> : null}</span></li>)}</ul>

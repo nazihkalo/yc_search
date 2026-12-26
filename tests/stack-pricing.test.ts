@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { needFrom, startingNeed, unitPrices } from "../lib/stack/pricing/compare";
+import { needFrom, sharedUnit, startingNeed, unitPrices } from "../lib/stack/pricing/compare";
 import { inDollars, money } from "../lib/stack/pricing/currency";
 import { estimate, headline } from "../lib/stack/pricing/estimate";
 import { statesNumber, verify, type RawExtraction, type RawPlan, type RawRate } from "../lib/stack/pricing/extract";
 import { bandStart, factsOf, normalize, offerStatus, planPrices, ratePrice } from "../lib/stack/pricing/normalize";
+import { metricById, quoted } from "../lib/stack/pricing/metrics";
 import { looksLikePricing, pageLines, priceHash, pricingLinks } from "../lib/stack/pricing/page";
 
 const plan = (over: Partial<RawPlan>): RawPlan => ({ product: null, name: "Pro", kind: "paid", charged_per: "account", charged_per_label: null, starting_at: false, minimum_units: null, maximum_units: null, minimum_spend: false, prices: [], included: [], highlights: [], quote: "", ...over });
@@ -151,4 +152,36 @@ test("a price that leaves out what was asked for does not win", () => {
   const fee = (product: string, amount: number) => rate({ metric: "payment_percent", product, amount, quantity: 1, label: `${product} fee`, quote: `${amount}% of each payment` });
   const cards = offerOf({ plans: [plan({ product: "Tax", name: "Tax Basic", kind: "usage" })], rates: [fee("Payments", 2.9), fee("Tax", 0.5)] });
   assert.equal(Math.round(estimate(cards, { payment_percent: 1000 }, MONTHLY).best!.cost), 29);
+});
+
+test("a tool sold by use leads with its rate, not its subscription for large customers", () => {
+  const searches = (item: string, amount: number) => rate({ metric: "requests", product: "Search", item, amount, quantity: 1000, label: "Base price", quote: `(per 1k requests) $${amount}` });
+  const free = plan({ name: "Starter", kind: "free" }), use = plan({ name: "Developer", kind: "usage" }), growth = plan({ name: "Growth", prices: [month(1000)] });
+  const api = offerOf({ plans: [free, use, growth], rates: [searches("Lite", 4), searches("Auto", 7)] });
+  // Calls to a search API are searches, priced per 1,000 like everybody else's.
+  assert.deepEqual(headline(api).use, { metric: "searches", price: 4, from: true });
+  assert.equal(headline(api).from?.amount, 1000);
+  assert.deepEqual(estimate(api, { seats: 10 }, MONTHLY), { best: null, missing: [], gap: "use" });
+  assert.equal(estimate(api, { searches: 10_000 }, MONTHLY).best?.cost, 40);
+  // A rate for a tier the plan list leaves out can still be bought.
+  const actions = offerOf({ plans: [use, growth], rates: [rate({ metric: "runs", plan: "Basic", product: "Cloud", amount: 50, quantity: 1e6, label: "Actions", quote: "$50 per million actions" })] });
+  assert.equal(estimate(actions, { runs: 100_000 }, MONTHLY).best?.cost, 5);
+  const own = { metric: "runs", quantity: 1000, label: "Runs" } as const;
+  const surcharge = offerOf({ plans: [use, growth], rates: [rate({ ...own, plan: "Developer", amount: 2, quote: "$2 per 1,000 runs" }), rate({ ...own, label: "Large runs", amount: 0.5, quote: "$0.50 per 1,000 runs" })] });
+  assert.equal(estimate(surcharge, { runs: 10_000 }, MONTHLY).best?.cost, 20);
+  // The same prices with the subscription first: use is a side product, and the plan still leads.
+  const suite = offerOf({ plans: [growth, use], rates: [searches("Lite", 4)] });
+  assert.equal(headline(suite).use, null);
+  assert.equal(estimate(suite, { seats: 1 }, MONTHLY).best?.cost, 1000);
+});
+
+test("calls that cost cents are quoted by the thousand", () => {
+  const requests = metricById("requests")!;
+  assert.deepEqual(quoted(requests, 5000), { price: 5, unit: "per 1,000 requests" });
+  const calls = (amount: number, quantity: number) => offerOf({ rates: [rate({ metric: "requests", amount, quantity, label: "API calls", quote: `$${amount} per API request` })] });
+  assert.deepEqual(sharedUnit([calls(5, 1000), calls(1, 1000)], "requests"), { unit: "per 1,000 requests", divide: 1000 });
+  assert.equal(sharedUnit([calls(5, 1000), calls(0.3, 1e6)], "requests").divide, 1);
+  assert.deepEqual(quoted(metricById("runs")!, 3000), { price: 3, unit: "per run" });
+  assert.deepEqual(quoted(metricById("searches")!, 2000), { price: 2, unit: "per search" });
+  assert.deepEqual(quoted(requests, 0.3), { price: 0.3, unit: "per 1M requests" });
 });

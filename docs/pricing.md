@@ -9,7 +9,7 @@ What each tool costs, copied from its public pricing pages and put in the same u
 3. **Copy.** `extract.ts` has a small model (`PRICING_MODEL`, default `gpt-6-luna`) copy plans, usage prices and credit costs, each with the words around it. It is told to do no arithmetic.
 4. **Check.** Every amount must stand in its quote, and the quote near that amount on the page. Whatever fails is dropped and recorded in `stack_pricing_pages.dropped`.
 5. **Normalize.** `normalize.ts` turns plans into a price a month, monthly and yearly billing apart, and usage into each metric's unit (`metrics.ts`: 1,000 emails, 1M tokens, 1 GB). Work priced in credits is converted at the tool's own credit price and says so. A price whose unit cannot be converted with certainty keeps its printed form and is never ranked.
-6. **Estimate.** `estimate.ts` finds the cheapest published plan that covers a given amount of use. When the page does not say what something costs, there is no figure.
+6. **Estimate.** `estimate.ts` finds the cheapest published plan that covers a given amount of use. When the page does not say what something costs, there is no figure. `paidByUse` marks tools whose page offers pay-as-you-go before any subscription: they lead with their rate (`meterRate`), and a flat plan never stands in for a number of users.
 
 ## Tables
 

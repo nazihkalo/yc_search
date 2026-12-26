@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import type { Params } from "../../../../../lib/stack/finder";
-import { needFrom, offeredMetrics, startingNeed } from "../../../../../lib/stack/pricing/compare";
+import { needFrom, offeredMetrics, sharedUnit, startingNeed } from "../../../../../lib/stack/pricing/compare";
 import { CHOSEN, headline } from "../../../../../lib/stack/pricing/estimate";
 import { metricById } from "../../../../../lib/stack/pricing/metrics";
 import { categoryById } from "../../../../../lib/stack/queries";
@@ -40,15 +40,15 @@ export default async function CategoryPricingPage({ params, searchParams }: Prop
       <section className="intro"><h1>{category.label} pricing</h1>
         <p>{published.length} of {listed.length} tools publish their prices. Put in what you would use, and each is priced on the cheapest plan that covers it.{units.some((id) => CHOSEN.has(id)) ? " Without a choice of model or machine, each tool’s cheapest is used, and named." : ""}
           {top.length === 2 ? <> Or <Link href={versusHref(top)}>compare {top[0].name} and {top[1].name}</Link>.</> : null}</p></section>
-      {listed.length ? <PriceBoard tools={listed.map((tool) => boardTool(tool, prices.get(tool.id)))} offered={offeredMetrics(offers, need)} start={need} billing={query.billing === "yearly" ? "yearly" : "monthly"} free={query.free === "1"} item={typeof query.item === "string" ? query.item.slice(0, 60) : ""} /> : <p className="empty">No prices have been collected for this category yet.</p>}
+      {listed.length ? <PriceBoard tools={listed.map((tool) => boardTool(tool, prices.get(tool.id), category.id))} offered={offeredMetrics(offers, need)} start={need} billing={query.billing === "yearly" ? "yearly" : "monthly"} free={query.free === "1"} item={typeof query.item === "string" ? query.item.slice(0, 60) : ""} /> : <p className="empty">No prices have been collected for this category yet.</p>}
       {published.length ? (
         <section className="block"><h2>Published prices</h2><p className="lede">Most widely used first. Prices are in the currency each page prints.</p>
           <div className="scroll" role="region" aria-label="Published prices" tabIndex={0}><table className="ledger price-table">
-            <thead><tr><th scope="col">Tool</th><th scope="col">Starts at</th><th scope="col">Free plan</th><th scope="col">Charges by</th>{units.map((id) => <th scope="col" key={id}>{metricById(id)!.label}<small>{metricById(id)!.unit}</small></th>)}</tr></thead>
+            <thead><tr><th scope="col">Tool</th><th scope="col">Starts at</th><th scope="col">Free plan</th><th scope="col">Charges by</th>{units.map((id) => <th scope="col" key={id}>{metricById(id)!.label}<small>{sharedUnit(offers, id).unit}</small></th>)}</tr></thead>
             <tbody>{published.map((tool) => { const { offer } = prices.get(tool.id)!, head = headline(offer); return (
               <tr key={tool.id}><th scope="row"><Link href={`${vendorHref(tool)}#pricing`}><Logo domain={tool.domain} tool={tool.name} size={24} />{tool.name}</Link></th>
-                <td><StartsAt offer={offer} /></td><td>{head.free ? "Yes" : <span className="unknown">None published</span>}</td><td>{head.models.join(", ")}</td>
-                {units.map((id) => <td key={id}><UnitPrices offer={offer} metric={id} limit={2} /></td>)}</tr>); })}</tbody>
+                <td><StartsAt offer={offer} category={category.id} /></td><td>{head.free ? "Yes" : <span className="unknown">None published</span>}</td><td>{head.models.join(", ")}</td>
+                {units.map((id) => <td key={id}><UnitPrices offer={offer} metric={id} limit={2} divide={sharedUnit(offers, id).divide} /></td>)}</tr>); })}</tbody>
           </table></div>
         </section>
       ) : null}

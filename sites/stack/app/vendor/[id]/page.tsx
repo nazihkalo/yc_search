@@ -92,7 +92,7 @@ export default async function VendorPage({ params, searchParams }: Props) {
           </div>
         </section>
       ) : null}
-      {pricing ? <PricingSection name={vendor.name} pricing={pricing} compareHref={comparable ? pricingHref(category.id) : null} categoryLabel={category?.label ?? null} /> : null}
+      {pricing ? <PricingSection name={vendor.name} pricing={pricing} category={category?.id ?? null} compareHref={comparable ? pricingHref(category.id) : null} categoryLabel={category?.label ?? null} /> : null}
       {moves.length ? (
         <section className="block" id="moves">
           <div className="block-head"><h2>Moves to and from {vendor.name}</h2><Link className="more" href="/switches">All list changes</Link></div>

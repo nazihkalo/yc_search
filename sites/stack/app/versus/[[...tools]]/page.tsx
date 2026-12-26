@@ -11,7 +11,7 @@ import { getToolsByToken, type ToolProfile } from "../../../../../lib/stack/tool
 import { slotFor, SLOTS } from "../../../../../lib/stack/slots";
 import { verdicts } from "../../../../../lib/stack/verdict";
 import { SITE_URL } from "../../../brand";
-import { offeredMetrics, startingNeed } from "../../../../../lib/stack/pricing/compare";
+import { offeredMetrics, sharedUnit, startingNeed } from "../../../../../lib/stack/pricing/compare";
 import { headline, sharedMetrics } from "../../../../../lib/stack/pricing/estimate";
 import { metricById } from "../../../../../lib/stack/pricing/metrics";
 import { getCatalog, getPairingBase, getPricing, getReach, getSwitches, getToolComparison } from "../../../cached";
@@ -105,10 +105,10 @@ export default async function VersusPage({ params }: Props) {
             <tbody>
               {row("Companies", (profile) => { const at = reach.get(profile.id); return <><strong>{profile.companies.toLocaleString("en-US")}</strong>{at && name(profile.id).category ? <small>Number {at.rank} of {at.of} in {categoryById(name(profile.id).category!)?.label}</small> : null}</>; }, "with public evidence")}
               {board ? <>
-                {row("Starts at", (profile) => { const price = priceOf.get(profile.id); return price ? <StartsAt offer={price.offer} /> : <span className="unknown">Not published</span>; }, "cheapest paid plan")}
+                {row("Starts at", (profile) => { const price = priceOf.get(profile.id); return price ? <StartsAt offer={price.offer} category={name(profile.id).category} /> : <span className="unknown">Not published</span>; }, "cheapest way to pay")}
                 {row("Free plan", (profile) => { const price = priceOf.get(profile.id); return price?.offer.plans.length ? <>{headline(price.offer).free ? "Yes" : "None published"}</> : <span className="unknown">Not published</span>; })}
                 {row("Charges by", (profile) => { const price = priceOf.get(profile.id), models = price ? headline(price.offer).models : []; return models.length ? <>{models.join(", ")}</> : <span className="unknown">Not published</span>; })}
-                {board.metrics.map((id) => <Fragment key={id}>{row(id === "payment_percent" ? "Payment fee" : metricById(id)!.label, (profile) => { const price = priceOf.get(profile.id); return price ? <UnitPrices offer={price.offer} metric={id} /> : <span className="unknown">Not published</span>; }, metricById(id)!.unit)}</Fragment>)}
+                {board.metrics.map((id) => <Fragment key={id}>{row(id === "payment_percent" ? "Payment fee" : metricById(id)!.label, (profile) => { const price = priceOf.get(profile.id); return price ? <UnitPrices offer={price.offer} metric={id} divide={sharedUnit(offers, id).divide} /> : <span className="unknown">Not published</span>; }, sharedUnit(offers, id).unit)}</Fragment>)}
               </> : null}
               {row("Evidence", (profile) => profile.companies ? <><strong>{percent(profile.strength.strong + profile.strength.good, profile.companies)}</strong> strong or good<small>{profile.latest ? `Newest source seen ${monthLabel(profile.latest)}` : null}</small></> : null, "the rest is a vendor’s customer page")}
               {row(`Founded ${comparison.youngFrom} or later`, (profile) => profile.dated >= 10 ? <><strong>{percent(profile.young, profile.dated)}</strong><small>{profile.young.toLocaleString("en-US")} of {profile.dated.toLocaleString("en-US")} with a known year</small></> : null)}
@@ -124,7 +124,7 @@ export default async function VersusPage({ params }: Props) {
         <section className="block" id="pricing">
           <h2>What each would cost you</h2>
           <p className="lede">Put in what you would use. Each tool is shown on its cheapest published plan that covers it.</p>
-          <PriceBoard key={ids.join()} tools={tools.map((tool) => boardTool(tool, priceOf.get(tool.id)))} offered={offeredMetrics(offers, board.start)} start={board.start} billing="monthly" free={false} />
+          <PriceBoard key={ids.join()} tools={tools.map((tool) => boardTool(tool, priceOf.get(tool.id), tool.category))} offered={offeredMetrics(offers, board.start)} start={board.start} billing="monthly" free={false} />
           <p className="caveat">List prices from each tool’s own pricing page, before discounts, taxes and limits the page states only in words. <Link href="/method#pricing">How prices are compared</Link></p>
         </section>
       ) : null}

@@ -7,7 +7,7 @@ import { metricById, UNIT_FACTORS } from "./metrics";
 // comparable price, so it is shown but never ranked.
 
 /** Raised when a rule here changes; stored extractions are then normalized again without a new read. */
-export const NORMALIZER_VERSION = 5;
+export const NORMALIZER_VERSION = 8;
 
 export type Included = { metric: string; item: string | null; /** null means unlimited. */ quantity: number | null };
 export type Plan = {
@@ -36,7 +36,7 @@ const RANGE: Record<string, [number, number]> = {
   seats: [0.2, 5000], input_tokens: [0.001, 400], cached_input_tokens: [0.0005, 200], output_tokens: [0.005, 1000], embedding_tokens: [0.001, 20],
   emails: [0.01, 60], sms: [0.0005, 1.5], call_minutes: [0.0005, 5], audio_minutes: [0.00005, 5], characters: [0.0005, 5], images: [0.0002, 5],
   mau: [0.05, 500], contacts: [0.05, 1000], log_gb: [0.001, 60], storage_gb: [0.001, 60], transfer_gb: [0.001, 5], events: [0.01, 5000], gpu_hours: [0.02, 200], cpu_hours: [0.001, 10], memory_gb_hours: [0.0002, 2],
-  payment_percent: [0.01, 20], payment_fixed: [0.001, 40], errors: [0.0005, 10], spans: [0.02, 100], traces: [0.001, 200], requests: [0.001, 5000], searches: [0.01, 200], pages: [0.01, 2000],
+  payment_percent: [0.01, 20], payment_fixed: [0.001, 40], errors: [0.0005, 10], spans: [0.02, 100], traces: [0.001, 200], requests: [0.001, 2e6], searches: [0.01, 200], pages: [0.01, 2000],
 };
 
 export function planPrices(plan: Pick<RawPlan, "prices">): { monthly: number | null; yearly: number | null } {
@@ -100,6 +100,9 @@ function isTier(per: string, price: number | null, quote: string) {
   return range ? price * metric.per > range[1] : metric.per > 1 && price >= 1;
 }
 const money = (value: number) => `$${Number(value.toPrecision(3))}`;
+/** A call to a web search API is a search, whatever the page calls it, and is compared with other searches. */
+const SEARCH_API = /^((web|ai|basic|advanced)\s)?search(\sapi)?$|\bserp\b/i;
+const isSearch = (rate: { metric: string; product: string | null }) => rate.metric === "requests" && SEARCH_API.test(rate.product?.trim() ?? "");
 
 /** One offer from every pricing page of a vendor. The first page listed wins where two repeat each other. */
 export function normalize(pages: { url: string; raw: RawExtraction }[]): Offer {
@@ -126,9 +129,10 @@ export function normalize(pages: { url: string; raw: RawExtraction }[]): Offer {
       if (!twin) plans.push(next);
       else if (!twin.included.length && next.included.length) twin.included = next.included;
     }
-    for (const rate of raw.rates) {
+    for (const printed of raw.rates) {
+      const rate = isSearch(printed) ? { ...printed, metric: "searches" } : printed;
       // One rate printed for several commitments: the month-to-month price is the one anybody can buy.
-      if (rate.billed === "yearly" && raw.rates.some((other) => other !== rate && other.billed !== "yearly" && other.metric === rate.metric && other.quantity === rate.quantity && same(other.item) === same(rate.item) && same(other.plan) === same(rate.plan) && other.over_quantity === rate.over_quantity && same(other.product) === same(rate.product))) continue;
+      if (rate.billed === "yearly" && raw.rates.some((other) => other !== printed && other.billed !== "yearly" && other.metric === printed.metric && other.quantity === rate.quantity && same(other.item) === same(rate.item) && same(other.plan) === same(rate.plan) && other.over_quantity === rate.over_quantity && same(other.product) === same(rate.product))) continue;
       // An extra-seat price that repeats the plan's own seat price says nothing new.
       if (rate.metric === "seats" && raw.plans.some((plan) => plan.charged_per === "seats" && plan.prices.some((price) => price.amount === rate.amount))) continue;
       const band = rate.over_quantity ? null : bandStart(rate.item), item = bandStart(rate.item) === null ? rate.item : null;
@@ -137,6 +141,11 @@ export function normalize(pages: { url: string; raw: RawExtraction }[]): Offer {
       if (!rates.some((other) => other.metric === next.metric && other.amount === next.amount && other.quantity === next.quantity && same(other.item ?? other.label) === same(next.item ?? next.label) && same(other.plan) === same(next.plan) && other.over === next.over)) rates.push(next);
     }
     for (const cost of raw.credit_costs) costs.push({ url, cost });
+  }
+  // An allowance of requests on a search API is one of searches.
+  if (rates.some((rate) => rate.metric === "searches") && !rates.some((rate) => rate.metric === "searches" && rate.plan !== null)) for (const plan of plans) {
+    const calls = plan.included.find((item) => item.metric === "requests" && !item.item);
+    if (calls && !plan.included.some((item) => item.metric === "searches")) plan.included.push({ ...calls, metric: "searches" });
   }
   for (const plan of plans) {
     if (plan.kind === "paid" && isTier(plan.per, plan.monthly ?? plan.yearly, plan.quote)) {
@@ -153,7 +162,8 @@ export function normalize(pages: { url: string; raw: RawExtraction }[]): Offer {
   const printed = rates.filter((rate) => rate.metric === "credits" && rate.price !== null).sort((a, b) => a.price! - b.price!).at(-1);
   const bundle = plans.flatMap((plan) => { const credits = plan.included.find((item) => item.metric === "credits")?.quantity, price = plan.monthly ?? plan.yearly; return credits && price ? [{ plan, credits, price }] : []; }).sort((a, b) => a.price - b.price)[0];
   const credit = printed ? { price: printed.price!, why: `at ${money(printed.price!)} a credit` } : bundle ? { price: bundle.price / bundle.credits, why: `at the ${bundle.plan.name} plan’s ${money(bundle.price)} for ${bundle.credits.toLocaleString("en-US")} credits` } : null;
-  if (credit) for (const { url, cost } of costs) {
+  if (credit) for (const { url, cost: printed } of costs) {
+    const cost = isSearch({ metric: printed.metric, product: printed.action }) ? { ...printed, metric: "searches" } : printed;
     const amount = round(cost.credits * credit.price);
     const price = ratePrice({ metric: cost.metric, amount, quantity: cost.quantity, size_unit: cost.size_unit, interval: "none", quote: cost.quote, label: cost.action, item: cost.item });
     if (price === null || cost.metric === "credits" || rates.some((other) => other.metric === cost.metric && same(other.item ?? other.label) === same(cost.item ?? cost.action))) continue;

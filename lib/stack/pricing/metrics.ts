@@ -50,7 +50,7 @@ export const METRICS: Metric[] = [
   m("storage_gb", "Storage", "GB stored", 1, "per GB stored a month", /\bG(i)?B|\bT(i)?B|gigabyte|terabyte/i, { about: "GB kept for a month", monthly: true, usual: 100 }),
   m("transfer_gb", "Data transfer", "GB transferred", 1, "per GB transferred", /\bG(i)?B|\bT(i)?B|gigabyte|terabyte/i, { about: "GB of bandwidth, egress or data transfer", usual: 500 }),
   m("requests", "Requests", "requests", 1e6, "per 1M requests", /request|call|invocation|\bAPI\b|quer|operation|command/i, { about: "API requests, function invocations, queries or commands", usual: 10e6 }),
-  m("searches", "Searches", "searches", 1000, "per 1,000 searches", /search|quer|request|result/i, { about: "web or document searches", usual: 10_000 }),
+  m("searches", "Searches", "searches", 1000, "per 1,000 searches", /search|serp|quer|request|result|call/i, { about: "web or document searches", usual: 10_000 }),
   m("pages", "Pages", "pages", 1000, "per 1,000 pages", /page|scrape|crawl|url|document/i, { about: "pages scraped, crawled or parsed", usual: 10_000 }),
   m("reads", "Reads", "reads", 1e6, "per 1M reads", /read/i, { usual: 10e6 }),
   m("writes", "Writes", "writes", 1e6, "per 1M writes", /write/i, { usual: 5e6 }),
@@ -72,6 +72,13 @@ export const METRICS: Metric[] = [
 export const METRIC_IDS = METRICS.map((metric) => metric.id);
 const byId = new Map(METRICS.map((metric) => [metric.id, metric]));
 export const metricById = (id: string | null | undefined) => (id ? byId.get(id) ?? null : null);
+
+/** A price in the amount people quote it by. A call that costs cents is quoted by the thousand, a CDN request by the million. */
+export function quoted(metric: Metric, price: number): { price: number; unit: string } {
+  // "$3 per run", not "$3,000 per 1,000 runs".
+  if (metric.per === 1000 && price >= 1000) return { price: price / 1000, unit: metric.unit.replace("1,000 ", "").replace(/(ch)es\b|s\b(?=$| a month)/, "$1") };
+  return metric.id === "requests" && price >= 300 ? { price: price / 1000, unit: "per 1,000 requests" } : { price, unit: metric.unit };
+}
 
 /** Time and size units that a page may use in place of the metric's own. The factor turns one of them into the metric's unit. */
 export const UNIT_FACTORS: Record<string, Record<string, number>> = {

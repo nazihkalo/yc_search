@@ -25,6 +25,7 @@ export const PRICING_PAGES: Record<string, string[]> = {
   "plausible.io": ["https://plausible.io/"],
   "firebase.com": ["https://firebase.google.com/pricing"],
   "teams.microsoft.com": ["https://www.microsoft.com/en-us/microsoft-teams/compare-microsoft-teams-business-options"],
+  "tavily.com": ["https://www.tavily.com/pricing", "https://docs.tavily.com/documentation/api-credits"],
   "elevenlabs.io": ["https://elevenlabs.io/pricing", "https://elevenlabs.io/pricing/api"],
 };
 const GUESSES = ["/pricing", "/plans", "/pricing-plans"];

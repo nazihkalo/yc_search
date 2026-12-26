@@ -1,11 +1,11 @@
 import Link from "next/link";
 
 import { money } from "../../../lib/stack/pricing/currency";
-import { headline } from "../../../lib/stack/pricing/estimate";
-import { metricById } from "../../../lib/stack/pricing/metrics";
+import { headline, meterRate, type UseRate } from "../../../lib/stack/pricing/estimate";
+import { metricById, quoted } from "../../../lib/stack/pricing/metrics";
 import type { Included, Offer, Plan, Rate } from "../../../lib/stack/pricing/normalize";
 import type { VendorPricing } from "../../../lib/stack/pricing/queries";
-import { unitPrices } from "../../../lib/stack/pricing/compare";
+import { leadOf, unitPrices } from "../../../lib/stack/pricing/compare";
 import type { BoardTool } from "./price-board";
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
@@ -21,22 +21,39 @@ export function perWords(per: string, label: string | null) {
 export const compact = (value: number) => value.toLocaleString("en-US", value >= 10_000 ? { notation: "compact", maximumFractionDigits: 1 } : { maximumFractionDigits: 2 });
 const includes = (item: Included) => { const metric = metricById(item.metric)!; return `${item.quantity === null ? "Unlimited" : compact(item.quantity)} ${item.quantity === 1 ? metric.noun.replace(/s$/, "") : metric.noun}`; };
 
-export function StartsAt({ offer }: { offer: Offer }) {
-  const head = headline(offer);
+const meterParts = (use: UseRate, currency: string) => {
+  const { price, unit } = quoted(metricById(use.metric)!, use.price);
+  return { amount: `${use.from ? "From " : ""}${use.metric === "payment_percent" ? `${use.price}%` : money(price, currency)}`, unit };
+};
+
+export function StartsAt({ offer, category }: { offer: Offer; category?: string | null }) {
+  const head = headline(offer, leadOf(category));
+  if (head.use) {
+    const { amount, unit } = meterParts(head.use, offer.currency);
+    return <><strong>{amount}</strong><small>{unit}</small>{head.from ? <small>Plans from {money(head.from.amount, offer.currency)} {perWords(head.from.per, head.from.perLabel)}</small> : null}</>;
+  }
   if (!head.from) return head.quoteOnly ? <>On request</> : offer.rates.length || offer.plans.some((plan) => plan.kind === "usage") ? <>Pay for use</> : head.free ? <>Free</> : <span className="unknown">Not published</span>;
   return <><strong>{money(head.from.amount, offer.currency)}</strong><small>{perWords(head.from.per, head.from.perLabel)}{head.from.yearly ? ", billed yearly" : ""}</small></>;
 }
 
-export function UnitPrices({ offer, metric, limit }: { offer: Offer; metric: string; limit?: number }) {
+export function UnitPrices({ offer, metric, limit, divide = 1 }: { offer: Offer; metric: string; limit?: number; divide?: number }) {
   const { rows, more } = unitPrices(offer, metric, limit);
   if (!rows.length) return <span className="unknown">Not published</span>;
-  const show = (value: number) => (metric === "payment_percent" ? `${value}%` : money(value, offer.currency));
+  const show = (value: number) => (metric === "payment_percent" ? `${value}%` : money(value / divide, offer.currency));
   return <ul>{rows.map((row) => <li key={row.item ?? ""}><strong>{show(row.low)}{row.high !== row.low ? `–${show(row.high)}` : ""}</strong>{row.item ? <small>{row.item}</small> : row.derived ? <small>{row.derived}</small> : null}</li>)}{more ? <li className="count">and {more} more</li> : null}</ul>;
 }
 
+/** "From $4 per 1,000 searches", and the cheapest subscription beside it. */
+function meterWords(offer: Offer, category?: string | null) {
+  const head = headline(offer, leadOf(category));
+  if (!head.use) return null;
+  const { amount, unit } = meterParts(head.use, offer.currency);
+  return { amount, unit, plans: head.from ? `Plans from ${money(head.from.amount, offer.currency)} ${perWords(head.from.per, head.from.perLabel)}` : null };
+}
+
 /** Only what the calculator needs travels to the browser. */
-export const boardTool = (tool: { id: number; name: string; slug: string | null; domain: string | null }, pricing: VendorPricing | undefined): BoardTool => ({
-  id: tool.id, name: tool.name, slug: tool.slug, domain: tool.domain, status: pricing?.status ?? null, url: pricing?.url ?? null,
+export const boardTool = (tool: { id: number; name: string; slug: string | null; domain: string | null }, pricing: VendorPricing | undefined, category?: string | null): BoardTool => ({
+  id: tool.id, name: tool.name, slug: tool.slug, domain: tool.domain, status: pricing?.status ?? null, url: pricing?.url ?? null, use: pricing ? meterWords(pricing.offer, category) : null,
   offer: pricing && (pricing.offer.plans.length || pricing.offer.rates.length) ? {
     currency: pricing.offer.currency,
     plans: pricing.offer.plans.map((plan) => ({ ...plan, highlights: [], quote: "" })),
@@ -44,10 +61,14 @@ export const boardTool = (tool: { id: number; name: string; slug: string | null;
   } : null,
 });
 
-const planPrice = (plan: Plan, currency: string) => {
+const planPrice = (plan: Plan, offer: Offer, category: string | null) => {
+  const { currency } = offer;
   if (plan.kind === "free") return <strong>{money(0, currency)}</strong>;
   if (plan.kind === "custom") return <strong>On request</strong>;
-  if (plan.kind === "usage") return <strong>Pay for use</strong>;
+  if (plan.kind === "usage") {
+    const use = meterRate(offer, leadOf(category), plan.product), parts = use && meterParts(use, currency);
+    return parts ? <><strong>{parts.amount}</strong><small>{parts.unit}</small></> : <strong>Pay for use</strong>;
+  }
   const main = plan.monthly ?? plan.yearly!;
   return <><strong>{plan.startingAt ? "From " : ""}{money(main, currency)}</strong><small>{perWords(plan.per, plan.perLabel)}{plan.monthly === null ? ", billed yearly" : ""}</small>
     {plan.monthly !== null && plan.yearly !== null && plan.yearly < plan.monthly ? <small>{money(plan.yearly, currency)} billed yearly</small> : null}
@@ -56,14 +77,14 @@ const planPrice = (plan: Plan, currency: string) => {
 const ratePrinted = (rate: Rate, currency: string) => {
   const metric = metricById(rate.metric);
   if (rate.metric === "payment_percent") return `${rate.amount}%`;
-  if (rate.price !== null && metric) return `${money(rate.price, currency)} ${metric.unit}`;
+  if (rate.price !== null && metric) { const { price, unit } = quoted(metric, rate.price); return `${money(price, currency)} ${unit}`; }
   const unit = rate.unit === "none" ? "" : ` ${rate.unit.toUpperCase().replace(/^(SECOND|MINUTE|HOUR)$/, (word) => word.toLowerCase())}`;
   return `${money(rate.amount, currency)}${rate.quantity === 1 ? (unit ? ` per${unit}` : "") : ` per ${compact(rate.quantity)}${unit}`}${rate.interval === "month" ? " a month" : rate.interval === "year" ? " a year" : ""}`;
 };
 
 const PLANS = 8, RATES = 10;
 /** A tool's published prices, on its own page. */
-export function PricingSection({ name, pricing, compareHref, categoryLabel }: { name: string; pricing: VendorPricing; compareHref: string | null; categoryLabel: string | null }) {
+export function PricingSection({ name, pricing, category, compareHref, categoryLabel }: { name: string; pricing: VendorPricing; category: string | null; compareHref: string | null; categoryLabel: string | null }) {
   const { offer, status, url, checked } = pricing;
   if (status === "none" || status === "blocked") return null;
   // One product at a time, in the order of the page. Most tools have one and need no heading.
@@ -78,7 +99,7 @@ export function PricingSection({ name, pricing, compareHref, categoryLabel }: { 
       {plans.length ? <ul className="plans">{plans.map((plan, index) => (
         <li key={index}>
           <h3>{products.length > 1 && plan.product && plan.product !== plan.name ? <small>{plan.product}</small> : null}{plan.name}</h3>
-          <p className="price">{planPrice(plan, offer.currency)}</p>
+          <p className="price">{planPrice(plan, offer, category)}</p>
           <ul>{plan.included.slice(0, 5).map((item, at) => <li key={at}>{includes(item)}{item.item && !includes(item).toLowerCase().includes(item.item.toLowerCase()) ? <small> {item.item}</small> : null}</li>)}
             {plan.included.length < 3 ? plan.highlights.map((text) => <li key={text}>{text}</li>) : null}</ul>
         </li>

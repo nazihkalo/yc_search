@@ -15,7 +15,7 @@ const plain = (value: string | null) => (value ?? "").toLowerCase().replace(/[^a
 export const itemMatches = (rate: Pick<Rate, "item" | "label">, wanted: string) => plain(`${rate.item ?? ""} ${rate.label}`).includes(plain(wanted));
 export type Line = { label: string; amount: number };
 export type Priced = { plan: string; product: string | null; cost: number; lines: Line[]; notes: string[]; url: string; /** The price may not cover all that was asked for: the page counts something else, or does not say. */ loose: boolean };
-export type Estimate = { best: Priced | null; /** Why there is no figure. */ gap: "quote" | "need" | "unit" | "none" | null; missing: string[] };
+export type Estimate = { best: Priced | null; /** Why there is no figure. */ gap: "quote" | "need" | "unit" | "use" | "none" | null; missing: string[] };
 
 const count = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 0 });
 const base = (plan: Plan, billing: EstimateOptions["billing"]) => (billing === "yearly" ? plan.yearly ?? plan.monthly : plan.monthly ?? plan.yearly);
@@ -96,6 +96,35 @@ function pricePlan(plan: Plan, rates: Rate[], need: Need, options: EstimateOptio
 
 const payAsYouGo = (url: string): Plan => ({ product: null, name: "Pay as you go", kind: "usage", per: "account", perLabel: null, monthly: null, yearly: null, startingAt: false, minimum: null, maximum: null, floor: false, included: [], highlights: [], quote: "", url });
 
+export type UseRate = { metric: string; /** For the metric's standard quantity. */ price: number; /** Other models, products or tiers cost more. */ from: boolean };
+/** The price for use a tool is known by: the measure asked for, else the first on its page. */
+export function meterRate(offer: Offer, prefer: string[] = [], product: string | null = null): UseRate | null {
+  const usable = offer.rates.filter((rate) => rate.price && rate.main && !["seats", "payment_fixed", "other"].includes(rate.metric) && (product === null || rate.product === null || rate.product === product)
+    // A cut of payments is the price of a payment processor. Elsewhere it is a fee on topping up. A credit worth next to nothing says nothing.
+    && (rate.metric !== "payment_percent" || prefer.includes("payment_percent")) && (rate.metric !== "credits" || rate.price >= 0.001));
+  // What a subscription charges beyond its allowance is not a price anybody starts at.
+  const open = usable.filter((rate) => !offer.plans.some((plan) => plan.kind === "paid" && rate.plan !== null && samePlan(plan.name, rate.plan)));
+  const metric = prefer.find((id) => open.some((rate) => rate.metric === id)) ?? (open.find((rate) => rate.derived) ? open.find((rate) => rate.metric !== "credits") : open[0])?.metric;
+  const lead = open.find((rate) => rate.metric === metric);
+  if (!lead) return null;
+  // "From" spans the models, machines or tiers of one charge, not different charges in the same unit.
+  const alike = open.filter((rate) => rate.metric === metric && (CHOSEN.has(rate.metric) || rate.product === lead.product && rate.label === lead.label));
+  const first = alike.filter((rate) => !rate.over), prices = (first.length ? first : alike).map((rate) => rate.price!);
+  return { metric: lead.metric, price: Math.min(...prices), from: Math.max(...prices) > Math.min(...prices) };
+}
+/** Anybody can sign up and pay only for what they use. Subscriptions beside that are for larger customers. */
+export function paidByUse(offer: Offer): boolean {
+  const paid = offer.plans.filter((plan) => plan.kind === "paid"), fee = offer.rates[0];
+  // A payment processor lives on its fee, whatever its add-ons cost a month.
+  if (fee?.metric === "payment_percent") return paid.every((plan) => plan.product !== null && plan.product !== fee.product);
+  if (!meterRate(offer)) return false;
+  if (!paid.length) return true;
+  // Pay as you go for everything it sells, beside subscriptions to single products.
+  if (paid.every((plan) => plan.product !== null) && offer.plans.some((plan) => plan.kind === "usage" && plan.product === null && /pay.as.you.go/i.test(plan.name))) return true;
+  // Listed before the first subscription, it is the way in. After it, it is a side product.
+  return offer.plans.findIndex((plan) => plan.kind === "usage") >= 0 && offer.plans.findIndex((plan) => plan.kind === "usage") < offer.plans.indexOf(paid[0]);
+}
+
 /** The cheapest published way to buy this much. */
 export function estimate(offer: Offer, need: Need, options: EstimateOptions): Estimate {
   const wanted = Object.fromEntries(Object.entries(need).filter(([, quantity]) => quantity > 0));
@@ -108,12 +137,17 @@ export function estimate(offer: Offer, need: Need, options: EstimateOptions): Es
   // API prices beside subscriptions are bought on their own: they name no plan and belong to another product, or are for tokens.
   const paid = offer.plans.filter((plan) => plan.kind === "paid" || plan.kind === "usage");
   const alone = offer.rates.filter((rate) => rate.plan === null && !rate.over && !rate.derived && (TOKENS.has(rate.metric) || rate.product !== null && !paid.some((plan) => plan.product === null || plan.product === rate.product)));
+  // A tool sold by use sells every rate that belongs to none of its plans that way, including one of a tier its plan list leaves out.
+  // Where a pay-as-you-go plan states its own price for something, a loose one is a surcharge or an old version.
+  const stated = new Set(offer.rates.filter((rate) => offer.plans.some((plan) => plan.kind === "usage" && rate.plan !== null && samePlan(plan.name, rate.plan))).map((rate) => rate.metric));
+  const open = bare.length || !paidByUse(offer) ? [] : offer.rates.filter((rate) => !stated.has(rate.metric)).filter((rate) => rate.plan === null || !offer.plans.some((plan) => samePlan(plan.name, rate.plan!))).map((rate) => ({ ...rate, plan: null }));
   // The first fee on a payment processor's page is the one for taking a payment; the others are for add-ons.
   const fee = offer.rates.find((rate) => rate.metric === "payment_percent");
   const picks = Object.keys(wanted).filter((id) => CHOSEN.has(id));
   const tried = [
     ...[...plans, ...bare].map((plan) => ({ plan, rates: offer.rates.filter((rate) => plan.product === null || rate.product === null || rate.product === plan.product) })),
     ...(bare.length || !alone.length ? [] : [{ plan: payAsYouGo(alone[0].url), rates: alone }]),
+    ...(open.length ? [{ plan: payAsYouGo(open[0].url), rates: open }] : []),
   ].flatMap(({ plan, rates: all }): ReturnType<typeof pricePlan>[] => {
     const rates = all.filter((rate) => rate.metric !== "payment_percent" || rate.product === fee?.product);
     if (!picks.length) return [pricePlan(plan, rates, wanted, options)];
@@ -123,6 +157,9 @@ export function estimate(offer: Offer, need: Need, options: EstimateOptions): Es
     return items.map((item) => pricePlan(plan, rates.filter((rate) => !CHOSEN.has(rate.metric) || rate.item === item), wanted, options));
   });
   const best = tried.flatMap((item) => (item.priced ? [item.priced] : [])).sort((a, b) => Number(a.loose) - Number(b.loose) || a.cost - b.cost)[0] ?? null;
+  // A number of users says nothing about a bill that depends on use, and a flat plan for large customers is no answer to it.
+  const perUser = best && offer.plans.some((plan) => plan.name === best.plan && plan.per === "seats");
+  if (!byUse && !perUser && paidByUse(offer)) return { best: null, missing: [], gap: "use" };
   if (best) return { best, gap: null, missing: [] };
   const unit = tried.find((item) => item.unit)?.unit;
   if (unit) return { best: null, missing: [unit], gap: "unit" };
@@ -141,23 +178,24 @@ export function sharedMetrics(offers: Offer[], minimum = 2): string[] {
 }
 
 export type Headline = {
+  /** Price for use, for a tool bought that way. */ use: UseRate | null;
   /** Lowest paid plan. */ from: { amount: number; per: string; perLabel: string | null; yearly: boolean; plan: string } | null;
   free: boolean; quoteOnly: boolean; /** Ways it charges, in words. */ models: string[];
 };
 /** One line about a vendor's prices, for lists. */
-export function headline(offer: Offer): Headline {
+export function headline(offer: Offer, prefer: string[] = []): Headline {
   const paid = offer.plans.filter((plan) => plan.kind === "paid" && (plan.monthly || plan.yearly));
   // The first product on the page is the main one; its cheapest plan is what people mean by "starts at".
   const main = paid.filter((plan) => plan.product === paid[0].product && plan.url === paid[0].url);
-  // A payment processor starts with its fee, whatever its add-ons cost a month.
-  const fees = offer.rates[0]?.metric === "payment_percent" && paid.every((plan) => plan.product !== null && plan.product !== offer.rates[0].product);
-  const cheapest = fees ? undefined : [...main].sort((a, b) => (a.monthly ?? a.yearly)! - (b.monthly ?? b.yearly)!)[0];
+  const byUse = paidByUse(offer);
+  // A processor's monthly add-ons are no way to start with it.
+  const cheapest = byUse && offer.rates[0]?.metric === "payment_percent" ? undefined : [...main].sort((a, b) => (a.monthly ?? a.yearly)! - (b.monthly ?? b.yearly)!)[0];
   const pers = new Set(paid.map((plan) => plan.per)), models: string[] = [];
   if (pers.has("seats")) models.push("Per user");
   if (pers.has("account")) models.push("Flat plans");
   for (const id of pers) if (id !== "seats" && id !== "account") models.push(id === "other" ? "Per unit" : `Per ${metricById(id)?.noun.replace(/s$/, "") ?? "unit"}`);
   if (offer.rates.some((rate) => rate.metric === "credits") || offer.plans.some((plan) => plan.included.some((item) => item.metric === "credits"))) models.push("Credits");
   if (offer.rates.some((rate) => rate.metric !== "credits" && rate.metric !== "seats" && !rate.derived)) models.push("Usage");
-  return { from: cheapest ? { amount: (cheapest.monthly ?? cheapest.yearly)!, per: cheapest.per, perLabel: cheapest.perLabel, yearly: cheapest.monthly === null, plan: cheapest.name } : null,
+  return { use: byUse ? meterRate(offer, prefer) : null, from: cheapest ? { amount: (cheapest.monthly ?? cheapest.yearly)!, per: cheapest.per, perLabel: cheapest.perLabel, yearly: cheapest.monthly === null, plan: cheapest.name } : null,
     free: offer.plans.some((plan) => plan.kind === "free"), quoteOnly: !paid.length && !offer.rates.length && offer.plans.some((plan) => plan.kind === "custom"), models: [...new Set(models)] };
 }

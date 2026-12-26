@@ -1,5 +1,5 @@
 import { estimate, sharedMetrics, type EstimateOptions, type Need } from "./estimate";
-import { metricById } from "./metrics";
+import { metricById, quoted } from "./metrics";
 import type { Offer } from "./normalize";
 
 // What a comparison starts from: the use a buyer in this category thinks in.
@@ -8,8 +8,10 @@ import type { Offer } from "./normalize";
 const LEAD: Record<string, string[]> = {
   "foundational-llms": ["input_tokens", "output_tokens"], "model-serving-inference": ["input_tokens", "output_tokens"], neocloud: ["gpu_hours"], "wholesale-gpu-capacity": ["gpu_hours"],
   "vector-databases": ["storage_gb"], "messaging-infrastructure": ["emails"], "identity-providers": ["mau"], "product-analytics-cdp-event-infrastructure": ["events"], observability: ["log_gb"],
-  "email-marketing": ["contacts"], payments: ["payment_percent"], "app-db": ["storage_gb"], "voice-ai-models-infrastructure": ["audio_minutes"], "search-research-ai": ["searches"], llmops: ["traces"], "back-office": ["employees"],
+  "email-marketing": ["contacts"], payments: ["payment_percent"], "app-db": ["storage_gb"], "voice-ai-models-infrastructure": ["audio_minutes"], "search-research-ai": ["searches"], seo: ["searches"], llmops: ["traces"], workflows: ["runs"], "back-office": ["employees"],
 };
+/** The measures a category is known by, for choosing which of a tool's prices to lead with. */
+export const leadOf = (category: string | null | undefined) => (category && LEAD[category]) || [];
 export const OPTIONS: EstimateOptions = { billing: "monthly", free: false };
 
 export const usual = (metric: string) => metricById(metric)?.usual ?? 1;
@@ -40,6 +42,14 @@ export function needFrom(params: Record<string, string | string[] | undefined>):
     if (metricById(key)?.usual && Number.isFinite(amount) && amount > 0) need[key] = Math.min(Math.round(amount), 1e12);
   }
   return Object.keys(need).length ? need : null;
+}
+
+/** The unit a row or column of prices is stated in: per 1,000 requests when every one of them is a call that costs cents. */
+export function sharedUnit(offers: Offer[], metric: string) {
+  const wanted = metricById(metric)!, prices = offers.flatMap((offer) => unitPrices(offer, metric, Infinity).rows.map((row) => row.low));
+  if (metric !== "requests" || !prices.length) return { unit: wanted.unit, divide: 1 };
+  const lowest = Math.min(...prices), said = quoted(wanted, lowest);
+  return { unit: said.unit, divide: Math.round(lowest / said.price) };
 }
 
 /** A tool's price for one metric, for a row of a table: the first step of its main rate, or a few when they differ by model or machine. */
