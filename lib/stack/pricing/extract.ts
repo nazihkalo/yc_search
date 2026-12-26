@@ -8,7 +8,7 @@ import { METRICS } from "./metrics";
 
 export const PRICING_MODEL = () => process.env.PRICING_MODEL || "gpt-6-luna";
 /** Raised when the prompt, schema or checks change, so every page is read again. */
-export const EXTRACTOR_VERSION = 1;
+export const EXTRACTOR_VERSION = 2;
 
 export type RawPrice = { amount: number; interval: "month" | "year" | "week" | "day" | "once"; billed: "monthly" | "yearly" | "unstated"; quote: string };
 export type RawIncluded = { metric: string; item: string | null; quantity: number | null; unlimited: boolean; size_unit: string; quote: string };
@@ -50,14 +50,14 @@ const SYSTEM = `You copy prices from one software vendor's pricing page into a t
 is_pricing_of_vendor: false if the page prices a different company's product, is an error page, or is not about pricing.
 currency: the currency printed on the page.
 
-plans: every named plan or tier a customer can choose, in page order. Do not list add-ons here.
+plans: every named plan or tier a customer can choose, in page order. Do not list add-ons here. When one plan is printed at several volumes with a price for each (a table or list of steps), give every step as its own entry under the same name, each with only its own price and the volume that price covers in included.
 - product: the product the plan belongs to, when the page prices several products; otherwise null.
 - kind: free (costs nothing, not a trial), paid (has a printed subscription price), usage (no subscription; pay only for use), custom (contact sales, no printed price).
 - charged_per: what the subscription price is multiplied by. "account" for a flat price for the whole company or workspace; "seats" for each user, member, editor or agent; "employees", "hosts", "contacts" and so on when the price is for each of those; "other" if none fits. charged_per_label: the page's own words ("per editor", "per location").
 - starting_at: true if the price is printed as "from", "starting at" or "starts at".
 - minimum_units: the printed minimum number of seats or units to buy, else null. maximum_units: the most seats or units the plan allows. A plan for one person (such as an individual Pro plan beside Team plans) is charged_per "seats" with maximum_units 1. Else null. minimum_spend: true when the plan price is a monthly minimum that use is counted against, not a fee on top of use.
-- prices: each printed price of the plan. amount exactly as printed. interval: the time the printed amount covers ("$20/mo" is month, "$240 per year" is year). billed: yearly if that price needs annual billing, monthly if it is the month-to-month price, unstated if the page does not say. A price marked "(was …)" is an old one: skip it. Skip discounts and first-months offers.
-- included: limits and allowances that come with the plan (users, events, emails, storage, credits, …), with the printed number written out in full (10K is 10000, 1.5M is 1500000). For a monthly allowance give the monthly number. unlimited: true when the page says unlimited, with quantity null. Leave out daily caps, rate limits, concurrency, file-size limits, retention, and amounts of money.
+- prices: each printed price of the plan. amount exactly as printed. interval: the time the printed amount covers ("$20/mo" is month, "$240 per year" is year). billed: yearly if that price needs annual billing, monthly if it is the month-to-month price, unstated if the page does not say. A monthly figure printed with a yearly total ("$33/mo, $390 billed annually") is yearly. A price marked "(was …)" is an old one: skip it. Skip discounts and first-months offers.
+- included: limits and allowances that come with the plan (users, events, emails, storage, credits, …), with the printed number written out in full (10K is 10000, 1.5M is 1500000). For a monthly allowance give the monthly number. Always include the size a price is for: "For 1,000 subscribers", "Up to 5,000 contacts", or the position a volume slider stands at. That size counts even when another part of the page calls the plan unlimited. unlimited: true when the page says unlimited, with quantity null. Leave out daily caps, rate limits, concurrency, file-size limits, retention, and amounts of money.
 - highlights: up to 3 things this plan adds that matter for choosing it, each under 8 words, no prices.
 - quote: the plan's heading as printed.
 

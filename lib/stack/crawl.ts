@@ -49,10 +49,10 @@ function robotsFor(origin: string) {
   return entry;
 }
 
-export async function fetchPage(url: string, maxBytes = 6_000_000, headers?: Record<string, string>) {
+export async function fetchPage(url: string, maxBytes = 6_000_000, headers?: Record<string, string>, acceptTypes?: RegExp) {
   const target = new URL(url);
   if (!(await robotsFor(target.origin)).allowed(target.pathname + target.search)) throw new Error("Disallowed by robots.txt");
-  const response = await fetchScrapeHtml(url, { timeoutMs: 40_000, maxBytes, headers });
+  const response = await fetchScrapeHtml(url, { timeoutMs: 40_000, maxBytes, headers, ...(acceptTypes ? { acceptTypes } : {}) });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   if (!response.html) throw new Error("Not an HTML page");
   return { html: response.html, url: response.url };

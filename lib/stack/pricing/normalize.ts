@@ -1,4 +1,4 @@
-import type { RawExtraction, RawPlan, RawRate } from "./extract";
+import { statesNumber, type RawExtraction, type RawPlan, type RawRate } from "./extract";
 import { metricById, UNIT_FACTORS } from "./metrics";
 
 // Turns copied prices into comparable ones: plan prices per month, and rates per
@@ -7,7 +7,7 @@ import { metricById, UNIT_FACTORS } from "./metrics";
 // comparable price, so it is shown but never ranked.
 
 /** Raised when a rule here changes; stored extractions are then normalized again without a new read. */
-export const NORMALIZER_VERSION = 8;
+export const NORMALIZER_VERSION = 9;
 
 export type Included = { metric: string; item: string | null; /** null means unlimited. */ quantity: number | null };
 export type Plan = {
@@ -42,7 +42,11 @@ const RANGE: Record<string, [number, number]> = {
 export function planPrices(plan: Pick<RawPlan, "prices">): { monthly: number | null; yearly: number | null } {
   let monthly: number | null = null, yearly: number | null = null;
   const loose: number[] = [];
+  // "$33/mo" beside "$390 billed annually" is what a month costs when paying for the year.
+  const total = plan.prices.find((price) => price.interval === "year" && /bill|annual|year/i.test(price.quote));
+  const ofYear = (price: RawPlan["prices"][number]) => total !== undefined && price.interval === "month" && Math.abs(total.amount / 12 - price.amount) <= 0.51 && Math.abs(total.amount / 12 - price.amount) < price.amount * 0.05 && !/month-to-month|billed monthly|paid monthly|monthly billing/i.test(price.quote);
   for (const price of plan.prices) {
+    if (ofYear(price)) continue;
     if (price.interval === "once") continue;
     const amount = price.amount / MONTHS[price.interval];
     if (price.interval === "year" || price.billed === "yearly") yearly = Math.min(yearly ?? Infinity, amount);
@@ -102,7 +106,24 @@ function isTier(per: string, price: number | null, quote: string) {
 const money = (value: number) => `$${Number(value.toPrecision(3))}`;
 /** A call to a web search API is a search, whatever the page calls it, and is compared with other searches. */
 const SEARCH_API = /^((web|ai|basic|advanced)\s)?search(\sapi)?$|\bserp\b/i;
-const isSearch = (rate: { metric: string; product: string | null }) => rate.metric === "requests" && SEARCH_API.test(rate.product?.trim() ?? "");
+const isSearch = (rate: { metric: string; product: string | null }) => rate.metric === "requests" && SEARCH_API.test(rate.product?.replace(/\([^)]*\)/g, "").trim() ?? "");
+
+/** A plan sold at several volumes comes with every step's price. "Pro | $35/mo | 100,000" belongs to the step of 100,000 only. */
+function ownPrices(plan: RawPlan, _: number, all: RawPlan[]): RawPlan {
+  const steps = all.filter((other) => same(other.name) === same(plan.name) && same(other.product) === same(plan.product));
+  if (plan.prices.length < 2 || steps.length < 2) return plan;
+  // The volume is what differs from step to step; 10,000 runs in every one of them is not it.
+  const sizes = plan.included.flatMap((item) => (item.quantity && !steps.every((step) => step.included.some((have) => have.metric === item.metric && have.quantity === item.quantity)) ? [item.quantity] : []));
+  const own = plan.prices.filter((price) => sizes.some((size) => size !== price.amount && statesNumber(price.quote, size)));
+  return own.length ? { ...plan, prices: own } : plan;
+}
+
+/** "+$48 for 4,000 credits": what more of something adds to a plan, not a plan. */
+const isExtra = (plan: RawPlan) => plan.prices.length > 0 && plan.prices.every((price) => /^[^$€£]*\+\s?(?:US)?[$€£]\s?\d/.test(price.quote));
+/** "$180/month, 10 editors" is one price for ten, however the seats were read. A price per seat says so. */
+const isFlat = (plan: RawPlan) => plan.charged_per === "seats" && plan.prices.length > 0 && plan.prices.every((price) => price.interval === "month" && price.amount >= 100)
+  && plan.included.some((item) => item.metric === "seats" && !item.item && (item.unlimited || (item.quantity ?? 0) > 1))
+  && ![plan.charged_per_label ?? "", plan.quote, ...plan.prices.map((price) => price.quote)].some((words) => /(per|\/|each|a)\s?(user|member|seat|agent|person|editor|license)/i.test(words));
 
 /** One offer from every pricing page of a vendor. The first page listed wins where two repeat each other. */
 export function normalize(pages: { url: string; raw: RawExtraction }[]): Offer {
@@ -113,7 +134,8 @@ export function normalize(pages: { url: string; raw: RawExtraction }[]): Offer {
   for (const { url, raw } of used) {
     // Two currencies cannot be ranked against each other.
     if (raw.currency !== currency && (raw.rates.length || raw.plans.some((plan) => plan.prices.some((price) => price.amount > 0)))) continue;
-    for (const plan of raw.plans) {
+    for (const printed of raw.plans.filter((plan) => !isExtra(plan)).map(ownPrices)) {
+      const plan = isFlat(printed) ? { ...printed, charged_per: "account", charged_per_label: null } : printed;
       const { monthly, yearly } = planPrices(plan);
       // "Starts at $0" with a price for use is pay-as-you-go, not a subscription.
       const kind = plan.kind !== "paid" ? plan.kind : monthly === null && yearly === null ? "custom" : !monthly && !yearly ? "usage" : "paid";
@@ -126,7 +148,9 @@ export function normalize(pages: { url: string; raw: RawExtraction }[]): Offer {
       // Nobody sells a plan for cents a month: that is a fee for use, copied as a plan.
       if (kind === "paid" && (monthly ?? yearly)! < 0.5 && currency !== "other") continue;
       const twin = plans.find((other) => same(other.name) === same(next.name) && (same(other.product) === same(next.product) || other.monthly === next.monthly && other.yearly === next.yearly));
-      if (!twin) plans.push(next);
+      // The same plan at another volume and price is a step of it, not a repeat.
+      const step = twin && (twin.monthly !== next.monthly || twin.yearly !== next.yearly) && next.included.some((item) => item.quantity !== null && !plans.some((other) => same(other.name) === same(next.name) && other.included.some((have) => have.metric === item.metric && have.quantity === item.quantity)) && twin.included.some((have) => have.metric === item.metric && have.quantity !== null));
+      if (!twin || step) plans.push(next);
       else if (!twin.included.length && next.included.length) twin.included = next.included;
     }
     for (const printed of raw.rates) {

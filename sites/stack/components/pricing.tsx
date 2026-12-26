@@ -82,26 +82,29 @@ const ratePrinted = (rate: Rate, currency: string) => {
   return `${money(rate.amount, currency)}${rate.quantity === 1 ? (unit ? ` per${unit}` : "") : ` per ${compact(rate.quantity)}${unit}`}${rate.interval === "month" ? " a month" : rate.interval === "year" ? " a year" : ""}`;
 };
 
-const PLANS = 8, RATES = 10;
+const PLANS = 8, RATES = 10, STEPS = 4;
 /** A tool's published prices, on its own page. */
 export function PricingSection({ name, pricing, category, compareHref, categoryLabel }: { name: string; pricing: VendorPricing; category: string | null; compareHref: string | null; categoryLabel: string | null }) {
   const { offer, status, url, checked } = pricing;
   if (status === "none" || status === "blocked") return null;
   // One product at a time, in the order of the page. Most tools have one and need no heading.
   const products = [...new Set(offer.plans.map((plan) => plan.product))], rates = offer.rates.filter((rate) => rate.metric !== "other" || rate.main), foreign = offer.currency !== "USD";
-  const plans = offer.plans.slice(0, PLANS), more = offer.plans.length - plans.length;
+  const cards = offer.plans.reduce<Plan[][]>((list, plan) => { const card = list.find(([first]) => first.name === plan.name && first.product === plan.product && first.kind === "paid" && plan.kind === "paid"); if (card) card.push(plan); else list.push([plan]); return list; }, []);
+  const plans = cards.slice(0, PLANS), more = cards.length - plans.length;
   const rateRow = (rate: Rate, index: number) => <tr key={index}><th scope="row">{rate.label}{rate.item && rate.item !== rate.label ? <small>{rate.item}</small> : null}</th><td><strong>{ratePrinted(rate, offer.currency)}</strong>{rate.derived ? <small>{rate.derived}</small> : null}</td><td>{rate.over ? `Above ${compact(rate.over)}` : ""}{rate.over && rate.plan ? ", " : ""}{rate.plan ? `${rate.plan} plan` : ""}</td></tr>;
   const head = <thead><tr><th scope="col">Charged for</th><th scope="col">Price</th><th scope="col">Applies to</th></tr></thead>;
   return (
     <section className="block pricing" id="pricing">
       <div className="block-head"><h2>{name} pricing</h2>{compareHref && categoryLabel ? <Link className="more" href={compareHref}>Compare {categoryLabel.toLowerCase()} prices</Link> : null}</div>
       <p className="lede">Copied from <a href={url!} target="_blank" rel="noopener noreferrer nofollow">{name}’s pricing page</a> on {day(checked)}.{foreign ? ` Printed in ${offer.currency}; prices can differ by country.` : ""} {status === "contact" ? "It names its plans but not their prices." : ""}</p>
-      {plans.length ? <ul className="plans">{plans.map((plan, index) => (
+      {plans.length ? <ul className="plans">{plans.map(([plan, ...steps], index) => (
         <li key={index}>
           <h3>{products.length > 1 && plan.product && plan.product !== plan.name ? <small>{plan.product}</small> : null}{plan.name}</h3>
           <p className="price">{planPrice(plan, offer, category)}</p>
           <ul>{plan.included.slice(0, 5).map((item, at) => <li key={at}>{includes(item)}{item.item && !includes(item).toLowerCase().includes(item.item.toLowerCase()) ? <small> {item.item}</small> : null}</li>)}
-            {plan.included.length < 3 ? plan.highlights.map((text) => <li key={text}>{text}</li>) : null}</ul>
+            {steps.slice(0, STEPS).map((step, at) => { const size = step.included.find((item) => item.quantity !== null && !plan.included.some((have) => have.metric === item.metric && have.quantity === item.quantity)); return <li key={`step-${at}`}>{size ? includes(size) : step.name}: {money(step.monthly ?? step.yearly!, offer.currency)}</li>; })}
+            {steps.length > STEPS ? <li>{steps.length - STEPS} larger {steps.length - STEPS === 1 ? "size" : "sizes"}</li> : null}
+            {!steps.length && plan.included.length < 3 ? plan.highlights.map((text) => <li key={text}>{text}</li>) : null}</ul>
         </li>
       ))}</ul> : null}
       {more > 0 ? <p className="caveat">{more} more {more === 1 ? "plan" : "plans"} on <a href={url!} target="_blank" rel="noopener noreferrer nofollow">the pricing page</a>.</p> : null}

@@ -3,7 +3,7 @@ import { getDomain } from "tldts";
 import { fetchBrowserDocument } from "../../scrape-browser";
 import { ScrapeRateLimitError } from "../../scrape-policy";
 import { fetchPage } from "../crawl";
-import { looksLikePricing, MONEY, pageLines, pricingLinks, talksPrice } from "./page";
+import { isFuller, looksLikePricing, MONEY, pageLines, plainLines, pricingLinks, talksPrice } from "./page";
 
 // Finds a vendor's pricing pages and reads their text. Plain requests first; a
 // page that arrives with hardly an amount on it is opened in a browser once. A site
@@ -39,7 +39,26 @@ type Opened = PricingPage & { html: string };
 
 const refused = (error: unknown) => /HTTP (401|403|451)|robots\.txt/.test(String(error));
 
+/** The vendor's own plain-text copy of the page, or null. A slider on the page is a table there. */
+async function plainCopy(url: string): Promise<string[] | null> {
+  const address = new URL(url);
+  address.search = address.hash = "";
+  address.pathname = `${address.pathname.replace(/\/$/, "").replace(/\.html?$/, "")}.md`;
+  try {
+    const { html: text } = await fetchPage(address.href, 2_000_000, HEADERS, /^text\/(markdown|plain|x-markdown)/);
+    return /^\s*<(!doctype|html)/i.test(text) ? null : plainLines(text);
+  } catch (error) { if (error instanceof ScrapeRateLimitError) throw error; return null; }
+}
+
 async function open(url: string): Promise<Opened> {
+  const page = await openPage(url);
+  if (!looksLikePricing(page.url)) return page;
+  const plain = await plainCopy(page.url);
+  // One of the two is read, never both: the same plan in two wordings would count twice.
+  return plain && isFuller(plain, page.lines) ? { ...page, lines: plain, rendered: false } : page;
+}
+
+async function openPage(url: string): Promise<Opened> {
   const { html, url: landed } = await fetchPage(url, 6_000_000, HEADERS);
   const lines = pageLines(html);
   const amounts = (list: string[]) => list.filter((line) => MONEY.test(line)).length;

@@ -8,7 +8,7 @@ import { getDomain } from "tldts";
 
 const DROP = "script,style,noscript,svg,iframe,template,nav,footer,form select,[role=navigation]";
 const BLOCK = /^(address|article|aside|blockquote|dd|div|dl|dt|fieldset|figure|form|h[1-6]|header|hr|li|main|ol|p|pre|section|table|tbody|thead|tr|ul|button|label|br|option)$/;
-export const MONEY = /(?:US\$|[$€£¥₹]|\b(?:USD|EUR|GBP)\b)\s?\d|\d\s?(?:[$€£¥]|USD\b|EUR\b|GBP\b)|\d\s?¢|\b\d+(?:\.\d+)?\s?%\s?(?:\+|per|of)/;
+export const MONEY = /(?:US\$|[$€£¥₹]|\b(?:USD|EUR|GBP)\b)\s?\d|\d\s?(?:[$€£¥]|USD\b|EUR\b|GBP\b)|\d\s?¢|\b\d+(?:\.\d+)?\s?%\s?(?:\+|per|of)|\bprice\w*\s*[=:]\s*\d/i;
 const PRICE_TALK = /\bfree\b|contact (?:us|sales)|custom pricing|talk to (?:us|sales)|get a (?:quote|demo)|request (?:a )?(?:quote|pricing)|let'?s talk/i;
 
 export function pageLines(html: string) {
@@ -37,6 +37,23 @@ export function pageLines(html: string) {
   return lines.filter((line, index) => line !== lines[index - 1]);
 }
 
+/** The lines of a page's plain-text copy ("/pricing.md"), which many vendors publish with every volume step written out. */
+export function plainLines(text: string) {
+  return text.replace(/!\[[^\]]*\]\([^)]*\)/g, " ").replace(/\]\([^)]*\)/g, "]").split("\n")
+    .filter((line) => !/^[\s|:-]*$/.test(line)).map((line) => line.replace(/\*\*|`/g, "").replace(/[\s\u200b\u00a0]+/g, " ").replace(/^(\| )+|( \|)+ ?$/g, "").trim()).filter(Boolean);
+}
+const figures = (lines: string[], pattern: RegExp) => new Set(lines.flatMap((line) => (MONEY.test(line) ? [...line.matchAll(pattern)].map((match) => Number(match[1].replace(/,/g, ""))) : [])).filter((value) => value > 0));
+const FIGURE = /(\d[\d,]*(?:\.\d+)?)/g, PRICE = /[$€£¥₹]\s?(\d[\d,]*(?:\.\d+)?)/g;
+/**
+ * The plain-text copy is read in the page's place only when it repeats every price on
+ * the page and clearly adds more. Many copies leave prices out, and some are lists of
+ * hundreds of regional prices no reader gets through.
+ */
+export function isFuller(copy: string[], page: string[]) {
+  const said = figures(copy, FIGURE), printed = figures(page, PRICE);
+  return said.size >= 2 && said.size <= 120 && [...printed].every((price) => said.has(price)) && said.size >= figures(page, FIGURE).size * 1.25;
+}
+
 export const hasMoney = (lines: string[]) => lines.some((line) => MONEY.test(line));
 export const talksPrice = (lines: string[]) => hasMoney(lines) || lines.some((line) => PRICE_TALK.test(line));
 
@@ -61,7 +78,7 @@ export function condense(lines: string[], maxChars = 48_000, around = 14) {
 const PRICE_PATH = /(^|[/-])(pricing|prices|price-list|plans|plans-pricing|plans-and-pricing|pricing-plans)([/.-]|$)/i;
 const NOT_PRICES = /\/(blog|news|press|resources|customers|compare|vs|glossary|legal|events|webinars?|careers|community|learn|guides?|templates?|changelog|help)(\/|$)|support|quote|estimat|allotment|calculator|faq|login|sign-?up|checkout|archive|dynamic-pricing|pricing-strateg|price-optimi/i;
 // "/de/pricing": the same page in another language. English copies are kept.
-const OTHER_LOCALE = /^\/(?:intl\/|l\/)?(?!(?:en|us|ai|io)(?:[-_/]|$))[a-z]{2}(?:[-_][a-z]{2})?\//i;
+const OTHER_LOCALE = /^\/(?:intl\/|l\/)?(?!(?:en|us|ai|io)(?:[-_/]|$))(?:[a-z]{2}|fil)(?:[-_][a-z]{2,4})?\//i;
 
 /** Links to pricing pages on the same site, the shortest address first. */
 export function pricingLinks(html: string, pageUrl: string, domains: string[]) {
