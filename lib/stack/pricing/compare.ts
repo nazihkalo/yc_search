@@ -7,7 +7,7 @@ import type { Offer } from "./normalize";
 
 /** The measure that decides the price in a category, tried before the most shared one. */
 const LEAD: Record<string, string[]> = {
-  "foundational-llms": ["input_tokens", "output_tokens"], "model-serving-inference": ["input_tokens", "output_tokens"], neocloud: ["gpu_hours"], "wholesale-gpu-capacity": ["gpu_hours"],
+  "foundational-llms": ["input_tokens", "output_tokens"], "model-serving-inference": ["input_tokens", "output_tokens"], "ai-gateways": ["input_tokens", "output_tokens"], neocloud: ["gpu_hours"], "wholesale-gpu-capacity": ["gpu_hours"],
   "vector-databases": ["storage_gb"], "messaging-infrastructure": ["emails"], "identity-providers": ["mau"], "product-analytics-cdp-event-infrastructure": ["events"], observability: ["log_gb"],
   "email-marketing": ["contacts"], payments: ["payment_percent"], "app-db": ["storage_gb"], "voice-ai-models-infrastructure": ["audio_minutes"], "search-research-ai": ["searches"], seo: ["searches"], llmops: ["traces"], workflows: ["runs"], "back-office": ["employees"],
 };

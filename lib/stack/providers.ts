@@ -6,8 +6,9 @@
 // matching Ramp slug. Categories without one are ours, for decisions Ramp does
 // not break out, and labels differ where ours is clearer.
 export const STACK_CATEGORIES = [
-  { id: "foundational-llms", label: "Foundational LLMs", group: "AI", ramp: "foundational-llms" },
+  { id: "foundational-llms", label: "LLMs", group: "AI", ramp: "foundational-llms" },
   { id: "model-serving-inference", label: "Model Serving & Inference", group: "AI", ramp: "model-serving-inference" },
+  { id: "ai-gateways", label: "AI Gateways", group: "AI", ramp: null },
   { id: "neocloud", label: "Neocloud", group: "AI", ramp: "neocloud" },
   { id: "wholesale-gpu-capacity", label: "Wholesale GPU Capacity", group: "AI", ramp: "wholesale-gpu-capacity" },
   { id: "vector-databases", label: "Vector Databases", group: "AI", ramp: "vector-databases" },
@@ -15,9 +16,9 @@ export const STACK_CATEGORIES = [
   { id: "llmops", label: "LLM Evals & Observability", group: "AI", ramp: null },
   { id: "agent-tools", label: "Agent Frameworks & Tooling", group: "AI", ramp: null },
   { id: "search-research-ai", label: "Search & Research AI", group: "AI", ramp: "search-research-ai" },
-  { id: "voice-ai-models-infrastructure", label: "Voice AI Models & Infrastructure", group: "AI", ramp: "voice-ai-models-infrastructure" },
+  { id: "voice-ai-models-infrastructure", label: "Voice AI", group: "AI", ramp: "voice-ai-models-infrastructure" },
   { id: "coding-agents", label: "Coding Agents", group: "AI", ramp: "code-ai" },
-  { id: "image-video-ai", label: "Image & Video AI", group: "AI", ramp: "image-video-ai" },
+  { id: "image-video-ai", label: "Image & Video Generation", group: "AI", ramp: "image-video-ai" },
   { id: "ai-meeting-notetakers", label: "AI Meeting Notetakers", group: "AI", ramp: "ai-meeting-notetakers" },
   { id: "ai-dictation", label: "AI Dictation", group: "AI", ramp: "ai-dictation" },
   { id: "data-warehouses", label: "Data Warehouses", group: "Data", ramp: "data-warehouses" },
@@ -573,15 +574,23 @@ export const PROVIDERS: Provider[] = [
   p("observability", "Cribl", "cribl.io"),
   p("observability", "VictoriaMetrics", "victoriametrics.com"),
   p("integrations", "SnapLogic", "snaplogic.com"),
+  p("ai-gateways", "OpenRouter", "openrouter.ai"),
+  p("ai-gateways", "LiteLLM", "litellm.ai", undefined, undefined, ["BerriAI"]),
+  p("ai-gateways", "Portkey", "portkey.ai", undefined, undefined, ["Portkey AI"]),
+  p("ai-gateways", "Requesty", "requesty.ai"),
+  p("llmops", "Helicone", "helicone.ai"),
+  p("search-research-ai", "Brave Search", "search.brave.com"),
   p("marketing-measurement", "Funnel", "funnel.io"),
   p("marketing-measurement", "Adverity", "adverity.com"),
   p("marketing-measurement", "Improvado", "improvado.io"),
 ];
 
 // Vendors found only on trust pages are not in the registry. They keep their
-// original category, mapped to the nearest decision so they still appear.
+// original category, mapped to the nearest decision so they still appear. "AI/model
+// provider" maps to none: trust pages say it of anything with AI in it, from
+// video makers to call centers, so those wait to be sorted in found-tools.ts.
 export const LEGACY_CATEGORY: Record<string, StackCategory | null> = {
-  cloud: "cloud", "AI/model provider": "foundational-llms", "data warehouse": "data-warehouses", analytics: "product-analytics-cdp-event-infrastructure",
+  cloud: "cloud", "AI/model provider": null, "data warehouse": "data-warehouses", analytics: "product-analytics-cdp-event-infrastructure",
   observability: "observability", security: "compliance", auth: "identity-providers", payments: "payments", CRM: "crm",
   support: "ai-support-bots", email: "messaging-infrastructure", HR: "back-office", legal: null,
   productivity: "project-management", infrastructure: null, other: null,
