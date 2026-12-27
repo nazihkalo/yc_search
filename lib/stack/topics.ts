@@ -21,6 +21,7 @@ const CATEGORY_TOPICS: Record<StackCategory, Omit<Topic, "categories">> = {
   neocloud: { slug: "gpu-cloud", noun: "GPU cloud" },
   "wholesale-gpu-capacity": { slug: "gpu-capacity", noun: "GPU capacity provider" },
   "vector-databases": { slug: "vector-database", noun: "vector database" },
+  "data-labeling": { slug: "data-labeling", noun: "data labeling and AI training provider" },
   llmops: { slug: "llm-observability", noun: "LLM evals and observability tools" },
   "agent-tools": { slug: "agent-tools", noun: "agent tooling" },
   "search-research-ai": { slug: "search-api", noun: "search API" },

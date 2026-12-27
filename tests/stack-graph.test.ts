@@ -8,12 +8,14 @@ import { parseRobots } from "../lib/stack/crawl";
 import { caseSlug, cleanName, companyResolver, customerSiteFromStory, extractCustomers, nameFromSlug, nameKey } from "../lib/stack/extract";
 import { createServer, type Server } from "node:http";
 import { crawlProviderIndex, crawlStory, promoteCustomers, resolveEvidence, storedProvider, syncProviders } from "../lib/stack/ingest-customers";
-import { addVendor, crawlHealth, discoverVendors, expandGraph, forceDue, runJob, scheduleJobs } from "../lib/stack/jobs";
+import { addVendor, crawlHealth, discoverVendors, expandGraph, forceDue, retryProbes, runJob, scheduleJobs } from "../lib/stack/jobs";
 import { classifyCompanies, classifySectors, descriptionFromHtml } from "../lib/stack/sectors";
 import { getCohorts, getStack, getVendor, validCohort } from "../lib/stack/queries";
 import { overrideCompany, queueIdentityChecks, resolveCompanies } from "../lib/stack/identity";
 import { mergeDuplicateVendors, nameParts, overrideVendor, planMerges, type MergeVendor } from "../lib/stack/merge";
-import { scoreCustomerPage } from "../lib/stack/probe";
+import { PROBE_VERSION, linkedCustomerPages, probeCustomerPages, scoreCustomerPage } from "../lib/stack/probe";
+import { extractHomepageLogos } from "../lib/stack/extract";
+import { FOUND_NAMES, FOUND_TOOLS } from "../lib/stack/found-tools";
 import { claim, complete, enqueue, fail, renew } from "../lib/stack/queue";
 import { COMPANY_SOURCES, dedupeMembers, websiteFromDetail } from "../lib/stack/portfolios";
 import { getCategoryCounts, getCompany, getCompanyTags, getSitemapRows, getVendorCompanyRows, getVendors, resolveAddress, searchGraph } from "../lib/stack/queries";
@@ -270,6 +272,72 @@ test("a probe picks the page and prefix that hold a vendor's customer stories", 
   assert.equal(scoreCustomerPage('<main><img alt="Notion" src="/a.svg"><img alt="Ramp" src="/b.svg"><a href="/pricing">Pricing</a></main>', "https://acme.dev/about", "Acme"), null);
   const wall = Array.from({ length: 9 }, (_, i) => `<img alt="Customer${"abcdefghi"[i]} Inc" src="/logos/${i}.svg">`).join("");
   assert.deepEqual(scoreCustomerPage(`<main>${wall}</main>`, "https://acme.dev/customers", "Acme"), { customersUrl: "https://acme.dev/customers", casePrefix: null, stories: 0, logos: 9 });
+});
+
+const row = (names: string[]) => `<div>${names.map((name) => `<span><img alt="${name}" src="/i.svg"></span>`).join("")}</div>`;
+const CUSTOMERS = ["Nvidia", "Mayo Clinic", "Paramount", "Rocket", "Shopify"];
+test("a homepage counts only a row of customer logos, not its other images", () => {
+  const names = (body: string) => extractHomepageLogos(`<html><body>${body}</body></html>`, "https://www.acme.dev/", "Acme").map((logo) => logo.name);
+  assert.deepEqual(names(`<h1>Acme</h1><p>Data for AI teams, delivered fast.</p>${row([...CUSTOMERS, "Acme"])}`), CUSTOMERS);
+  assert.deepEqual(names(row(CUSTOMERS.slice(0, 4))), []);
+  // Pictures with prose around them, however many, are not a row of logos.
+  assert.deepEqual(names(CUSTOMERS.map((name) => `<div><img alt="${name}" src="/i.svg"><p>${"A long line about a benchmark. ".repeat(3)}</p></div>`).join("")), []);
+  assert.deepEqual(names(`<section><h2>Works with your tools</h2>${row(CUSTOMERS)}</section>`), []);
+  assert.deepEqual(names(`<section><h2>Backed by the best</h2>${row(CUSTOMERS)}</section>`), []);
+  assert.deepEqual(names(`${row(["Salesforce", "Notion", "Slack", "Gmail", "Stripe"])}`), []);
+  assert.deepEqual(names(`<footer>${row(CUSTOMERS)}</footer>`), []);
+});
+
+test("a probe follows the homepage's own links to its customers", async () => {
+  const home = `<nav><a href="/en/client-stories">Stories</a><a href="/customers/time">Time</a><a href="/wall-of-love">Customers</a><a href="https://other.com/customers">Other</a><a href="https://app.acme.dev/customers">App</a><a href="/customer-support">Help</a></nav>${row(CUSTOMERS)}`;
+  assert.deepEqual(linkedCustomerPages(home, "https://www.acme.dev/"), ["https://www.acme.dev/wall-of-love", "https://www.acme.dev/en/client-stories", "https://www.acme.dev/customers"]);
+  const stories = `<main>${["a1", "b2", "c3"].map((slug) => `<a href="/en/client-stories/${slug}-co">x</a>`).join("")}</main>`;
+  const site = (pages: Record<string, string>) => async (url: string) => { const html = pages[new URL(url).pathname]; if (!html) throw new Error("HTTP 404"); return { html, url }; };
+  assert.equal((await probeCustomerPages("acme.dev", "Acme", { fetch: site({ "/": home, "/en/client-stories": stories }) }))?.customersUrl, "https://www.acme.dev/en/client-stories");
+  // With no list anywhere, the homepage's logo row is used, and only for a vendor known to be a tool.
+  assert.equal(await probeCustomerPages("acme.dev", "Acme", { fetch: site({ "/": home }) }), null);
+  assert.deepEqual(await probeCustomerPages("acme.dev", "Acme", { homepage: true, fetch: site({ "/": home }) }), { customersUrl: "https://www.acme.dev/", casePrefix: null, stories: 0, logos: 5 });
+});
+
+test("the sorted list names each tool once, by a plain domain, and none the registry already holds", () => {
+  const domains = Object.values(FOUND_TOOLS).flat();
+  assert.equal(new Set(domains).size, domains.length);
+  for (const domain of [...domains, ...Object.keys(FOUND_NAMES)]) assert.match(domain, /^[a-z0-9-]+(\.[a-z]+)+$/);
+  const registry = new Set(PROVIDERS.map((provider) => provider.domain));
+  assert.deepEqual(domains.filter((domain) => registry.has(domain)), []);
+});
+
+dbTest("crawled tools get their category and name, and missed vendors are searched again", async () => {
+  const db = getDb();
+  await db.query("DELETE FROM stack_jobs");
+  const braze = await addVendor({ name: "Braze Page Title", domain: "braze.com", category: null, origin: "recursive" });
+  const elastic = await addVendor({ name: "Cmd", domain: "elastic.co", category: "app-db", origin: "recursive" });
+  const shop = await addVendor({ name: "Shop", domain: "shop.example.com", category: null, origin: "recursive" });
+  const claude = await addVendor({ name: "Crunched Vs Claude", domain: "claude.com", category: null, origin: "recursive" });
+  await syncProviders();
+  const stored = async (id: number) => (await db.query("SELECT p.name, p.category, v.canonical_name, v.stack_category FROM stack_providers p JOIN vendors v ON v.id = p.vendor_id WHERE p.vendor_id = $1", [id])).rows[0];
+  assert.equal((await stored(braze)).stack_category, "email-marketing");
+  // A category set by hand stays; the name is still corrected.
+  assert.deepEqual(await stored(elastic), { name: "Elastic", category: "app-db", canonical_name: "Elastic", stack_category: "app-db" });
+  assert.equal((await stored(shop)).stack_category, null);
+  assert.equal((await db.query("SELECT v.domain FROM stack_entity_links l JOIN vendors v ON v.id = l.target_id WHERE l.vendor_id = $1", [claude])).rows[0].domain, "anthropic.com");
+
+  // A page a probe found for a registry vendor without one survives the next start.
+  const scale = Number((await db.query("UPDATE stack_providers SET customers_url = 'https://scale.com/' WHERE domain = 'scale.com' RETURNING vendor_id")).rows[0].vendor_id);
+  await syncProviders();
+  assert.equal((await db.query("SELECT customers_url FROM stack_providers WHERE vendor_id = $1", [scale])).rows[0].customers_url, "https://scale.com/");
+
+  await db.query("DELETE FROM stack_jobs");
+  const searched = (id: number, days: number, version: number, homepage: boolean) => db.query("UPDATE stack_providers SET probed_at = NOW() - make_interval(days => $2), probe_result = $3 WHERE vendor_id = $1", [id, days, JSON.stringify({ found: false, version, homepage })]);
+  await db.query("UPDATE stack_providers SET status = 'paused' WHERE vendor_id <> ALL($1)", [[braze, elastic, shop, claude]]);
+  await searched(braze, 1, PROBE_VERSION, false);   // has a category since: its homepage may now be read
+  await searched(elastic, 1, PROBE_VERSION, true);  // up to date
+  await searched(shop, 31, PROBE_VERSION, false);   // a month old
+  await searched(claude, 1, PROBE_VERSION - 1, false); // searched by an older version
+  assert.equal(await retryProbes(), 3);
+  assert.deepEqual((await db.query("SELECT key FROM stack_jobs WHERE kind = 'probe' ORDER BY priority DESC, key::int")).rows.map((item) => Number(item.key)), [braze, ...[shop, claude].sort((a, b) => a - b)]);
+  // Already queued: not queued again.
+  assert.equal(await retryProbes(), 0);
 });
 
 const job = (key: string, extra: Partial<Parameters<typeof enqueue>[0]> = {}) => enqueue({ kind: "story", key, ...extra });

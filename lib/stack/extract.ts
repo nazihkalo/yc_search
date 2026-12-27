@@ -110,6 +110,57 @@ export function extractCustomers(html: string, pageUrl: string, casePrefix: stri
   return { stories: [...stories.values()], logos: [...logos.values()] };
 }
 
+/** Headings over logo rows that show something other than customers. */
+const NOT_CUSTOMERS = /integrat|connect(?:s|ed)? (?:to|with)|works? with|plugs? into|compatib|investor|backed by|funded by|featured (?:in|on)|as seen|in the (?:news|press)|press|partner|award|certifi|complian|recogni[sz]ed|supported (?:models|platforms)|data sources/i;
+/** Products and protocols, never customers: one of these in a row means the row lists integrations or features. */
+const NOT_A_CUSTOMER = /^(?:saml|scim|openid|oidc|oauth|adfs|sso|mcp|cli|api|sdk|crm|ats|scheduling|analytics|gmail|outlook|google (?:sheets|calendar|drive|docs|ads|analytics|cloud|meet)|(?:microsoft )?(?:azure|teams|excel)|postgres(?:ql)?|mysql|sql server|mongodb atlas|bigquery|(?:amazon )?(?:redshift|s3)|apache .+|kubernetes|docker|terraform|python|javascript|typescript|react(?: app)?|node\.?js|claude(?: code)?|chatgpt|codex|gemini|facebook ads)$/i;
+const MIN_LOGO_ROW = 5;
+
+/**
+ * Customer logos on a homepage. A homepage holds many images, so only a logo
+ * row counts: a tight group of named images with next to no text of its own,
+ * whose heading does not say it shows something else.
+ */
+export function extractHomepageLogos(html: string, pageUrl: string, providerName: string): Logo[] {
+  const $ = load(html);
+  $("script,style,noscript,nav,footer,header,form,[role=navigation],[role=contentinfo]").remove();
+  const own = new Set([nameKey(providerName), nameKey((getDomain(new URL(pageUrl).hostname) ?? "").split(".")[0])]);
+  const text = (node: Parameters<typeof $>[0]) => $(node).text().replace(/\s+/g, " ").trim();
+  const rows = new Map<unknown, Logo[]>();
+  const logosIn = (node: Parameters<typeof $>[0]) => {
+    const known = rows.get(node);
+    if (known) return known;
+    const found = new Map<string, Logo>();
+    $(node).find("img,svg[aria-label],[role=img][aria-label]").each((_, el) => {
+      const src = $(el).attr("src") ?? $(el).attr("data-src") ?? "";
+      const alt = $(el).attr("alt") ?? $(el).attr("aria-label") ?? "";
+      if (/\b(?:image|photo|picture|screenshot|illustration|icon|avatar|portrait|headshot|badge)\b/i.test(alt)) return;
+      const name = cleanName(alt) ?? (/logo/i.test(`${src} ${alt}`) ? nameFromFile(src) : null);
+      const key = name ? nameKey(name) : "";
+      if (name && key.length >= 2 && !own.has(key)) found.set(key, found.get(key) ?? { name, key });
+    });
+    const logos = [...found.values()];
+    rows.set(node, logos);
+    return logos;
+  };
+  const result = new Map<string, Logo>(), seen = new Set<unknown>();
+  $("img,svg[aria-label],[role=img][aria-label]").each((_, el) => {
+    // The smallest box around this image that holds a row's worth of names.
+    const row = $(el).parents().toArray().find((parent) => seen.has(parent) || logosIn(parent).length >= MIN_LOGO_ROW);
+    if (!row || seen.has(row)) return;
+    seen.add(row);
+    const logos = logosIn(row);
+    if (text(row).length > logos.length * 20 || logos.some((logo) => NOT_A_CUSTOMER.test(logo.name))) return;
+    const section = $(row).parents().toArray().find((parent) => text(parent).length > text(row).length + 3);
+    const whole = section ? text(section) : "";
+    // Only the words just before the row can be its heading; a long section is the rest of the page.
+    const before = section ? $(row).parentsUntil(section).addBack().prevAll().toArray().map(text).join(" ") : "";
+    if (NOT_CUSTOMERS.test(before.slice(-160)) || (whole.length < 200 && NOT_CUSTOMERS.test(whole))) return;
+    for (const logo of logos) result.set(logo.key, result.get(logo.key) ?? logo);
+  });
+  return [...result.values()];
+}
+
 /**
  * Finds the customer's own site on a case-study page. Only a link whose domain
  * name also appears in the story's slug counts, so partners and press links

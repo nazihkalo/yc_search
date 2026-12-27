@@ -105,7 +105,7 @@ export function splitToolList(text: string, max = 40) {
 
 /** Everyday words for a category that its label does not contain. */
 export const CATEGORY_WORDS: Record<string, string> = {
-  "foundational-llms": "ai models llm gpt", "model-serving-inference": "gpu hosting llm inference", neocloud: "gpu cloud compute", "vector-databases": "embeddings rag search", llmops: "evals tracing prompts monitoring ai",
+  "foundational-llms": "ai models llm gpt", "model-serving-inference": "gpu hosting llm inference", neocloud: "gpu cloud compute", "vector-databases": "embeddings rag search", "data-labeling": "annotation labelling human data rlhf training data experts", llmops: "evals tracing prompts monitoring ai",
   "agent-tools": "ai agents scraping sandbox browser", "voice-ai-models-infrastructure": "speech transcription tts stt", "coding-agents": "ai code editor ide copilot", "ai-meeting-notetakers": "notes transcription calls",
   "data-warehouses": "warehouse olap analytics lakehouse", "app-db": "db sql postgres nosql database cache", pipelines: "etl elt kafka reverse etl ingestion", "data-orchestration": "airflow jobs scheduler", "business-intelligence": "bi dashboards reporting charts",
   cloud: "hosting infrastructure servers iaas", "web-hosting-and-site-builders": "cdn deploy frontend website cms", devops: "ci cd git repository docs internal tools", workflows: "background jobs queue durable execution", observability: "logging logs monitoring errors apm alerting on-call",
