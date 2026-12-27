@@ -43,6 +43,8 @@ ${SLUG_SCHEMA}
 ${CORRECTIONS_SCHEMA}
 ALTER TABLE vendors ADD COLUMN IF NOT EXISTS stack_category TEXT;
 CREATE INDEX IF NOT EXISTS idx_vendors_stack_category ON vendors(stack_category);
+-- Other categories a vendor belongs to besides stack_category, its main one.
+ALTER TABLE vendors ADD COLUMN IF NOT EXISTS stack_also TEXT[] NOT NULL DEFAULT '{}';
 -- Vendor pages look up the company at the vendor's domain by website host.
 CREATE INDEX IF NOT EXISTS idx_companies_website_host ON companies ((${HOST_OF("website")}));
 

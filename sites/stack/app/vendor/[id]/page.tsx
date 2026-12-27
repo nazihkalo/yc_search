@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
-import { cache } from "react";
+import { cache, Fragment } from "react";
 
+import { alternativesTo, categoriesOf } from "../../../../../lib/stack/also";
 import { COMPANY_PAGE, companyRows } from "../../../../../lib/stack/company-rows";
 import { one, type Params } from "../../../../../lib/stack/finder";
 import { pickPairs } from "../../../../../lib/stack/pairing";
@@ -49,7 +50,8 @@ export default async function VendorPage({ params, searchParams }: Props) {
   const moves = switches.filter((change) => [...change.dropped, ...change.added].some((tool) => tool.id === vendor.id));
   const kept = rates.tools.find((row) => row.id === vendor.id);
   const known = (id: string, kind: string) => (tags.some((tag) => tag.id === id && tag.kind === kind) ? id : "");
-  const rivals = category ? catalog.filter((other) => other.category === category.id && other.id !== vendor.id).slice(0, 4) : [];
+  const rivals = category ? alternativesTo(vendor, catalog, 5) : [];
+  const others = categoriesOf(vendor).slice(1).flatMap((id) => categoryById(id) ?? []);
   // Tools that stand out among this vendor's customers. Without any, the plain "used beside it" list stays in the margin.
   const pairs = pickPairs(pairing.paired, pairing.customers, pairingBase);
   const beside = vendor.paired.length ? (
@@ -72,7 +74,7 @@ export default async function VendorPage({ params, searchParams }: Props) {
           <h1>Who uses {vendor.name}</h1>
           {vendor.about?.description ? <p>{vendor.about.description}</p> : null}
           <p>{plural(vendor.companies.length, "company", "companies")} with public evidence.
-            {category ? <> See all <Link href={`/category/${category.id}`}>{category.label.toLowerCase()}</Link>.</> : null}
+            {category ? <> See all <Link href={`/category/${category.id}`}>{category.label}</Link>.{others.length ? <> Also in {others.map((other, index) => <Fragment key={other.id}>{index ? (index === others.length - 1 ? " and " : ", ") : ""}<Link href={`/category/${other.id}`}>{other.label}</Link></Fragment>)}.</> : null}</> : null}
             {pricing && (pricing.status === "public" || pricing.status === "contact") ? <> <a href="#pricing">See pricing</a>.</> : null}</p>
           {rivals.length ? <p className="sectors">{rivals.map((other) => <Link key={other.id} href={versusHref([vendor, other])}>{vendor.name} vs {other.name}</Link>)}</p> : null}
           {vendor.asCompany ? <RoleSwitch current="vendor" companyHref={companyHref(vendor.asCompany)} vendorHref={vendorHref(vendor)} tools={vendor.asCompany.tools} users={vendor.companies.length} /> : null}

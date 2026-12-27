@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { inCategory } from "../../../../../lib/stack/also";
 import { categoryById, validCohort } from "../../../../../lib/stack/queries";
 import { getCategoryCounts, getCohorts, getFoundingYears, getPricingCounts, getToolMap, getVendorExamples, getVendors } from "../../../cached";
+import { AlsoTools } from "../../../components/also-tools";
 import { Cohorts } from "../../../components/cohorts";
 import { JsonLd, breadcrumbData, itemListData } from "../../../components/json-ld";
 import { FoundingChart } from "../../../components/founding-chart";
@@ -27,7 +29,8 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   const category = categoryById((await params).id);
   if (!category) notFound();
   const cohort = validCohort((await searchParams).cohort);
-  const [cohorts, vendors, examples, counts, priced, map] = await Promise.all([getCohorts(), getVendors(cohort, category.id), getVendorExamples(cohort, category.id, 8), getCategoryCounts(), getPricingCounts(), getToolMap()]);
+  const [cohorts, vendors, examples, counts, priced, map, everyVendor] = await Promise.all([getCohorts(), getVendors(cohort, category.id), getVendorExamples(cohort, category.id, 8), getCategoryCounts(), getPricingCounts(), getToolMap(), getVendors(cohort)]);
+  const also = everyVendor.filter((vendor) => vendor.category !== category.id && inCategory(vendor, category.id));
   // Colored in ranking order, so each vendor's color matches its place in the list above it.
   const founding = vendors.length ? await getFoundingYears(cohort, category.id, vendors) : null;
   const byId = new Map(vendors.map((vendor) => [vendor.id, vendor]));
@@ -66,6 +69,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
           ) : null}
         </>
       ) : <p className="empty">No public evidence in this category for this group yet. <Link href={withCohort(`/category/${category.id}`, "all")}>Show all companies</Link></p>}
+      <AlsoTools tools={also} category={category} />
       {/* The map describes every company, so a narrowed list goes without it. */}
       {cohort === "all" ? <ToolMapSection map={map} category={category} /> : null}
       {founding ? <FoundingChart chart={founding} hrefs={foundingHrefs} category={category.label} /> : null}

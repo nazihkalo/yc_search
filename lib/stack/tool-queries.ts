@@ -1,3 +1,4 @@
+import { alternativesTo } from "./also";
 import { HOST_OF, sameBusinessDomains } from "./domains";
 import { STRENGTH_SQL, type Strength } from "./freshness";
 import type { EvidenceKind } from "./evidence-kinds";
@@ -13,7 +14,7 @@ import { generationYears } from "./explore";
 
 // Queries behind the pages that answer a question: compare tools, shortlist, find companies, my stack, list changes, search.
 
-export type Tool = { id: number; name: string; slug: string | null; domain: string | null; category: StackCategory | null };
+export type Tool = { id: number; name: string; slug: string | null; domain: string | null; category: StackCategory | null; /** Categories it belongs to besides its main one. */ also?: StackCategory[] };
 const idList = (ids: number[]) => ids.join(",");
 const ANY_ID = (param: string) => `ANY(string_to_array(@${param}, ',')::bigint[])`;
 
@@ -25,12 +26,12 @@ export async function getToolsByToken(tokens: string[], idFromToken: (token: str
   const bySlug = new Map(slugs.map((row) => [row.slug, row.id]));
   const wanted = tokens.map((token) => bySlug.get(token) ?? idFromToken(token)).filter((id): id is number => id !== null && id > 0);
   if (!wanted.length) return [];
-  const rows = await query<Tool & { asked: number }>(`SELECT asked.id::int AS asked, v.id::int AS id, ${V_NAME} AS name, ${V_SLUG}, v.domain, v.stack_category AS category
+  const rows = await query<Tool & { asked: number }>(`SELECT asked.id::int AS asked, v.id::int AS id, ${V_NAME} AS name, ${V_SLUG}, v.domain, v.stack_category AS category, v.stack_also AS also
     FROM vendors asked JOIN vendors v ON v.id = COALESCE(asked.stack_merged_into, asked.id) WHERE asked.id = ${ANY_ID("ids")}`, { ids: idList(wanted) });
   const seen = new Set<number>();
   return wanted.flatMap((id) => {
     const row = rows.find((item) => item.asked === id);
-    return row && !seen.has(row.id) && seen.add(row.id) ? [{ id: row.id, name: row.name, slug: row.slug, domain: row.domain, category: row.category }] : [];
+    return row && !seen.has(row.id) && seen.add(row.id) ? [{ id: row.id, name: row.name, slug: row.slug, domain: row.domain, category: row.category, also: row.also }] : [];
   });
 }
 
@@ -249,7 +250,7 @@ export async function smartSearch(text: string, only: SearchHit["type"] | null, 
     const tool = matchTool(intent.name, catalog)?.tool;
     const category = tool ? categoryById(tool.category) : null;
     if (!tool || !category) return search(intent.name);
-    const others = catalog.filter((item) => item.category === tool.category && item.id !== tool.id).sort((a, b) => b.companies - a.companies).slice(0, 6);
+    const others = alternativesTo(tool, catalog, 6);
     return [
       { type: "link", kind: "category", label: `All ${category.label}`, href: `/category/${category.id}`, meta: `Alternatives to ${tool.name}` },
       ...(others.length ? [{ type: "link" as const, kind: "compare" as const, label: [tool, ...others.slice(0, 2)].map((item) => item.name).join(" vs "), href: hrefs.versus([tool, ...others.slice(0, 2)]), meta: "Compare tools" }] : []),

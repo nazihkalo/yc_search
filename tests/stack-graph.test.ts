@@ -15,6 +15,8 @@ import { overrideCompany, queueIdentityChecks, resolveCompanies } from "../lib/s
 import { mergeDuplicateVendors, nameParts, overrideVendor, planMerges, type MergeVendor } from "../lib/stack/merge";
 import { PROBE_VERSION, linkedCustomerPages, probeCustomerPages, scoreCustomerPage } from "../lib/stack/probe";
 import { extractHomepageLogos } from "../lib/stack/extract";
+import { ALSO, alternativesTo, categoriesOf, inCategory, sharedCategory } from "../lib/stack/also";
+import { getPricingCounts } from "../lib/stack/pricing/queries";
 import { FOUND_NAMES, FOUND_TOOLS } from "../lib/stack/found-tools";
 import { claim, complete, enqueue, fail, renew } from "../lib/stack/queue";
 import { COMPANY_SOURCES, dedupeMembers, websiteFromDetail } from "../lib/stack/portfolios";
@@ -280,6 +282,11 @@ test("a homepage counts only a row of customer logos, not its other images", () 
   const names = (body: string) => extractHomepageLogos(`<html><body>${body}</body></html>`, "https://www.acme.dev/", "Acme").map((logo) => logo.name);
   assert.deepEqual(names(`<h1>Acme</h1><p>Data for AI teams, delivered fast.</p>${row([...CUSTOMERS, "Acme"])}`), CUSTOMERS);
   assert.deepEqual(names(row(CUSTOMERS.slice(0, 4))), []);
+  // The apps a data tool reads from, and where its founders used to work, are not customers either.
+  assert.deepEqual(names(row(CUSTOMERS) + row(["Salesforce", "HubSpot", "Klaviyo", "Zendesk", "Tiktok"])), CUSTOMERS);
+  assert.deepEqual(names(row(["Power BI", "Tableau", "Looker", "Grafana", "Hex"])), []);
+  assert.deepEqual(names(row([...CUSTOMERS, "Salesforce", "Stripe"])), [...CUSTOMERS, "Salesforce", "Stripe"]);
+  assert.deepEqual(names(`<section><p>Created for data teams, by data leaders from:</p>${row(["Google", "Apple", "Airbnb", "Netflix", "Uber"])}</section>`), []);
   // Pictures with prose around them, however many, are not a row of logos.
   assert.deepEqual(names(CUSTOMERS.map((name) => `<div><img alt="${name}" src="/i.svg"><p>${"A long line about a benchmark. ".repeat(3)}</p></div>`).join("")), []);
   assert.deepEqual(names(`<section><h2>Works with your tools</h2>${row(CUSTOMERS)}</section>`), []);
@@ -307,18 +314,72 @@ test("the sorted list names each tool once, by a plain domain, and none the regi
   assert.deepEqual(domains.filter((domain) => registry.has(domain)), []);
 });
 
+test("a tool's other categories are real, never repeat its main one, and belong to a tool that is listed", () => {
+  const main = new Map<string, string>([...PROVIDERS.map((provider): [string, string] => [provider.domain, provider.category]),
+    ...Object.entries(FOUND_TOOLS).flatMap(([category, domains]) => domains.map((domain): [string, string] => [domain, category]))]);
+  // Tools whose main category comes from the vendor pipeline or was set by hand.
+  const elsewhere = new Set(["oracle.com", "ubicloud.com", "mozartdata.com"]);
+  for (const [domain, also] of Object.entries(ALSO)) {
+    assert.ok(main.has(domain) || elsewhere.has(domain), domain);
+    assert.ok(also.length && !also.includes(main.get(domain) as never), domain);
+    assert.equal(new Set(also).size, also.length, domain);
+  }
+});
+
+test("alternatives lead with the same main job and leave room for tools that share another", () => {
+  const tool = (id: number, category: string, companies: number, also: string[] = []) => ({ id, category, companies, also });
+  const [mongo, neon, pinecone, qdrant, okta] = [tool(1, "app-db", 594, ["vector-databases"]), tool(2, "app-db", 79), tool(3, "vector-databases", 42), tool(4, "vector-databases", 49), tool(5, "identity-providers", 900)];
+  const more = [6, 7, 8, 9].map((id) => tool(id, "app-db", 100 + id));
+  assert.deepEqual(categoriesOf(mongo), ["app-db", "vector-databases"]);
+  assert.deepEqual(categoriesOf({ category: null, also: ["app-db"] }), []);
+  assert.equal(inCategory(mongo, "vector-databases"), true);
+  assert.equal(sharedCategory([mongo, neon]), "app-db");
+  assert.equal(sharedCategory([pinecone, mongo]), "vector-databases");
+  assert.equal(sharedCategory([neon, pinecone]), null);
+  assert.equal(sharedCategory([]), null);
+  assert.deepEqual(alternativesTo(mongo, [mongo, neon, pinecone, qdrant, okta, ...more], 5).map((item) => item.id), [9, 8, 7, 6, 4]);
+  assert.deepEqual(alternativesTo(neon, [mongo, neon, okta], 5).map((item) => item.id), [1]);
+  // With few of its own kind, the others fill the list.
+  assert.deepEqual(alternativesTo(mongo, [neon, pinecone, qdrant], 5).map((item) => item.id), [2, 4, 3]);
+});
+
+dbTest("a tool in several categories is ranked once, under its main one, and priced in each", async () => {
+  const db = getDb();
+  await db.query("INSERT INTO companies (id, name, website, source_kind) VALUES (1, 'Notion', 'https://notion.so', 'yc')");
+  const ids = await syncProviders();
+  const mongo = ids.get("MongoDB")!, clouds = ids.get("Amazon Web Services")!;
+  for (const id of [mongo, clouds]) await db.query("INSERT INTO company_vendors (company_id, vendor_id, raw_vendor_name, relationship_type, confidence, evidence_url, source_type) VALUES (1, $1, 'x', 'subprocessor', 0.9, 'https://notion.so/subprocessors', 'crawl4ai_trust')", [id]);
+  const catalog = await getVendors("all");
+  assert.deepEqual(catalog.find((vendor) => vendor.id === mongo)!.also, ["vector-databases"]);
+  assert.deepEqual((await getVendors("all", "vector-databases")), []);
+  assert.deepEqual(catalog.filter((vendor) => inCategory(vendor, "app-db")).map((vendor) => vendor.id).sort(), [mongo, clouds].sort());
+  assert.deepEqual([...(await getCategoryCounts())].sort(), [["app-db", 1], ["cloud", 1]]);
+  assert.deepEqual((await getToolsByToken([`mongodb-v${mongo}`], () => mongo))[0].also, ["vector-databases"]);
+  await db.query("INSERT INTO stack_pricing (vendor_id, status) VALUES ($1, 'public')", [mongo]);
+  assert.deepEqual((await getPricingCounts()).filter((row) => row.published).map((row) => row.category).sort(), ["app-db", "vector-databases"]);
+
+  // An entry that left the list is cleared, one whose main category moved into it is not repeated, and a tool with no category has no others.
+  await db.query("UPDATE vendors SET stack_also = '{payments}' WHERE id = $1", [ids.get("Stripe")]);
+  await db.query("UPDATE vendors SET stack_also = '{}' WHERE id = $1", [mongo]);
+  const oracle = await addVendor({ name: "Oracle", domain: "oracle.com", category: "app-db", origin: "recursive" });
+  const loose = await addVendor({ name: "Ubicloud", domain: "ubicloud.com", category: null, origin: "recursive" });
+  await syncProviders();
+  const also = async (id: number) => (await db.query("SELECT stack_also FROM vendors WHERE id = $1", [id])).rows[0].stack_also;
+  assert.deepEqual([await also(ids.get("Stripe")!), await also(mongo), await also(oracle), await also(loose)], [[], ["vector-databases"], ["data-warehouses"], []]);
+});
+
 dbTest("crawled tools get their category and name, and missed vendors are searched again", async () => {
   const db = getDb();
   await db.query("DELETE FROM stack_jobs");
   const braze = await addVendor({ name: "Braze Page Title", domain: "braze.com", category: null, origin: "recursive" });
-  const elastic = await addVendor({ name: "Cmd", domain: "elastic.co", category: "app-db", origin: "recursive" });
+  const splunk = await addVendor({ name: "Cmd", domain: "splunk.com", category: "app-db", origin: "recursive" });
   const shop = await addVendor({ name: "Shop", domain: "shop.example.com", category: null, origin: "recursive" });
   const claude = await addVendor({ name: "Crunched Vs Claude", domain: "claude.com", category: null, origin: "recursive" });
   await syncProviders();
   const stored = async (id: number) => (await db.query("SELECT p.name, p.category, v.canonical_name, v.stack_category FROM stack_providers p JOIN vendors v ON v.id = p.vendor_id WHERE p.vendor_id = $1", [id])).rows[0];
   assert.equal((await stored(braze)).stack_category, "email-marketing");
   // A category set by hand stays; the name is still corrected.
-  assert.deepEqual(await stored(elastic), { name: "Elastic", category: "app-db", canonical_name: "Elastic", stack_category: "app-db" });
+  assert.deepEqual(await stored(splunk), { name: "Splunk", category: "app-db", canonical_name: "Splunk", stack_category: "app-db" });
   assert.equal((await stored(shop)).stack_category, null);
   assert.equal((await db.query("SELECT v.domain FROM stack_entity_links l JOIN vendors v ON v.id = l.target_id WHERE l.vendor_id = $1", [claude])).rows[0].domain, "anthropic.com");
 
@@ -329,9 +390,9 @@ dbTest("crawled tools get their category and name, and missed vendors are search
 
   await db.query("DELETE FROM stack_jobs");
   const searched = (id: number, days: number, version: number, homepage: boolean) => db.query("UPDATE stack_providers SET probed_at = NOW() - make_interval(days => $2), probe_result = $3 WHERE vendor_id = $1", [id, days, JSON.stringify({ found: false, version, homepage })]);
-  await db.query("UPDATE stack_providers SET status = 'paused' WHERE vendor_id <> ALL($1)", [[braze, elastic, shop, claude]]);
+  await db.query("UPDATE stack_providers SET status = 'paused' WHERE vendor_id <> ALL($1)", [[braze, splunk, shop, claude]]);
   await searched(braze, 1, PROBE_VERSION, false);   // has a category since: its homepage may now be read
-  await searched(elastic, 1, PROBE_VERSION, true);  // up to date
+  await searched(splunk, 1, PROBE_VERSION, true);  // up to date
   await searched(shop, 31, PROBE_VERSION, false);   // a month old
   await searched(claude, 1, PROBE_VERSION - 1, false); // searched by an older version
   assert.equal(await retryProbes(), 3);

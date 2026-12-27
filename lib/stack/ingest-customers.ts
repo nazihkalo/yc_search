@@ -5,6 +5,7 @@ import { getDomain } from "tldts";
 import { execute, query, queryOne, withTransaction } from "../db";
 import { persistList } from "../company-discovery/store";
 import { normalizeVendorName } from "../vendor-intelligence";
+import { ALSO } from "./also";
 import { FOUND_NAMES, FOUND_PRODUCTS, FOUND_TOOLS } from "./found-tools";
 import { LEGACY_CATEGORY, PROVIDERS, STACK_CATEGORIES } from "./providers";
 import { enqueue } from "./queue";
@@ -49,7 +50,19 @@ export async function syncProviders() {
   for (const [legacy, category] of Object.entries(LEGACY_CATEGORY)) {
     if (category) await execute("UPDATE vendors SET stack_category = @category WHERE stack_category IS NULL AND category = @legacy", { category, legacy });
   }
+  await syncOtherCategories();
   return ids;
+}
+
+/** Applies the list of tools that do more than one job. The list is the only source, so an entry taken out of it is cleared. */
+async function syncOtherCategories() {
+  await execute(`UPDATE vendors v SET stack_also = f.wanted FROM (
+      SELECT v.id, COALESCE((SELECT array_remove(ARRAY(SELECT jsonb_array_elements_text(l.also)), v.stack_category)
+        FROM jsonb_to_recordset(@list::jsonb) AS l(domain text, also jsonb)
+        WHERE v.stack_category IS NOT NULL AND (l.domain = v.domain OR EXISTS (SELECT 1 FROM stack_providers p WHERE p.vendor_id = v.id AND p.domain = l.domain))
+        ORDER BY (l.domain = v.domain) DESC NULLS LAST LIMIT 1), '{}') AS wanted
+      FROM vendors v) f
+    WHERE f.id = v.id AND v.stack_also <> f.wanted`, { list: JSON.stringify(Object.entries(ALSO).map(([domain, also]) => ({ domain, also }))) });
 }
 
 /** Applies the sorted list of crawled tools. A category someone set by hand is kept. */

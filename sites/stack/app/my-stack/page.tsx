@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { categoriesOf, inCategory } from "../../../../lib/stack/also";
 import { many, MAX_TOOLS, one, type Params } from "../../../../lib/stack/finder";
 import { TYPED_MIN_TOOLS } from "../../../../lib/stack/overlap";
 import { ANYONE } from "../../../../lib/stack/peers";
@@ -45,7 +46,7 @@ export default async function MyStackPage({ searchParams }: Props) {
   const own = tools.map((tool) => tool.id);
   const overlap = own.length >= TYPED_MIN_TOOLS ? await getToolsOverlap(own, NEIGHBOURS) : null;
   const extra = overlap ? await getNeighbourTools(overlap.companies.map((company) => company.id), own, Math.min(MIN_USERS, overlap.companies.length)) : [];
-  const mine = new Set(tools.map((tool) => tool.category));
+  const mine = new Set<string | null>(tools.flatMap(categoriesOf));
   const all = own.length ? await findCompanies(own.slice(0, MAX_TOOLS), [], ANYONE, 0, 6) : null;
   const jobs = await boardJobs();
   const suggestions = [...extra.filter((tool) => !mine.has(tool.category)), ...extra.filter((tool) => mine.has(tool.category))].slice(0, 8);
@@ -82,7 +83,7 @@ export default async function MyStackPage({ searchParams }: Props) {
             <section>
               <h2>They also run</h2>
               <ul className="also">{suggestions.map((tool) => {
-                const rival = tools.find((item) => item.category === tool.category);
+                const rival = tools.find((item) => item.category === tool.category) ?? tools.find((item) => inCategory(item, tool.category));
                 return <li key={tool.id}><Link href={vendorHref(tool)}><Logo domain={tool.domain} tool={tool.name} size={28} /><span><strong className="name">{tool.name}</strong><small>{slotFor(tool.category)?.label ?? categoryById(tool.category)?.label} · {tool.companies} of {overlap.companies.length}</small></span></Link>
                   {rival ? <Link className="soft" href={versusHref(inOrder([rival, tool]))}>vs {rival.name}</Link> : null}</li>;
               })}</ul>

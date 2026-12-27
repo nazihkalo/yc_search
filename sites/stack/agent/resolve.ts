@@ -25,13 +25,14 @@ export async function resolveTool(text: string): Promise<Tool> {
   const [bySlug] = await getToolsByToken([typed.toLowerCase()], () => null);
   if (bySlug) return bySlug;
   const known = matchTool(typed, await getCatalog());
-  if (known?.exact) return { ...known.tool, category: known.tool.category as Tool["category"] };
+  if (known?.exact) return { ...known.tool, category: known.tool.category as Tool["category"], also: known.tool.also as Tool["also"] };
   // An id-based address, for a tool with no slug yet. "gpt-4" also ends in a number, so the name has to agree.
   const [byId] = await getToolsByToken([typed], idFromToken);
   if (byId && vendorToken({ ...byId, slug: null }) === typed) return byId;
   const hits = (await smartSearch(typed, "vendor", await getCatalog(), noHrefs)).filter((hit): hit is SearchHit => hit.type === "vendor");
   const same = hits.filter((hit) => squash(hit.name) === squash(typed) || (hit.domain !== null && hostOf(hit.domain) === hostOf(typed)));
-  if (same.length) return { id: same[0].id, name: same[0].name, slug: same[0].slug, domain: same[0].domain, category: same[0].category as Tool["category"] };
+  const [found] = same.length ? await getToolsByToken([vendorToken(same[0])], idFromToken) : [];
+  if (found) return found;
   throw new AskError(`No tool called "${typed}" is on record.${near(hits, vendorToken)}`, 404);
 }
 /** Several tools, each once. */

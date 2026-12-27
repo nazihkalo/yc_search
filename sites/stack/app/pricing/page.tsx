@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { inCategory } from "../../../../lib/stack/also";
 import { STACK_CATEGORIES } from "../../../../lib/stack/providers";
 import { getCatalog, getPricingCounts } from "../../cached";
 import { Logo } from "../../components/logo";
@@ -21,7 +22,7 @@ export default async function PricingPage() {
         <section className="group" key={group}><h2>{group}</h2>
           <ul className="price-jobs">{categories.map((category) => (
             <li key={category.id}><Link href={pricingHref(category.id)}><strong>{category.label}</strong>
-              <span className="faces-row" aria-hidden="true">{catalog.filter((tool) => tool.category === category.id).slice(0, 5).map((tool) => <Logo key={tool.id} domain={tool.domain} tool={tool.name} size={24} />)}</span>
+              <span className="faces-row" aria-hidden="true">{catalog.filter((tool) => inCategory(tool, category.id)).slice(0, 5).map((tool) => <Logo key={tool.id} domain={tool.domain} tool={tool.name} size={24} />)}</span>
               <span className="count">{plural(published.get(category.id)!, "tool")} with prices</span></Link></li>
           ))}</ul>
         </section>

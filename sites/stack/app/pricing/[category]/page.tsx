@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { inCategory } from "../../../../../lib/stack/also";
 import type { Params } from "../../../../../lib/stack/finder";
 import { measuresFor, needFrom, oneMeasure, sharedUnit, startingNeed } from "../../../../../lib/stack/pricing/compare";
 import { headline } from "../../../../../lib/stack/pricing/estimate";
 import { metricById } from "../../../../../lib/stack/pricing/metrics";
 import { categoryById } from "../../../../../lib/stack/queries";
 import { SITE_URL } from "../../../brand";
-import { getPricing, getVendors } from "../../../cached";
+import { getCatalog, getPricing } from "../../../cached";
 import { JsonLd, breadcrumbData } from "../../../components/json-ld";
 import { Logo } from "../../../components/logo";
 import { PriceBoard } from "../../../components/price-board";
@@ -26,7 +27,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CategoryPricingPage({ params, searchParams }: Props) {
   const category = categoryById((await params).category);
   if (!category) notFound();
-  const query = await searchParams, tools = await getVendors("all", category.id);
+  const query = await searchParams, tools = (await getCatalog()).filter((tool) => inCategory(tool, category.id));
   const prices = new Map((await getPricing(tools.map((tool) => tool.id))).map((item) => [item.id, item]));
   // A tool nobody has looked at yet, or one without a pricing page, is no part of a price comparison.
   const listed = tools.filter((tool) => { const status = prices.get(tool.id)?.status; return status === "public" || status === "contact"; });
