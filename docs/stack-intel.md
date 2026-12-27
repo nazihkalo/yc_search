@@ -202,6 +202,8 @@ It lists look-alike names a brand's site did not confirm, companies whose site l
 
 The 49 categories in `STACK_CATEGORIES` start from Ramp's vendor directory (ramp.com/vendors), so a ranking here can be read beside Ramp's spend-based adoption for the same category; the `ramp` field holds the matching slug. Nine are ours, where Ramp has no equivalent: LLM evals, agent tooling, application databases, data pipelines, cloud platforms, workflow engines, payments and billing, compliance, and spend/payroll/HR. A category with no evidence is hidden on the site. Renaming a category id is safe: the next `stack:customers` run reassigns every vendor.
 
+**Tools with several jobs.** A tool has one main category (`vendors.stack_category`) and any number of others (`vendors.stack_also`), listed by domain in `lib/stack/also.ts` and applied whenever the worker starts. The evidence shows that a company uses a tool, not what for, so rankings, shares, category counts, list changes, rivals and the tool map use only the main category. The others put the tool under "Also do this" on the category and job pages, in that category's price comparison, among the alternatives on tool and comparison pages, and in the API (`also_in`, `also_do_this`). List a job only where the tool sells it as a product of its own. The large clouds are listed under databases, warehouses, pipelines and orchestration this way, since RDS, BigQuery and the like are recorded as use of the cloud itself.
+
 ## Search pages
 
 Every company with a known tool has an article page, and one page per topic it has an answer for:

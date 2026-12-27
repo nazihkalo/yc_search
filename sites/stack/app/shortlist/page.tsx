@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { inCategory } from "../../../../lib/stack/also";
 import { isAnyone, one, yearsLabel, type Params } from "../../../../lib/stack/finder";
 import { ANYONE, peerParams, peersOf } from "../../../../lib/stack/peers";
 import { categoryById } from "../../../../lib/stack/queries";
 import { slotFor, SLOTS } from "../../../../lib/stack/slots";
-import { getCohorts, getShortlist } from "../../cached";
+import { getCatalog, getCohorts, getShortlist } from "../../cached";
+import { AlsoTools } from "../../components/also-tools";
 import { JobStrip } from "../../components/job-strip";
 import { Logo } from "../../components/logo";
 import { Matchup } from "../../components/matchup";
@@ -34,7 +36,8 @@ export default async function JobPage({ searchParams }: Props) {
   // Without a job there is nothing to open: the board shows them all.
   if (!category) redirect(isAnyone(group) ? "/" : `/?${peerParams(group)}`);
   const everyone = isAnyone(group);
-  const [cohorts, result, all] = await Promise.all([getCohorts(), getShortlist(category.id, group), everyone ? null : getShortlist(category.id, ANYONE)]);
+  const [cohorts, result, all, catalog] = await Promise.all([getCohorts(), getShortlist(category.id, group), everyone ? null : getShortlist(category.id, ANYONE), getCatalog()]);
+  const also = catalog.filter((tool) => tool.category !== category.id && inCategory(tool, category.id));
   const label = (id: string) => cohorts.find((cohort) => cohort.id === id)?.label;
   const who = everyone ? "companies" : peersOf(group)?.who ?? `companies in ${[label(group.sector), label(group.list)].filter(Boolean).join(" and ") || "this group"}${yearsLabel(group) ? `, ${yearsLabel(group)}` : ""}`;
   const tools = result.tools.slice(0, SHOWN), usual = new Map(all?.tools.map((tool) => [tool.id, tool.companies]));
@@ -73,6 +76,7 @@ export default async function JobPage({ searchParams }: Props) {
           <p className="caveat">Counted over the {plural(result.companies, "company", "companies")} here with a known tool for this job. A company can use more than one.{result.companies < FEW ? " That is a small group, so treat the order as a hint." : ""} {result.tools.length > SHOWN ? <Link href={`/category/${category.id}`}>See all {category.label}</Link> : null}</p>
         </>
       ) : <p className="empty">No company in this group has a known tool for this. Pick a wider group.</p>}
+      <AlsoTools tools={also} category={category} />
     </>
   );
 }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { alternativesTo, categoriesOf, inCategory } from "../../../lib/stack/also";
 import { strongestPerKind } from "../../../lib/stack/company-rows";
 import { EVIDENCE_LABEL, type EvidenceKind } from "../../../lib/stack/evidence-kinds";
 import { groupParams } from "../../../lib/stack/finder";
@@ -14,7 +15,7 @@ import { STACK_CATEGORIES } from "../../../lib/stack/providers";
 import { getCompany, getVendor, type SearchHit } from "../../../lib/stack/queries";
 import { findCompanies, smartSearch, type Tool } from "../../../lib/stack/tool-queries";
 import { SITE_URL } from "../brand";
-import { getCatalog, getCategoryCounts, getPricing, getShortlist, getSwitches, getToolComparison, getVendors } from "../cached";
+import { getCatalog, getCategoryCounts, getPricing, getShortlist, getSwitches, getToolComparison } from "../cached";
 import { companyHref, companyToken, findHref, hostOf, inOrder, pricingHref, vendorHref, vendorToken, versusHref } from "../links";
 import { AskError, listGroups, resolveCategory, resolveCompanyId, resolveGroup, resolveTool, resolveTools } from "./resolve";
 
@@ -84,11 +85,11 @@ export const OPERATIONS: Operation[] = [
   }),
   operation({
     name: "get_company", title: "Company's tech stack", description: "What tools one company uses, by category, each with how strong the evidence is and a link to the public source.",
-    input: z.object({ company: name("Name, id or web domain of a company, such as \"Lovable\" or \"ramp.com\""), category: name("Only tools of this category").optional() }),
+    input: z.object({ company: name("Name, id or web domain of a company, such as \"Lovable\" or \"ramp.com\""), category: name("Only tools of this category, including those mainly known for another").optional() }),
     async run({ company: asked, category }) {
       const only = category ? resolveCategory(category).id : null, company = await getCompany(await resolveCompanyId(asked));
       if (!company) throw new AskError(`No company called "${asked}" is on record.`, 404);
-      const tools = company.stack.filter((tool) => tool.category && (!only || tool.category === only)), other = company.stack.filter((tool) => !tool.category);
+      const tools = company.stack.filter((tool) => tool.category && (!only || inCategory(tool, only))), other = company.stack.filter((tool) => !tool.category);
       // Some companies list hundreds of vendors; the strongest source is enough for each then.
       const most = tools.length > 40 ? 1 : 2;
       return {
@@ -106,10 +107,10 @@ export const OPERATIONS: Operation[] = [
       if (!vendor) throw new AskError(`No tool called "${asked}" is on record.`, 404);
       const rivals = catalog.filter((item) => item.category === tool.category), place = rivals.findIndex((item) => item.id === tool.id);
       return {
-        ...toolRef(tool), category: tool.category, description: vendor.about?.description ?? undefined, companies: vendor.companies.length, rank_in_category: place < 0 ? undefined : `${place + 1} of ${rivals.length}`,
+        ...toolRef(tool), category: tool.category, also_in: categoriesOf(tool).slice(1), description: vendor.about?.description ?? undefined, companies: vendor.companies.length, rank_in_category: place < 0 ? undefined : `${place + 1} of ${rivals.length}`,
         used_by: vendor.companies.slice(0, most).map((company) => ({ ...companyRef(company), ...sources(company.evidence, 1) })),
         often_used_with: vendor.paired.slice(0, 8).map((item) => ({ id: vendorToken(item), name: item.name, category: item.category, shared_companies: item.companies })),
-        alternatives: rivals.filter((item) => item.id !== tool.id).slice(0, 6).map((item) => ({ id: vendorToken(item), name: item.name, companies: item.companies })),
+        alternatives: alternativesTo(tool, catalog, 6).map((item) => ({ id: vendorToken(item), name: item.name, companies: item.companies })),
         pricing: (({ status, currency, free_plan, cheapest_paid_plan, usage_price, source }: Record<string, unknown>) => ({ status, currency, free_plan, cheapest_paid_plan, usage_price, source }))(priceOf(tool, prices.get(tool.id), 0)), strength_note: EVIDENCE_NOTE, note: NOTE,
       };
     },
@@ -133,10 +134,13 @@ export const OPERATIONS: Operation[] = [
     name: "top_tools", title: "Most used tools in a category", description: "The tools companies use for one job, most used first, with the share of companies and examples. Can be narrowed to a group or founding years, to answer \"what database do AI startups use?\"",
     input: z.object({ category: name("Category id, such as app-db, payments or observability. list_options has them all."), ...GROUP, limit: limit(10, 40) }),
     async run({ category: asked, limit: most, ...rest }) {
-      const category = resolveCategory(asked), group = await resolveGroup(rest), { companies, tools } = await getShortlist(category.id, group);
+      const category = resolveCategory(asked), group = await resolveGroup(rest), [{ companies, tools }, catalog] = await Promise.all([getShortlist(category.id, group), getCatalog()]);
+      const also = catalog.filter((tool) => tool.category !== category.id && inCategory(tool, category.id)).slice(0, 10);
       return {
         category: { id: category.id, label: category.label }, companies_with_a_known_tool: companies, tools_on_record: tools.length, page: url(`/shortlist?${new URLSearchParams([["category", category.id], ...peerParams(group)])}`),
-        tools: tools.slice(0, most).map((tool) => ({ ...toolRef(tool), companies: tool.companies, share_percent: companies ? Math.round((tool.companies / companies) * 1000) / 10 : 0, with_strong_evidence: tool.strong, examples: tool.examples.slice(0, 4).map((company) => company.name) })), note: NOTE,
+        tools: tools.slice(0, most).map((tool) => ({ ...toolRef(tool), companies: tool.companies, share_percent: companies ? Math.round((tool.companies / companies) * 1000) / 10 : 0, with_strong_evidence: tool.strong, examples: tool.examples.slice(0, 4).map((company) => company.name) })),
+        // Kept out of the ranking: their companies are known to use the tool, not to use it for this.
+        also_do_this: also.length ? also.map((tool) => ({ id: vendorToken(tool), name: tool.name, main_category: tool.category })) : undefined, note: NOTE,
       };
     },
   }),
@@ -164,7 +168,7 @@ export const OPERATIONS: Operation[] = [
     async run({ tools: asked, category: wanted }) {
       if (Boolean(asked) === Boolean(wanted)) throw new AskError("Give either tools or category.");
       if (asked) { const tools = await resolveTools(asked), prices = await pricesFor(tools); return { tools: tools.map((tool) => priceOf(tool, prices.get(tool.id), 60)), note: "Prices are as printed on each tool's page, in its currency, on the date checked. Confirm at the source before buying." }; }
-      const category = resolveCategory(wanted!), tools = await getVendors("all", category.id), prices = await pricesFor(tools);
+      const category = resolveCategory(wanted!), tools = (await getCatalog()).filter((tool) => inCategory(tool, category.id)), prices = await pricesFor(tools);
       const listed = tools.filter((tool) => ["public", "contact"].includes(prices.get(tool.id)?.status ?? ""));
       return { category: category.id, page: url(pricingHref(category.id)), tools: listed.slice(0, 40).map((tool) => priceOf(tool, prices.get(tool.id), 0)), note: "Most used first. Tools with no published or quoted prices are left out." };
     },
@@ -176,7 +180,7 @@ export const OPERATIONS: Operation[] = [
       if (Boolean(asked) === Boolean(wanted)) throw new AskError("Give either tools or category.");
       const unknown = usage.find((item) => !metricById(item.metric));
       if (unknown) throw new AskError(`No metric "${unknown.metric}". Use one of: ${METRICS.map((metric) => metric.id).join(", ")}.`);
-      const category = wanted ? resolveCategory(wanted) : null, tools: Tool[] = category ? await getVendors("all", category.id) : await resolveTools(asked!), prices = await pricesFor(tools);
+      const category = wanted ? resolveCategory(wanted) : null, tools: Tool[] = category ? (await getCatalog()).filter((tool) => inCategory(tool, category.id)) : await resolveTools(asked!), prices = await pricesFor(tools);
       const need = Object.fromEntries(usage.map((item) => [item.metric, item.amount]));
       const priced = tools.map((tool) => { const offer = prices.get(tool.id)?.offer; return { tool, offer, result: offer ? estimate(offer, need, { billing, free: include_free_plans, item: model?.toLowerCase() }) : null }; });
       const found = priced.flatMap(({ tool, offer, result }) => (result?.best ? [{ tool, offer: offer!, best: result.best, dollars: result.best.cost * (toDollars(offer!.currency) ?? 1) }] : [])).sort((a, b) => a.dollars - b.dollars);

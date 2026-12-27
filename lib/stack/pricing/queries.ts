@@ -29,10 +29,11 @@ export async function getPricing(vendorIds: number[]): Promise<VendorPricing[]> 
   }));
 }
 
-/** How many tools of each category publish a price, and how many were looked at. */
+/** How many tools of each category publish a price, and how many were looked at. A tool counts in every category it belongs to: a price is worth comparing wherever it competes. */
 export async function getPricingCounts() {
-  const rows = await query<{ category: string; published: number; looked: number }>(`SELECT v.stack_category AS category, COUNT(*) FILTER (WHERE p.status = 'public')::int AS published, COUNT(*)::int AS looked
-    FROM stack_pricing p JOIN vendors v ON v.id = p.vendor_id WHERE v.stack_category IS NOT NULL AND v.stack_merged_into IS NULL GROUP BY 1`);
+  const rows = await query<{ category: string; published: number; looked: number }>(`SELECT c.category, COUNT(*) FILTER (WHERE p.status = 'public')::int AS published, COUNT(*)::int AS looked
+    FROM stack_pricing p JOIN vendors v ON v.id = p.vendor_id CROSS JOIN LATERAL (SELECT v.stack_category AS category UNION SELECT unnest(v.stack_also)) c
+    WHERE v.stack_category IS NOT NULL AND v.stack_merged_into IS NULL GROUP BY 1`);
   const known = new Set<string>(STACK_CATEGORIES.map((category) => category.id));
   return rows.filter((row) => known.has(row.category));
 }

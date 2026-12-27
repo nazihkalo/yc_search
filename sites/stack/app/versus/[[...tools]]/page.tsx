@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { cache, Fragment } from "react";
 
+import { alternativesTo, sharedCategory } from "../../../../../lib/stack/also";
 import { monthLabel } from "../../../../../lib/stack/freshness";
 import { pickPairs } from "../../../../../lib/stack/pairing";
 import { categoryById, getPairing } from "../../../../../lib/stack/queries";
@@ -49,7 +50,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (tools.length < 2) return { title: "Compare tools", description: "Put up to four tools side by side: which companies use each, how young they are, and what they run beside it.", alternates: { canonical: "/versus" }, robots: tools.length ? { index: false } : undefined };
   const names = tools.map((tool) => tool.name), catalog = await getCatalog();
   // Two well-documented tools for the same job are worth finding in a search engine; any other mix is for the person who made it.
-  const worthy = tools.length === 2 && tools[0].category !== null && tools[0].category === tools[1].category && tools.every((tool) => (catalog.find((item) => item.id === tool.id)?.companies ?? 0) >= VERSUS_MIN_COMPANIES);
+  const worthy = tools.length === 2 && sharedCategory(tools) !== null && tools.every((tool) => (catalog.find((item) => item.id === tool.id)?.companies ?? 0) >= VERSUS_MIN_COMPANIES);
   return { title: `${names.join(" vs ")}: which companies use each`, description: `Which companies use ${names.join(" and ")}, how young they are and what they do, with a public source for every one.`,
     alternates: { canonical: versusHref(inOrder(tools)) }, robots: worthy ? undefined : { index: false } };
 }
@@ -61,8 +62,8 @@ export default async function VersusPage({ params }: Props) {
   if (!tools) notFound();
   const ids = tools.map((tool) => tool.id);
   const [comparison, catalog, reach, base, pairings, switches, prices, { rivals: apart }, rates] = await Promise.all([ids.length ? getToolComparison(ids) : null, getCatalog(), getReach(ids), getPairingBase(), Promise.all(ids.map((id) => getPairing(id))), getSwitches(), tools.length > 1 ? getPricing(ids) : [], getToolMap(), getKeptRates()]);
-  const category = tools.length && tools.every((tool) => tool.category === tools[0].category) && tools[0].category ? categoryById(tools[0].category) : null;
-  const rivals = tools.length && tools[0].category ? catalog.filter((tool) => tool.category === tools[0].category && !ids.includes(tool.id)).slice(0, 5) : [];
+  const shared = sharedCategory(tools), category = shared ? categoryById(shared) : null;
+  const rivals = tools.length === 1 ? alternativesTo(tools[0], catalog, 6) : [];
   // The leaders of each job, closest race first. A runaway leader is no matchup.
   const matchups = tools.length ? [] : SLOTS.flatMap((slot): [Row, Row][] => { const [a, b] = catalog.filter((tool) => tool.category === slot.category); return a && b && b.companies / a.companies >= 0.1 ? [[a, b]] : []; }).sort((x, y) => y[1].companies / y[0].companies - x[1].companies / x[0].companies);
   const moves = switches.filter((change) => change.dropped.some((tool) => ids.includes(tool.id)) && change.added.some((tool) => ids.includes(tool.id)));

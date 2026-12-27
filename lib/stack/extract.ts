@@ -111,9 +111,11 @@ export function extractCustomers(html: string, pageUrl: string, casePrefix: stri
 }
 
 /** Headings over logo rows that show something other than customers. */
-const NOT_CUSTOMERS = /integrat|connect(?:s|ed)? (?:to|with)|works? with|plugs? into|compatib|investor|backed by|funded by|featured (?:in|on)|as seen|in the (?:news|press)|press|partner|award|certifi|complian|recogni[sz]ed|supported (?:models|platforms)|data sources/i;
+const NOT_CUSTOMERS = /integrat|connect(?:s|ed)? (?:to|with)|works? with|plugs? into|compatib|investor|backed by|funded by|featured (?:in|on)|as seen|in the (?:news|press)|press|partner|award|certifi|complian|recogni[sz]ed|supported (?:models|platforms)|data sources|(?:built|created|founded|made)\b[^.]{0,40}\bby\b[^.]{0,40}\bfrom/i;
 /** Products and protocols, never customers: one of these in a row means the row lists integrations or features. */
-const NOT_A_CUSTOMER = /^(?:saml|scim|openid|oidc|oauth|adfs|sso|mcp|cli|api|sdk|crm|ats|scheduling|analytics|gmail|outlook|google (?:sheets|calendar|drive|docs|ads|analytics|cloud|meet)|(?:microsoft )?(?:azure|teams|excel)|postgres(?:ql)?|mysql|sql server|mongodb atlas|bigquery|(?:amazon )?(?:redshift|s3)|apache .+|kubernetes|docker|terraform|python|javascript|typescript|react(?: app)?|node\.?js|claude(?: code)?|chatgpt|codex|gemini|facebook ads)$/i;
+const NOT_A_CUSTOMER = /^(?:saml|scim|openid|oidc|oauth|adfs|sso|mcp|cli|api|sdk|crm|ats|scheduling|analytics|gmail|outlook|google ?(?:sheets|calendar|drive|docs|ads|analytics|cloud|meet)|(?:microsoft )?(?:azure|teams|excel)|postgres(?:ql)?|mysql|sql server|mongodb atlas|bigquery|(?:amazon )?(?:redshift|s3)|apache[ -].+|power ?bi|superset|opentelemetry|dbt|kubernetes|docker|terraform|python|javascript|typescript|react(?: app)?|node\.?js|claude(?: code)?|chatgpt|codex|gemini|facebook ads)$/i;
+/** Apps that data and support tools read from. One can be a customer; a row made mostly of them lists what the tool connects to. */
+const CONNECTED_APP = /^(?:salesforce|hubspot|klaviyo|intercom|mailchimp|zendesk|pipedrive|shopify|stripe|slack|marketo|jira|notion|airtable|quickbooks|netsuite|github|snowflake|databricks)\b/i;
 const MIN_LOGO_ROW = 5;
 
 /**
@@ -151,6 +153,8 @@ export function extractHomepageLogos(html: string, pageUrl: string, providerName
     seen.add(row);
     const logos = logosIn(row);
     if (text(row).length > logos.length * 20 || logos.some((logo) => NOT_A_CUSTOMER.test(logo.name))) return;
+    const apps = logos.filter((logo) => CONNECTED_APP.test(logo.name)).length;
+    if ((apps >= 4 && apps * 2 >= logos.length) || NOT_CUSTOMERS.test(text(row))) return;
     const section = $(row).parents().toArray().find((parent) => text(parent).length > text(row).length + 3);
     const whole = section ? text(section) : "";
     // Only the words just before the row can be its heading; a long section is the rest of the page.

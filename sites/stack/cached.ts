@@ -18,7 +18,8 @@ const cached = <A extends unknown[], R>(key: string, load: (...args: A) => Promi
   unstable_cache(load, [`stack-${key}-v1`], { revalidate: CACHE_SECONDS });
 
 export const getCohorts = cached("cohorts", q.getCohorts);
-export const getVendors = cached("vendors", (cohort: string, category: string | null = null) => q.getVendors(cohort, category));
+// Renamed when the rows gained their other categories, so no entry without them is read back.
+export const getVendors = cached("vendors-2", (cohort: string, category: string | null = null) => q.getVendors(cohort, category));
 export const getMostDocumented = cached("deepest-stacks", q.getMostDocumented);
 // Dates are taken inside the loaders: an argument would become part of the cache key.
 export const getGenerations = cached("generations", () => q.getGenerations());

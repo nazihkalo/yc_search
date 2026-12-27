@@ -25,7 +25,8 @@ export const V_SLUG = `${slugOf("vendor", "v")} AS slug`;
 export const V_NAME = "COALESCE(v.stack_name, v.canonical_name)";
 
 export type Cohort = { id: string; label: string; companies: number; kind: "list" | "sector" | "tool" };
-export type VendorRow = { id: number; name: string; slug: string | null; domain: string | null; category: StackCategory; companies: number };
+/** `category` is the main one, which rankings count a vendor under; `also` holds any others it belongs to. */
+export type VendorRow = { id: number; name: string; slug: string | null; domain: string | null; category: StackCategory; also: StackCategory[]; companies: number };
 export type CompanyRef = { id: number; name: string; slug: string | null; website: string | null };
 export type Evidence = { kind: EvidenceKind; url: string | null; text: string | null; confidence: number; seenAt: string };
 export { EVIDENCE_LABEL, type EvidenceKind } from "./evidence-kinds";
@@ -68,10 +69,10 @@ export async function getCohorts(): Promise<Cohort[]> {
   return [...lists, ...sectors].map((cohort) => ({ ...cohort, companies: counts.get(cohort.id) ?? 0 })).filter((cohort) => cohort.companies > 0);
 }
 
-/** Vendors ranked by distinct companies with public evidence. */
+/** Vendors ranked by distinct companies with public evidence. A category holds the vendors whose main one it is. */
 export async function getVendors(cohort: string, category: string | null = null) {
-  const rows = await query<{ id: string; name: string; slug: string | null; domain: string | null; category: StackCategory; companies: number }>(`
-    SELECT v.id, ${V_NAME} AS name, ${V_SLUG}, v.domain, v.stack_category AS category, COUNT(DISTINCT e.company_id)::int AS companies
+  const rows = await query<{ id: string; name: string; slug: string | null; domain: string | null; category: StackCategory; also: StackCategory[]; companies: number }>(`
+    SELECT v.id, ${V_NAME} AS name, ${V_SLUG}, v.domain, v.stack_category AS category, v.stack_also AS also, COUNT(DISTINCT e.company_id)::int AS companies
     FROM stack_edges e JOIN vendors v ON v.id = e.vendor_id JOIN companies c ON c.id = e.company_id
     WHERE v.stack_category IS NOT NULL AND (@category::text IS NULL OR v.stack_category = @category) AND ${COHORT_FILTER}
     GROUP BY v.id ORDER BY companies DESC, ${V_NAME}`, { cohort, category });
@@ -109,8 +110,8 @@ export async function getVendorCompanyRows(vendorId: number) {
 export async function getVendor(requested: number) {
   // A merged spelling answers as the vendor it was folded into.
   const id = Number((await queryOne<{ id: string }>("SELECT COALESCE(stack_merged_into, id) AS id FROM vendors WHERE id = @requested", { requested }))?.id ?? requested);
-  const vendor = await queryOne<{ id: string; name: string; slug: string | null; domain: string | null; category: StackCategory | null; checked_at: Date | null }>(`
-    SELECT v.id, ${V_NAME} AS name, ${V_SLUG}, v.domain, v.stack_category AS category, r.checked_at
+  const vendor = await queryOne<{ id: string; name: string; slug: string | null; domain: string | null; category: StackCategory | null; also: StackCategory[]; checked_at: Date | null }>(`
+    SELECT v.id, ${V_NAME} AS name, ${V_SLUG}, v.domain, v.stack_category AS category, v.stack_also AS also, r.checked_at
     FROM vendors v LEFT JOIN stack_provider_runs r ON r.vendor_id = v.id WHERE v.id = @id`, { id });
   if (!vendor) return null;
   const [companies, paired, unlinked, asCompany, makers] = await Promise.all([
@@ -143,8 +144,8 @@ export function groupEvidence<T extends { id: number; kind: EvidenceKind; confid
 }
 
 export async function getStack(companyId: number) {
-  const rows = await query<{ id: number; name: string; slug: string | null; domain: string | null; category: StackCategory | null; kind: EvidenceKind; confidence: string; evidence_url: string | null; evidence_text: string | null; last_seen_at: Date }>(`
-    SELECT v.id::int AS id, ${V_NAME} AS name, ${V_SLUG}, v.domain, v.stack_category AS category, e.kind, e.confidence, e.evidence_url, e.evidence_text, e.last_seen_at
+  const rows = await query<{ id: number; name: string; slug: string | null; domain: string | null; category: StackCategory | null; also: StackCategory[]; kind: EvidenceKind; confidence: string; evidence_url: string | null; evidence_text: string | null; last_seen_at: Date }>(`
+    SELECT v.id::int AS id, ${V_NAME} AS name, ${V_SLUG}, v.domain, v.stack_category AS category, v.stack_also AS also, e.kind, e.confidence, e.evidence_url, e.evidence_text, e.last_seen_at
     FROM stack_edges e JOIN vendors v ON v.id = e.vendor_id WHERE e.company_id = @companyId ORDER BY ${V_NAME}, e.confidence DESC`, { companyId });
   return groupEvidence(rows);
 }

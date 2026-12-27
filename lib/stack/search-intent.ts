@@ -1,7 +1,7 @@
 // Reads a search as a question: "clerk vs auth0", "alternatives to datadog", "companies using stripe and clerk but not auth0",
 // "stripe.com". Also matches loosely typed tool names. Kept free of the database so it can be tested.
 
-export type CatalogTool = { id: number; name: string; slug: string | null; domain: string | null; category: string; companies: number };
+export type CatalogTool = { id: number; name: string; slug: string | null; domain: string | null; category: string; /** Categories it belongs to besides its main one. */ also?: string[]; companies: number };
 
 export type Intent =
   | { kind: "versus"; names: string[] }
