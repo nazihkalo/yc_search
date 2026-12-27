@@ -14,13 +14,15 @@ import { SITE_URL } from "../../../brand";
 import { measuresFor, sharedUnit, startingNeed } from "../../../../../lib/stack/pricing/compare";
 import { headline, sharedMetrics } from "../../../../../lib/stack/pricing/estimate";
 import { metricById } from "../../../../../lib/stack/pricing/metrics";
-import { getCatalog, getPairingBase, getPricing, getReach, getSwitches, getToolComparison } from "../../../cached";
+import { getCatalog, getKeptRates, getPairingBase, getPricing, getReach, getSwitches, getToolComparison, getToolMap } from "../../../cached";
 import { CompareTabs } from "../../../components/compare-tabs";
 import { JsonLd, breadcrumbData } from "../../../components/json-ld";
 import { Logo } from "../../../components/logo";
 import { Matchup, Split } from "../../../components/matchup";
+import { keptShare } from "../../../components/kept";
 import { PriceBoard } from "../../../components/price-board";
 import { boardTool, StartsAt, UnitPrices } from "../../../components/pricing";
+import { RivalList } from "../../../components/rivals";
 import { SwitchList } from "../../../components/switch-list";
 import { VersusPicker } from "../../../components/versus-picker";
 import { companyHref, findHref, idFromToken, inOrder, plural, vendorHref, vendorToken, versusHref } from "../../../links";
@@ -58,12 +60,14 @@ export default async function VersusPage({ params }: Props) {
   const tools = await load(await pathOf(params));
   if (!tools) notFound();
   const ids = tools.map((tool) => tool.id);
-  const [comparison, catalog, reach, base, pairings, switches, prices] = await Promise.all([ids.length ? getToolComparison(ids) : null, getCatalog(), getReach(ids), getPairingBase(), Promise.all(ids.map((id) => getPairing(id))), getSwitches(), tools.length > 1 ? getPricing(ids) : []]);
+  const [comparison, catalog, reach, base, pairings, switches, prices, { rivals: apart }, rates] = await Promise.all([ids.length ? getToolComparison(ids) : null, getCatalog(), getReach(ids), getPairingBase(), Promise.all(ids.map((id) => getPairing(id))), getSwitches(), tools.length > 1 ? getPricing(ids) : [], getToolMap(), getKeptRates()]);
   const category = tools.length && tools.every((tool) => tool.category === tools[0].category) && tools[0].category ? categoryById(tools[0].category) : null;
   const rivals = tools.length && tools[0].category ? catalog.filter((tool) => tool.category === tools[0].category && !ids.includes(tool.id)).slice(0, 5) : [];
   // The leaders of each job, closest race first. A runaway leader is no matchup.
   const matchups = tools.length ? [] : SLOTS.flatMap((slot): [Row, Row][] => { const [a, b] = catalog.filter((tool) => tool.category === slot.category); return a && b && b.companies / a.companies >= 0.1 ? [[a, b]] : []; }).sort((x, y) => y[1].companies / y[0].companies - x[1].companies / x[0].companies);
   const moves = switches.filter((change) => change.dropped.some((tool) => ids.includes(tool.id)) && change.added.some((tool) => ids.includes(tool.id)));
+  const kept = new Map(rates.tools.map((tool) => [tool.id, tool]));
+  const eitherOr = apart.filter((pair) => pair.tools.every((tool) => ids.includes(tool.id)));
   const name = (id: number) => tools.find((tool) => tool.id === id)!;
   const profiles = comparison?.profiles ?? [];
   const said = comparison ? verdicts(comparison, new Map(tools.map((tool) => [tool.id, tool.name]))) : [];
@@ -89,6 +93,13 @@ export default async function VersusPage({ params }: Props) {
       )}
       {tools.length === 1 && rivals.length ? <div className="matchups">{rivals.map((tool) => <Matchup key={tool.id} tools={[{ ...tools[0], companies: catalog.find((item) => item.id === tools[0].id)?.companies ?? 0 }, tool]} label={slotFor(tools[0].category) ? undefined : category?.label} />)}</div> : null}
       {matchups.length ? <div className="matchups">{matchups.map((pair) => <Matchup key={pair[0].id} tools={pair} />)}</div> : null}
+      {!tools.length && apart.length ? (
+        <section className="block after" id="either-or">
+          <h2>Either, or</h2>
+          <p className="lede">Rivals that rarely share a stack: companies pick one. <Link href="/method#rivals">How this is worked out</Link></p>
+          <RivalList rows={apart} />
+        </section>
+      ) : null}
       {tools.length < MAX ? (
         <div className="add-tool">
           {tools.length > 1 && rivals.length ? <><span>Add</span>{rivals.map((tool) => <Link key={tool.id} href={versusHref([...tools, tool])}><Logo domain={tool.domain} tool={tool.name} size={20} />{tool.name}</Link>)}</> : null}
@@ -113,6 +124,7 @@ export default async function VersusPage({ params }: Props) {
               {row("Evidence", (profile) => profile.companies ? <><strong>{percent(profile.strength.strong + profile.strength.good, profile.companies)}</strong> strong or good<small>{profile.latest ? `Newest source seen ${monthLabel(profile.latest)}` : null}</small></> : null, "the rest is a vendor’s customer page")}
               {row(`Founded ${comparison.youngFrom} or later`, (profile) => profile.dated >= 10 ? <><strong>{percent(profile.young, profile.dated)}</strong><small>{profile.young.toLocaleString("en-US")} of {profile.dated.toLocaleString("en-US")} with a known year</small></> : null)}
               {row(`Founded before ${comparison.oldUntil + 1}`, (profile) => profile.dated >= 10 ? <><strong>{percent(profile.old, profile.dated)}</strong><small>{profile.old.toLocaleString("en-US")} of {profile.dated.toLocaleString("en-US")} with a known year</small></> : null)}
+              {ids.some((id) => kept.has(id)) ? row("Still listed two years on", (profile) => { const rate = kept.get(profile.id); return rate ? <><strong>{keptShare(rate)}</strong><small>{rate.kept} of {rate.listed} companies</small></> : null; }, "of companies whose old vendor lists named it") : null}
               {row("Most common sectors", (profile) => profile.sectors.length ? <ul>{profile.sectors.slice(0, 4).map((sector) => <li key={sector.id}><Link href={findHref([name(profile.id)], [], new URLSearchParams({ sector: sector.id }))}>{sector.label}</Link> <span className="count">{percent(sector.companies, profile.companies)}</span></li>)}</ul> : null, "a company can be in several")}
               {row("Stands out beside it", (_, index) => { const pairs = pickPairs(pairings[index].paired, pairings[index].customers, base, 5); return pairs ? <ul>{pairs.rows.map((tool) => <li key={tool.id}><Link href={vendorHref(tool)}>{tool.name}</Link> <span className="count">{percent(tool.share, 1)}</span></li>)}</ul> : null; }, "tools its customers use more than most do")}
               {row(tools.length > 1 ? "Uses only this one" : "Companies", (profile) => profile.examples.length ? <>{links(profile.examples)}. <Link className="soft" href={findHref([name(profile.id)], tools.filter((tool) => tool.id !== profile.id))}>See all</Link></> : null, tools.length > 1 ? "of the tools compared, as far as is known" : undefined)}
@@ -131,6 +143,7 @@ export default async function VersusPage({ params }: Props) {
       {comparison?.pairs.length ? (
         <section className="block">
           <h2>Companies using both</h2>
+          {eitherOr.map((pair) => <p key={pair.tools.map((tool) => tool.id).join(" ")} className="lede">Most companies pick one: only {pair.both} list both {pair.tools[0].name} and {pair.tools[1].name} themselves, where about {Math.round(pair.expected)} would be expected. <Link href="/method#rivals">How this is worked out</Link></p>)}
           <ul className="both">{comparison.pairs.map((pair) => (
             <li key={`${pair.a} ${pair.b}`}><h3><Link href={findHref([name(pair.a), name(pair.b)])}>{name(pair.a).name} and {name(pair.b).name}</Link> <span className="count">{plural(pair.companies, "company", "companies")}</span></h3><p>{links(pair.examples)}{pair.companies > pair.examples.length ? " and more" : ""}</p></li>
           ))}</ul>

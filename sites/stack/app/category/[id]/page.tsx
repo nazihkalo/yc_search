@@ -3,11 +3,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { categoryById, validCohort } from "../../../../../lib/stack/queries";
-import { getCategoryCounts, getCohorts, getFoundingYears, getPricingCounts, getVendorExamples, getVendors } from "../../../cached";
+import { getCategoryCounts, getCohorts, getFoundingYears, getPricingCounts, getToolMap, getVendorExamples, getVendors } from "../../../cached";
 import { Cohorts } from "../../../components/cohorts";
 import { JsonLd, breadcrumbData, itemListData } from "../../../components/json-ld";
 import { FoundingChart } from "../../../components/founding-chart";
 import { Logo } from "../../../components/logo";
+import { ToolMapSection } from "../../../components/tool-map-section";
 import { Rail } from "../../../components/rail";
 import { SITE_URL } from "../../../brand";
 import { PRICING_MIN_TOOLS } from "../../../sitemap";
@@ -26,7 +27,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   const category = categoryById((await params).id);
   if (!category) notFound();
   const cohort = validCohort((await searchParams).cohort);
-  const [cohorts, vendors, examples, counts, priced] = await Promise.all([getCohorts(), getVendors(cohort, category.id), getVendorExamples(cohort, category.id, 8), getCategoryCounts(), getPricingCounts()]);
+  const [cohorts, vendors, examples, counts, priced, map] = await Promise.all([getCohorts(), getVendors(cohort, category.id), getVendorExamples(cohort, category.id, 8), getCategoryCounts(), getPricingCounts(), getToolMap()]);
   // Colored in ranking order, so each vendor's color matches its place in the list above it.
   const founding = vendors.length ? await getFoundingYears(cohort, category.id, vendors) : null;
   const byId = new Map(vendors.map((vendor) => [vendor.id, vendor]));
@@ -65,6 +66,8 @@ export default async function CategoryPage({ params, searchParams }: Props) {
           ) : null}
         </>
       ) : <p className="empty">No public evidence in this category for this group yet. <Link href={withCohort(`/category/${category.id}`, "all")}>Show all companies</Link></p>}
+      {/* The map describes every company, so a narrowed list goes without it. */}
+      {cohort === "all" ? <ToolMapSection map={map} category={category} /> : null}
       {founding ? <FoundingChart chart={founding} hrefs={foundingHrefs} category={category.label} /> : null}
       </div>
       </div>

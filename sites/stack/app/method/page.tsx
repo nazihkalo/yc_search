@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 
 import { STALE_MONTHS, STRENGTH_LABEL, STRENGTH_NOTE } from "../../../../lib/stack/freshness";
 import { EVIDENCE_LABEL } from "../../../../lib/stack/queries";
+import { KEPT_MIN_LISTED } from "../../../../lib/stack/kept";
+import { MAP_MIN_DATED, RIVAL_MAX_RATIO, RIVAL_MIN_EXPECTED, RIVAL_MIN_STACK } from "../../../../lib/stack/tool-map";
 import { MAX_LOSS } from "../../../../lib/stack/switches";
 import { RATES_DATE } from "../../../../lib/stack/pricing/currency";
 import { getCoverage } from "../../cached";
@@ -39,6 +41,12 @@ export default async function MethodPage() {
       <p>Subprocessor pages change as companies add and drop vendors. Archived copies of those pages since 2020 come from the Internet Archive’s Wayback Machine, one per quarter at most, and are read with the same extractor as today’s pages. Where two copies list the same vendors, the copies between them are assumed to as well, so a vendor added and dropped again in between can be missed. A copy with fewer than three vendors, or a long table that yields few, is treated as unreadable and not counted. Only companies that publish a subprocessor list are included, which leans toward larger and more regulated companies.</p>
       <h2>How list changes are found</h2>
       <p>A change is shown when one archived copy of a company’s vendor list names a tool, the next does not, and that next copy adds another tool of the same category. The dropped tool must stay off every later copy and have no evidence today; the added one must appear again later. Changes are skipped when the list lost more than {MAX_LOSS * 100}% of its vendors at once, when the copies are more than two years apart, or when the two names look like one vendor. A company may use a tool without listing it, so a dropped name is not proof that it stopped.</p>
+      <h2 id="kept">How “still listed two years on” is worked out</h2>
+      <p>Each company’s newest archived vendor list, if less than a year old, is set against its copy from about two years earlier (one and a half to three years). A tool on the old copy counts as kept if any of the company’s newest lists names it, or if there is other evidence of it today. Lists that lost more than {MAX_LOSS * 100}% of their vendors are skipped, and a tool needs {KEPT_MIN_LISTED} companies before its share is shown.</p>
+      <h2 id="map">How the map of tools is drawn</h2>
+      <p>The map counts only tools that companies name themselves. Vendors publish their largest and oldest customers, which would make a tool look older than its users are. A tool needs {MAP_MIN_DATED} companies with a known founding year to be placed. Company counts are on a scale where each step multiplies, so small tools stay readable beside large ones.</p>
+      <h2 id="rivals">How “either, or” rivals are found</h2>
+      <p>Among companies that name at least {RIVAL_MIN_STACK} tools, two tools for the same job are rivals when they appear together at most {RIVAL_MAX_RATIO * 100}% as often as they would if one choice had nothing to do with the other. The expected number is worked out among companies of similar age with lists of similar length, because young companies share many tools simply by being young. Pairs expected together fewer than {RIVAL_MIN_EXPECTED} times are left out.</p>
       <h2>Where company details come from</h2>
       <p>Descriptions, locations, founding years and links come from Y Combinator, the lists below, Wikidata and each company’s own homepage. “Around” marks a founding year estimated from the age of the company’s domain. A tool page shows them only when the tool shares its website and its name with a company in the index. Details nobody published are left out.</p>
       <h2 id="pricing">How prices are compared</h2>
