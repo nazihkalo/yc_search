@@ -9,6 +9,9 @@ import { companyHref, findHref, hostOf } from "../links";
 import { EvidenceLinks } from "./evidence";
 import { Logo } from "./logo";
 
+/** Rows on screen before the rest of the first page unfolds, so what follows the list stays in reach. */
+const FOLD = 15;
+
 async function fetchPage(vendorId: number, query: CompanyQuery, offset: number, signal?: AbortSignal): Promise<CompanyRowsPage> {
   const params = new URLSearchParams();
   if (query.text) params.set("q", query.text);
@@ -33,6 +36,7 @@ export function CompanyFilter({ vendor, initial, total, tags, start }: { vendor:
   const [failed, setFailed] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [unfolded, setUnfolded] = useState(false);
 
   const complete = initial.length >= total;
   const term = text.trim().toLowerCase();
@@ -99,6 +103,7 @@ export function CompanyFilter({ vendor, initial, total, tags, start }: { vendor:
   const top = tags.filter((tag) => tag.kind === "sector").slice(0, 6);
   const labels = new Map(tags.map((tag) => [tag.id, tag.label]));
   const left = view.total - view.rows.length;
+  const folded = !unfolded && !filtered && view.rows.length > FOLD + 3;
 
   return (
     <>
@@ -122,8 +127,8 @@ export function CompanyFilter({ vendor, initial, total, tags, start }: { vendor:
         <table className="ledger" aria-busy={waiting && !error}>
           <thead><tr><th scope="col">Company</th><th scope="col">What it does</th><th scope="col">Evidence</th></tr></thead>
           <tbody>
-            {view.rows.map((company) => (
-              <tr key={company.id}>
+            {view.rows.map((company, index) => (
+              <tr key={company.id} hidden={folded && index >= FOLD}>
                 <th scope="row"><Link href={companyHref(company)}><Logo domain={hostOf(company.website)} />{company.name}</Link></th>
                 <td>{company.one_liner}
                   <span className="tags">{company.tags.filter((tag) => tag.startsWith("sector:")).slice(0, 3).map((tag) => <span key={tag}>{labels.get(tag)}</span>)}</span></td>
@@ -133,7 +138,7 @@ export function CompanyFilter({ vendor, initial, total, tags, start }: { vendor:
           </tbody>
         </table>
       ) : waiting ? null : <p className="empty">No company using {noun} matches these filters.</p>}
-      {left > 0 && !waiting ? <button type="button" className="button more-rows" disabled={loadingMore} onClick={showMore}>{loadingMore ? "Loading…" : `Show ${Math.min(COMPANY_PAGE, left)} more of ${left.toLocaleString("en-US")}`}</button> : null}
+      {folded ? <button type="button" className="button more-rows" onClick={() => setUnfolded(true)}>{left ? `Show ${view.rows.length - FOLD} more of ${(view.total - FOLD).toLocaleString("en-US")}` : `Show all ${view.total}`}</button> : left > 0 && !waiting ? <button type="button" className="button more-rows" disabled={loadingMore} onClick={showMore}>{loadingMore ? "Loading…" : `Show ${Math.min(COMPANY_PAGE, left)} more of ${left.toLocaleString("en-US")}`}</button> : null}
     </>
   );
 }

@@ -48,8 +48,8 @@ export default async function CategoryPricingPage({ params, searchParams }: Prop
             <thead><tr><th scope="col">Tool</th><th scope="col">Starts at</th><th scope="col">Free plan</th><th scope="col">Charges by</th>{units.map((id) => <th scope="col" key={id}>{metricById(id)!.label}<small>{sharedUnit(offers, id).unit}</small></th>)}</tr></thead>
             <tbody>{published.map((tool) => { const { offer } = prices.get(tool.id)!, head = headline(offer); return (
               <tr key={tool.id}><th scope="row"><Link href={`${vendorHref(tool)}#pricing`}><Logo domain={tool.domain} tool={tool.name} size={24} />{tool.name}</Link></th>
-                <td><StartsAt offer={offer} category={category.id} /></td><td>{head.free ? "Yes" : <span className="unknown">None published</span>}</td><td>{head.models.join(", ")}</td>
-                {units.map((id) => <td key={id}><UnitPrices offer={offer} metric={id} limit={2} divide={sharedUnit(offers, id).divide} /></td>)}</tr>); })}</tbody>
+                <td data-label="Starts at"><span><StartsAt offer={offer} category={category.id} /></span></td><td data-label="Free plan">{head.free ? "Yes" : <span className="unknown">None published</span>}</td><td data-label="Charges by">{head.models.join(", ")}</td>
+                {units.map((id) => <td key={id} data-label={metricById(id)!.label}><UnitPrices offer={offer} metric={id} limit={2} divide={sharedUnit(offers, id).divide} /></td>)}</tr>); })}</tbody>
           </table></div>
         </section>
       ) : null}

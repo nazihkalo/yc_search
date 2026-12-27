@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { defaultNamed, foldSeries, type FoundingChart as Chart } from "../../../lib/stack/founding-years";
 
-// Chart geometry in viewBox units; the SVG scales to its container.
+// Chart geometry in pixels. The width follows the container, so text stays at its CSS size on narrow screens.
 const THIN = 5; // fewer companies than this and a bar is drawn faded
-const W = 720, H = 300, LEFT = 40, RIGHT = 8, TOP = 22, BOTTOM = 28;
-const PLOT_W = W - LEFT - RIGHT, PLOT_H = H - TOP - BOTTOM;
+const H = 300, LEFT = 40, RIGHT = 8, TOP = 22, BOTTOM = 28;
+const PLOT_H = H - TOP - BOTTOM;
+/** "2010–12" and "2021" shorten to their first year where columns are narrow; the tooltip and table keep the full label. */
+const shortLabel = (label: string) => label.replace(/^(≤?)\d{2}(\d{2}).*$/, "$1’$2");
 const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : 0);
 
 /**
@@ -23,8 +25,18 @@ export function FoundingChart({ chart: full, hrefs, category }: { chart: Chart; 
   const [named, setNamed] = useState(() => defaultNamed(full));
   const chart = foldSeries(full, named);
   const sliderId = useId();
+  const plot = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(720);
+  useEffect(() => {
+    const el = plot.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => setW(Math.max(280, Math.round(entry.contentRect.width))));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const PLOT_W = W - LEFT - RIGHT;
   const step = PLOT_W / chart.groups.length;
-  const barW = Math.min(28, step * 0.62);
+  const barW = Math.min(40, step * 0.62);
   const slot = (index: number) => (chart.series[index].id === null ? "other" : String(index + 1));
   const shown = active === null ? null : chart.groups[active];
 
@@ -50,7 +62,7 @@ export function FoundingChart({ chart: full, hrefs, category }: { chart: Chart; 
           <output>{Math.min(named, most)} of {most}</output>
         </label>
       ) : null}
-      <div className="founding-plot" onPointerLeave={() => setActive(null)}>
+      <div className="founding-plot" ref={plot} onPointerLeave={() => setActive(null)}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" data-focus={focus === null ? undefined : ""} aria-labelledby="founding-title" aria-describedby="founding-note">
           {[0, 25, 50, 75, 100].map((tick) => {
             const y = TOP + PLOT_H * (1 - tick / 100);
@@ -73,7 +85,7 @@ export function FoundingChart({ chart: full, hrefs, category }: { chart: Chart; 
                     : <rect key={index} data-slot={slot(index)} className={focus === index ? "on" : undefined} x={x} y={y + gap} width={barW} height={Math.max(0, h - gap)} />;
                 })}
                 {group.links ? <text className="n" x={x + barW / 2} y={TOP - 8} textAnchor="middle">{group.companies}</text> : null}
-                <text className="label" x={x + barW / 2} y={H - 8} textAnchor="middle">{group.label}</text>
+                <text className="label" x={x + barW / 2} y={H - 8} textAnchor="middle">{step >= 50 ? group.label : shortLabel(group.label)}</text>
                 <rect className="hit" x={LEFT + step * g} y={0} width={step} height={H} onPointerEnter={() => setActive(g)} onPointerDown={() => setActive(g)} />
               </g>
             );
