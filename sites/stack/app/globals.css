@@ -248,7 +248,7 @@ kbd { font: inherit; font-size: 12px; padding: 1px 6px; border: 1px solid var(--
 
 /* Pages that answer a question: compare tools, shortlist, find companies, my stack, list changes. */
 .top nav a { white-space: nowrap; }
-@media (max-width: 1080px) { .top { flex-wrap: wrap; } .top nav { order: 4; flex: 1 0 100%; margin-left: 0; overflow-x: auto; scrollbar-width: none; } .top .theme-toggle { margin-left: auto; } }
+@media (max-width: 1240px) { .top { flex-wrap: wrap; } .top nav { order: 4; flex: 1 0 100%; margin-left: 0; overflow-x: auto; scrollbar-width: none; } .top .theme-toggle { margin-left: auto; } }
 .tabs { display: flex; gap: 6px; margin-top: 16px; } .tabs a, a.chip, nav.quick a { padding: 5px 12px; border-radius: 3px; background: var(--wash); text-decoration: none; } .tabs a[aria-current], nav.quick a[aria-current] { background: var(--ink); color: var(--paper); }
 nav.quick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; } nav.quick span { color: var(--soft); } nav.quick a[aria-current] span { color: inherit; opacity: .75; }
 .strength { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; } .strength > span { display: inline-flex; gap: 2px; } .strength i { width: 5px; height: 11px; border-radius: 1px; background: var(--rule); }
@@ -357,3 +357,11 @@ nav.quick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; } nav
 .calls { margin-top: 24px; border-top: 1px solid var(--ink); } .calls details { border-bottom: 1px solid var(--rule); } .calls summary { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 12px 0; cursor: pointer; } .calls summary code { flex: 0 0 170px; font-weight: 600; } .calls summary span { color: var(--soft); } .calls details > p { max-width: 76ch; padding-bottom: 14px; }
 .calls dl { margin: 0 0 14px; } .calls dl > div { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 2px 16px; padding: 6px 0; } .calls dt small { margin-left: 8px; color: var(--soft); font-size: 13px; } .calls dd { margin: 0; max-width: 76ch; color: var(--soft); }
 @media (max-width: 560px) { .connect .pick small { display: none; } .calls dl > div { grid-template-columns: minmax(0, 1fr); } .connect-steps { padding: 16px; } }
+
+/* The agent guide's button in the top bar. */
+.mcp-link { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px 0 6px; border: 1px solid var(--rule); border-radius: 18px; font-weight: 650; text-decoration: none; } .mcp-link:is(:hover, [aria-current]) { border-color: var(--ink); }
+.mcp-link > span { display: inline-flex; } .mcp-link .agent-tile { width: 24px; height: 24px; border-radius: 50%; } .mcp-link .agent-tile + .agent-tile { margin-left: -4px; }
+@media (max-width: 1240px) { .top .mcp-link { margin-left: auto; } .top .theme-toggle { margin-left: 0; } }
+@media (max-width: 560px) { .top { column-gap: 8px; } .mcp-link { gap: 6px; padding: 0 9px 0 5px; } .mcp-link .agent-tile:nth-child(n + 3) { display: none; } }
+@media (max-width: 385px) { .mcp-link > span { display: none; } .mcp-link { padding: 0 11px; } }
+@media (max-width: 345px) { .top { column-gap: 6px; } .wordmark { gap: 7px; font-size: 16px; } .mcp-link { padding: 0 9px; } }
