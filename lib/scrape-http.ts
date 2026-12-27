@@ -1,5 +1,5 @@
 import { readBoundedHtml } from "./vendor-discovery";
-import { withScrapeDomain, noteScrapeRateLimit, ScrapeRateLimitError } from "./scrape-policy";
+import { withScrapeDomain, noteScrapeRateLimit, BotCheckError, ScrapeRateLimitError } from "./scrape-policy";
 
 export async function fetchScrapeHtml(url: string, options: {
   signal?: AbortSignal; timeoutMs?: number; maxBytes?: number; headers?: Record<string, string>; redirect?: RequestRedirect; acceptTypes?: RegExp;
@@ -14,6 +14,7 @@ export async function fetchScrapeHtml(url: string, options: {
     if (response.status === 429 || response.status === 503 && response.headers.has("retry-after")) {
       const delay = noteScrapeRateLimit(url, response.headers.get("retry-after"));
       await response.body?.cancel();
+      if (/challenge/i.test(response.headers.get("x-vercel-mitigated") ?? response.headers.get("cf-mitigated") ?? "")) throw new BotCheckError(delay, response.status);
       throw new ScrapeRateLimitError(delay, response.status);
     }
     const contentType = response.headers.get("content-type") ?? "";

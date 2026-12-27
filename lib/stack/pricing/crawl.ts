@@ -1,7 +1,7 @@
 import { getDomain } from "tldts";
 
 import { fetchBrowserDocument } from "../../scrape-browser";
-import { ScrapeRateLimitError } from "../../scrape-policy";
+import { BotCheckError, ScrapeRateLimitError } from "../../scrape-policy";
 import { fetchPage } from "../crawl";
 import { hasMoney, isFuller, looksLikePricing, MONEY, pageLines, plainLines, pricingLinks, talksPrice } from "./page";
 
@@ -26,6 +26,7 @@ export const PRICING_PAGES: Record<string, string[]> = {
   "firebase.com": ["https://firebase.google.com/pricing"],
   "teams.microsoft.com": ["https://www.microsoft.com/en-us/microsoft-teams/compare-microsoft-teams-business-options"],
   "tavily.com": ["https://www.tavily.com/pricing", "https://docs.tavily.com/documentation/api-credits"],
+  "voyageai.com": ["https://docs.voyageai.com/docs/pricing"],
   "elevenlabs.io": ["https://elevenlabs.io/pricing", "https://elevenlabs.io/pricing/api"],
 };
 /** Prices sit in a slider on the page, and the vendor's plain-text copy is known to list them all. */
@@ -37,8 +38,15 @@ const HEADERS = { "Accept-Language": "en-US,en;q=0.9" };
 
 export type PricingPage = { url: string; lines: string[]; rendered: boolean };
 export type Found = { pages: PricingPage[]; blocked: boolean };
-type Opened = PricingPage & { html: string };
+type Opened = PricingPage & { html: string; /** The site began asking for a bot check once this page was read. */ checked?: boolean };
 
+/** An address that will never answer, such as a www nobody set up. Says nothing about the rest of the site. */
+const deadEnd = (error: unknown) => /ENOTFOUND|redirect count exceeded|ERR_TLS_CERT_ALTNAME_INVALID/.test(String(error));
+/** "fetch failed" with its reason, which fetch keeps in the cause. */
+function explained(error: unknown) {
+  const cause = error instanceof Error ? error.cause as { code?: string; message?: string } | undefined : undefined;
+  return cause?.code || cause?.message ? new Error(`${(error as Error).message}: ${cause.code ?? cause.message}`, { cause }) : error;
+}
 const refused = (error: unknown) => /HTTP (401|403|451)|robots\.txt/.test(String(error));
 
 /** The vendor's own plain-text copy of the page, or null. A slider on the page is a table there. */
@@ -55,7 +63,9 @@ async function plainCopy(url: string): Promise<string[] | null> {
 async function open(url: string): Promise<Opened> {
   const page = await openPage(url);
   if (!looksLikePricing(page.url)) return page;
-  const plain = await plainCopy(page.url);
+  let plain: string[] | null;
+  try { plain = await plainCopy(page.url); }
+  catch (error) { if (error instanceof BotCheckError) return { ...page, checked: true }; throw error; }
   // One of the two is read, never both: the same plan in two wordings would count twice.
   return plain && (isFuller(plain, page.lines) || COMPLETE_COPY.has(getDomain(page.url) ?? "") && hasMoney(plain)) ? { ...page, lines: plain, rendered: false } : page;
 }
@@ -77,19 +87,24 @@ async function openPage(url: string): Promise<Opened> {
 export async function findPricing(vendor: { domain: string; known: string[] }): Promise<Found> {
   const site = getDomain(vendor.domain) ?? vendor.domain, hosts = [...new Set([vendor.domain, `www.${site}`, site])];
   const pages: Opened[] = [], seen = new Set<string>();
-  let blocked = false, failed: unknown = null;
+  let blocked = false, checked = false, reached = false, failed: unknown = null, dead: unknown = null;
   const visit = async (url: string) => {
     const key = url.replace(/\/$/, "");
-    if (seen.has(key)) return null;
+    if (checked || seen.has(key)) return null;
     seen.add(key);
     try {
       const page = await open(url), landed = page.url.replace(/[?#].*$/, "").replace(/\/$/, "");
+      reached = true;
+      if (page.checked) checked = true;
       if (landed !== key && seen.has(landed)) return null;
       seen.add(landed);
       return page;
-    } catch (error) {
+    } catch (thrown) {
+      const error = explained(thrown);
+      // Every other page of the site would meet the same check.
+      if (error instanceof BotCheckError) { blocked = checked = true; return null; }
       if (error instanceof ScrapeRateLimitError) throw error;
-      if (refused(error)) blocked = true; else if (!/HTTP 4\d\d|Not an HTML/.test(String(error))) failed = error;
+      if (refused(error)) blocked = true; else if (deadEnd(error)) dead = error; else if (!/HTTP 4\d\d|Not an HTML/.test(String(error))) failed = error;
       return null;
     }
   };
@@ -110,7 +125,7 @@ export async function findPricing(vendor: { domain: string; known: string[] }): 
       break;
     }
   }
-  if (!pages.length && !blocked && failed) throw failed;
+  if (!pages.length && !blocked && (failed || dead && !reached)) throw failed ?? dead;
   // The first page often only links to one page per product.
   if (pages.length && !listed.length) {
     const lead = pages[0], domains = [site, getDomain(new URL(lead.url).hostname) ?? site];

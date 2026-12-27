@@ -45,6 +45,9 @@ ENV CRAWL4AI_PYTHON_BIN=/opt/venv/bin/python
 # CPU in every browser worker, which burns the container's PID budget.
 ENV OPENBLAS_NUM_THREADS=1
 ENV OMP_NUM_THREADS=1
+# Some sites (webflow.com) send more than Node's 16 KB of response headers, and
+# fetch then fails for every page of theirs.
+ENV NODE_OPTIONS=--max-http-header-size=65536
 
 EXPOSE 3000
 

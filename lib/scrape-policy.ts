@@ -14,6 +14,10 @@ export function retryAfterMs(value: string | null | undefined, now = Date.now())
 export class ScrapeRateLimitError extends Error {
   constructor(public retryAfterMs: number, public httpStatus?: number, public deferred = false) { super(`Publisher rate limited; retry after ${Math.ceil(retryAfterMs / 1000)}s`); this.name = "ScrapeRateLimitError"; }
 }
+/** The site asks for proof of a person, with a rate limit's status. Waiting does not help, and it is not ours to get past. */
+export class BotCheckError extends ScrapeRateLimitError {
+  constructor(retryAfterMs: number, httpStatus?: number) { super(retryAfterMs, httpStatus); this.message = "Site asks for a bot check"; this.name = "BotCheckError"; }
+}
 type Gate = { tail: Promise<void>; pending: number; next: number };
 const gates = new Map<string, Gate>();
 function gateFor(url: string) {
