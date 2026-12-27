@@ -39,7 +39,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </header>
         <main id="main">{children}</main>
         <footer className="foot">
-          <p>Counts reflect public evidence, not market share. <Link href="/method">How this is collected</Link> · <Link href="/find">Find companies by tool</Link> · <Link href="/compare">Compare companies</Link> · <Link href="/agents">Connect your agent</Link></p>
+          <p>Counts reflect public evidence, not market share.</p>
+          <nav aria-label="More pages"><Link href="/method">How this is collected</Link><Link href="/find">Find companies by tool</Link><Link href="/compare">Compare companies</Link><Link href="/agents">Connect your agent</Link></nav>
         </footer>
         <Analytics projectKey={process.env.POSTHOG_PROJECT_KEY || ""} host={process.env.POSTHOG_HOST || "https://us.i.posthog.com"} />
       </body>

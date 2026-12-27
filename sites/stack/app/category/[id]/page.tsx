@@ -53,7 +53,8 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     <>
       <JsonLd data={breadcrumbData([{ name: "Home", url: SITE_URL }, { name: category.label, url: `${SITE_URL}/category/${category.id}` }])} />
       {vendors.length ? <JsonLd data={itemListData(`${category.label} used by leading companies`, vendors.slice(0, 50).map((vendor) => ({ name: vendor.name, url: SITE_URL + vendorHref(vendor) })))} /> : null}
-      <section className="intro"><h1>{category.label}</h1><p>Ranked by the number of companies with public evidence of use. <Link href={withCohort("/", `sector:tool:${category.id}`)}>See what these vendors use themselves</Link>{founding ? <>, or <a href="#founding-title">by founding year</a></> : null}{(priced.find((row) => row.category === category.id)?.published ?? 0) >= PRICING_MIN_TOOLS ? <>, or <Link href={pricingHref(category.id)}>compare prices</Link></> : null}.</p></section>
+      <section className="intro"><h1>{category.label}</h1><p>Ranked by the number of companies with public evidence of use.</p>
+        <p className="onward">{(priced.find((row) => row.category === category.id)?.published ?? 0) >= PRICING_MIN_TOOLS ? <Link href={pricingHref(category.id)}>Compare prices</Link> : null}{founding ? <a href="#founding-title">By founding year</a> : null}<Link href={withCohort("/", `sector:tool:${category.id}`)}>What these vendors use themselves</Link></p></section>
       <Cohorts cohorts={cohorts} current={cohort} path={`/category/${category.id}`} />
       <div className="browse">
       <Rail counts={counts} cohort={cohort} current={category.id} />

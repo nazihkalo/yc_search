@@ -15,7 +15,7 @@ import { JsonLd, siteData } from "../components/json-ld";
 import { Logo } from "../components/logo";
 import { groupAnchor, Rail } from "../components/rail";
 import { SwitchList } from "../components/switch-list";
-import { jobHref, setsApart, StackBoard } from "../components/stack-board";
+import { setsApart, StackBoard } from "../components/stack-board";
 import { Matchup } from "../components/matchup";
 import { ToolMapSection } from "../components/tool-map-section";
 import { PeerPicker } from "../components/peer-picker";
@@ -43,15 +43,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
   const selected = cohorts.find((item) => item.id === cohort);
   const total = selected?.companies ?? 0;
   const heading = selected?.kind === "sector" ? `What ${selected.label} companies use` : selected?.kind === "tool" ? `What ${selected.label} use` : BRAND.tagline;
-  // The lists follow the chosen group; the matchups above them are over every company.
-  const chosen = explore && !isAnyone(group) ? new Map(explore[5].map((slot) => [slot.category as string, slot])) : null;
-  const listed = (id: string) => chosen ? { rows: chosen.get(id)?.tools ?? [], count: chosen.get(id)?.known ?? 0 } : { rows: byCategory.get(id) ?? [], count: byCategory.get(id)?.length ?? 0 };
-  const listHref = (id: string) => chosen ? jobHref(id, group) : withCohort(`/category/${id}`, cohort);
   const part = (category: (typeof STACK_CATEGORIES)[number]) => {
-    const { rows, count } = listed(category.id);
+    const rows = byCategory.get(category.id) ?? [], href = withCohort(`/category/${category.id}`, cohort);
     return (
       <div key={category.id} className="part">
-        <h3><Link href={listHref(category.id)}>{category.label}</Link></h3>
+        <h3><Link href={href}>{category.label}</Link></h3>
         <ol>
           {rows.slice(0, SHOWN).map((vendor) => (
             <li key={vendor.id}>
@@ -63,21 +59,21 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
             </li>
           ))}
         </ol>
-        {count > SHOWN ? <Link className="more" href={listHref(category.id)}>All {count}</Link> : null}
+        {rows.length > SHOWN ? <Link className="more" href={href}>All {rows.length}</Link> : null}
       </div>
     );
   };
   const sheet = (
     <>
-      {exploring ? null : <Cohorts cohorts={cohorts} current={cohort} path="/" />}
+      <Cohorts cohorts={cohorts} current={cohort} path="/" />
       <nav className="jump" aria-label="Category groups">
-        {groups.filter((area) => STACK_CATEGORIES.some((category) => category.group === area && listed(category.id).count)).map((area) => <a key={area} href={`#${groupAnchor(area)}`}>{area}</a>)}
+        {groups.filter((area) => STACK_CATEGORIES.some((category) => category.group === area && byCategory.has(category.id))).map((area) => <a key={area} href={`#${groupAnchor(area)}`}>{area}</a>)}
       </nav>
       <div className="browse">
-        <Rail counts={new Map(STACK_CATEGORIES.flatMap(({ id }) => listed(id).count ? [[id, listed(id).count]] : []))} cohort={cohort} />
+        <Rail counts={new Map(STACK_CATEGORIES.flatMap(({ id }) => byCategory.has(id) ? [[id, byCategory.get(id)!.length]] : []))} cohort={cohort} />
         <div>
           {groups.map((area) => {
-            const categories = STACK_CATEGORIES.filter((category) => category.group === area && listed(category.id).count);
+            const categories = STACK_CATEGORIES.filter((category) => category.group === area && byCategory.has(category.id));
             return categories.length ? (
               <section key={area} className="group" id={groupAnchor(area)}>
                 <h2>{area}</h2>
@@ -85,7 +81,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
               </section>
             ) : null;
           })}
-          {!exploring && documented.length ? (
+          {documented.length ? (
             <section className="group">
               <h2>Most documented stacks</h2>
               <ul className="companies">
@@ -193,9 +189,16 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
       ) : null}
 
       <section className="block" id="categories">
-        <h2>The leaders, category by category</h2>
-        <p className="lede">The {SHOWN} most used tools in each, by {isAnyone(group) ? "companies on record" : `${who} on record`}.</p>
-        {sheet}
+        <h2>Full rankings</h2>
+        <p className="lede">Every tool on record in a category, by companies using it.</p>
+        <div className="index">
+          {groups.map((area) => (
+            <section key={area}>
+              <h3>{area}</h3>
+              <ul>{STACK_CATEGORIES.filter((category) => category.group === area && byCategory.has(category.id)).map((category) => <li key={category.id}><Link href={`/category/${category.id}`}>{category.label}</Link> <span className="count">{byCategory.get(category.id)!.length}</span></li>)}</ul>
+            </section>
+          ))}
+        </div>
       </section>
     </>
   );

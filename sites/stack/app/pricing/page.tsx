@@ -4,7 +4,7 @@ import Link from "next/link";
 import { inCategory } from "../../../../lib/stack/also";
 import { STACK_CATEGORIES } from "../../../../lib/stack/providers";
 import { getCatalog, getPricingCounts } from "../../cached";
-import { Logo } from "../../components/logo";
+import { CategoryBoard } from "../../components/category-board";
 import { plural, pricingHref } from "../../links";
 import { PRICING_MIN_TOOLS } from "../../sitemap";
 
@@ -18,15 +18,9 @@ export default async function PricingPage() {
   return (
     <>
       <section className="opening"><h1>What would it cost?</h1><p>Pick a category, click what you would use, and see its tools ranked by their published prices.</p></section>
-      {groups.length ? groups.map(({ group, categories }) => (
-        <section className="group" key={group}><h2>{group}</h2>
-          <ul className="price-jobs">{categories.map((category) => (
-            <li key={category.id}><Link href={pricingHref(category.id)}><strong>{category.label}</strong>
-              <span className="faces-row" aria-hidden="true">{catalog.filter((tool) => inCategory(tool, category.id)).slice(0, 5).map((tool) => <Logo key={tool.id} domain={tool.domain} tool={tool.name} size={24} />)}</span>
-              <span className="count">{plural(published.get(category.id)!, "tool")} with prices</span></Link></li>
-          ))}</ul>
-        </section>
-      )) : <p className="empty">No prices have been collected yet.</p>}
+      {groups.length ? <CategoryBoard areas={groups.map(({ group, categories }) => ({ area: group, rows: categories.map((category) => ({
+        category: category.id, href: pricingHref(category.id), label: category.label, line: `${plural(published.get(category.id)!, "tool")} with prices`, tools: catalog.filter((tool) => inCategory(tool, category.id)),
+      })) }))} /> : <p className="empty">No prices have been collected yet.</p>}
       <p className="caveat">Prices are copied from each vendor’s own pricing page and checked weekly. <Link href="/method#pricing">How prices are compared</Link></p>
     </>
   );

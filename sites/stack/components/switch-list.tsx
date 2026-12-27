@@ -10,10 +10,10 @@ import { companyHref, hostOf, vendorHref } from "../links";
 import { JobIcon } from "./icons";
 import { Logo } from "./logo";
 
-/** One card per change: what left the list, what joined it, and the two archived pages that show it. `focus` marks the tool the page is about. */
+/** One row per change: what left the list, what joined it, and the two archived pages that show it. `focus` marks the tool the page is about. */
 export function SwitchList({ rows, focus, hideCompany }: { rows: Switch[]; focus?: number; hideCompany?: boolean }) {
   const tools = (list: ListedTool[], side: string) => (
-    <span className={side}><span className="sr">{side === "from" ? "Dropped " : "Added "}</span>{list.map((tool) => <Link key={tool.id} className={tool.id === focus ? "focus" : undefined} href={vendorHref(tool)}><Logo domain={tool.domain} tool={tool.name} size={32} /><span className="name">{tool.name}</span></Link>)}</span>
+    <span className={side}><span className="sr">{side === "from" ? "Dropped " : "Added "}</span>{list.map((tool) => <Link key={tool.id} className={tool.id === focus ? "focus" : undefined} href={vendorHref(tool)}><Logo domain={tool.domain} tool={tool.name} size={24} /><span className="name">{tool.name}</span></Link>)}</span>
   );
   return (
     <ul className="switch-list">{rows.map((row) => (
