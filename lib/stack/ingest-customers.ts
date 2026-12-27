@@ -98,13 +98,13 @@ export async function crawlProviderIndex(provider: StoredProvider, resolve: Reso
   const page = await fetchPage(provider.customers_url!);
   // A vendor with no customer page is read from its homepage, where only a logo row counts.
   const homepage = !prefix && new URL(page.url).pathname === "/";
-  const { stories: linked, logos } = homepage ? { stories: [], logos: extractHomepageLogos(page.html, page.url, provider.name) } : extractCustomers(page.html, page.url, prefix, provider.name);
+  const { stories: linked, logos, rejected } = homepage ? { stories: [], ...extractHomepageLogos(page.html, page.url, provider.name) } : extractCustomers(page.html, page.url, prefix, provider.name);
   const stories = new Map<string, Story>(linked.map((story) => [story.url, story]));
   if (prefix && isStoryPrefix(prefix)) for (const url of await sitemapUrls(new URL(page.url).origin, prefix)) {
     const story = storyFromUrl(new URL(url), prefix);
     if (story && !stories.has(story.url) && (!story.name || nameKey(story.name) !== nameKey(provider.name))) stories.set(story.url, story);
   }
-  if (!stories.size && !logos.length) throw new Error("No customers found; the page may need a browser or its layout changed");
+  if (!stories.size && !logos.length && !rejected.length) throw new Error("No customers found; the page may need a browser or its layout changed");
 
   const hash = createHash("sha1").update([...stories.keys()].sort().join("\n")).update("\n--\n").update(logos.map((logo) => logo.key).sort().join("\n")).digest("hex");
   const changed = hash !== provider.page_hash;
@@ -129,6 +129,10 @@ export async function crawlProviderIndex(provider: StoredProvider, resolve: Reso
         { vendor: provider.vendor_id, url: page.url, key: logo.key, name: logo.name, text: `${logo.name} is shown on ${provider.name}'s ${homepage ? "homepage" : "customer page"}`,
           company: match.companyId, resolution: match.resolution, confidence: match.confidence }, client);
       }
+      // A name the reader now knows is an integration was never a customer. It is deleted,
+      // not marked gone, or it would count as a customer that left.
+      if (rejected.length) await execute(`DELETE FROM stack_customer_evidence WHERE vendor_id = @id AND kind = 'logo' AND evidence_url = @url
+        AND customer_key = ANY(string_to_array(@keys, ','))`, { id: provider.vendor_id, url: page.url, keys: rejected.join(",") }, client);
       // A logo no longer shown stops counting. Skipped when most logos vanish at
       // once, which is a redesign or a broken parse, not that many lost customers.
       const shown = await queryOne<{ n: number }>("SELECT COUNT(*)::int AS n FROM stack_customer_evidence WHERE vendor_id = @id AND kind = 'logo' AND gone_at IS NULL", { id: provider.vendor_id }, client);
