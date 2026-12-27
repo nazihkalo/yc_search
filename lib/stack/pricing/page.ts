@@ -11,7 +11,8 @@ const BLOCK = /^(address|article|aside|blockquote|dd|div|dl|dt|fieldset|figure|f
 export const MONEY = /(?:US\$|[$€£¥₹]|\b(?:USD|EUR|GBP)\b)\s?\d|\d\s?(?:[$€£¥]|USD\b|EUR\b|GBP\b)|\d\s?¢|\b\d+(?:\.\d+)?\s?%\s?(?:\+(?!\s?(?:off|cheaper|less|savings?)\b)|per\b|of\b)|\bprice\w*\s*[=:]\s*\d/i;
 const PRICE_TALK = /\bfree\b|contact (?:us|sales)|custom pricing|talk to (?:us|sales)|get a (?:quote|demo)|request (?:a )?(?:quote|pricing)|let'?s talk/i;
 
-export function pageLines(html: string) {
+/** As the page has them, before prices split over several boxes are put together. */
+export function rawLines(html: string) {
   const $ = load(html);
   $(DROP).remove();
   // A struck-out price is an old one: say so, or it reads as a second price.
@@ -35,6 +36,20 @@ export function pageLines(html: string) {
   const lines = out.split("\n").map((line) => line.replace(/[\s\u200b\u00a0]+/g, " ").replace(/^(\| )+|( \|)+ ?$/g, "").trim()).filter((line) => line && line !== "|");
   // Phone and desktop copies of one block repeat it word for word; keep the first of neighbouring repeats.
   return lines.filter((line, index) => line !== lines[index - 1]);
+}
+export const pageLines = (html: string) => joinPrices(rawLines(html));
+
+/** Some pages give the sign, the figure and "/mo" a box each. Apart, none of the three reads as a price. */
+export function joinPrices(lines: string[]) {
+  const joined: string[] = [];
+  let split = false; // the last line is a price put together here
+  for (const line of lines) {
+    const last = joined.at(-1) ?? "";
+    if (/^\+?(?:US)?[$€£¥₹]$/.test(last) && /^\d[\d,]*(?:\.\d+)?[kKmM]?(?![\w{.,]|\s?\d)/.test(line)) { joined[joined.length - 1] = last + line; split = true; }
+    else if (split && /^[.,]\d{2}$/.test(line)) joined[joined.length - 1] = last + line;
+    else { if (split && /^\/\s?[a-z]/i.test(line)) joined[joined.length - 1] = last + line; else joined.push(line); split = false; }
+  }
+  return joined;
 }
 
 /** The lines of a page's plain-text copy ("/pricing.md"), which many vendors publish with every volume step written out. */
