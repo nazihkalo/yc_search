@@ -692,6 +692,25 @@ test("spellings of one vendor fold together, and different vendors stay apart", 
   assert.deepEqual(nameParts("Not Just Tickets Ltd. (d/b/a “Plain”)"), ["Plain", "Not Just Tickets Ltd."]);
 });
 
+dbTest("only tools someone listed count as LLMs, whatever trust pages call them", async () => {
+  const db = getDb();
+  await syncProviders();
+  const add = async (name: string, normalized: string, domain: string | null, category = "AI/model provider") => Number((await db.query(
+    "INSERT INTO vendors (canonical_name, normalized_name, domain, category, stack_category) VALUES ($1, $2, $3, $4, 'foundational-llms') RETURNING id", [name, normalized, domain, category])).rows[0].id);
+  const provider = (id: number, name: string, domain: string, category: string | null) => db.query("INSERT INTO stack_providers (vendor_id, name, domain, category, origin) VALUES ($1, $2, $3, $4, 'recursive')", [id, name, domain, category]);
+  const unknown = await add("Acme Calls", "acme calls", null), pika = await add("Pika", "pika", null), gemini = await add("Google Gemini", "google gemini", null), short = await add("Gemini", "gemini", null);
+  const exchange = await add("Gemini Trust", "gemini trust", "gemini.com", "payments"), higgsfield = await add("Higgsfield", "higgsfield", "higgsfield.ai"), writer = await add("Writer", "writer", "writer.com", "other"), kept = await add("House Model", "house model", "house.dev");
+  await provider(higgsfield, "Higgsfield", "higgsfield.ai", null); await provider(writer, "Writer", "writer.com", "foundational-llms"); await provider(kept, "House Model", "house.dev", "foundational-llms");
+  const categories = async () => Object.fromEntries((await db.query("SELECT id::int, stack_category FROM vendors WHERE id = ANY($1)", [[unknown, pika, gemini, exchange, higgsfield, writer, kept]])).rows.map((row) => [row.id, row.stack_category]));
+  const expected = { [unknown]: null, [pika]: "image-video-ai", [gemini]: "foundational-llms", [exchange]: "payments", [higgsfield]: "image-video-ai", [writer]: "content-creation", [kept]: "foundational-llms" };
+  await syncProviders();
+  assert.deepEqual(await categories(), expected);
+  await syncProviders();
+  assert.deepEqual(await categories(), expected);
+  await mergeDuplicateVendors();
+  assert.equal(Number((await db.query("SELECT stack_merged_into FROM vendors WHERE id = $1", [short])).rows[0].stack_merged_into), gemini);
+});
+
 dbTest("merged spellings count once under the vendor they belong to, and can be unmerged", async () => {
   const db = getDb();
   const ids = await syncProviders();
