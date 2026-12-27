@@ -6,7 +6,7 @@ import type { StackCategory } from "./providers";
 // a category with `npm run stack:vendors -- set`, which wins over this list.
 //
 // Leave out anything no category describes (hotel software, consultancies,
-// shipping): a wrong category is worse for a reader than none.
+// storage): a wrong category is worse for a reader than none.
 const list = (domains: string) => domains.trim().split(/\s+/);
 
 export const FOUND_TOOLS: Partial<Record<StackCategory, string[]>> = {
@@ -26,7 +26,7 @@ export const FOUND_TOOLS: Partial<Record<StackCategory, string[]>> = {
   "messaging-infrastructure": list("telnyx.com infobip.com bandwidth.com onesignal.com pubnub.com pusher.com textmagic.com svix.com"),
   "product-analytics-cdp-event-infrastructure": list("usertesting.com kameleoon.com appcues.com treasure.ai userinterviews.com dscout.com rallyuxr.com medallia.com alida.com"),
   "identity-providers": list("goteleport.com onelogin.com yubico.com lumos.com"),
-  payments: list("plaid.com mollie.com getrecharge.com tremendous.com"),
+  payments: list("plaid.com mollie.com tremendous.com"),
   "ai-support-bots": list("genesys.com aircall.io dialpad.com fin.ai livechat.com helpscout.com deskpro.com natterbox.com capacity.com open.cx parloa.com sleekflow.io superchat.com respond.io"),
   "project-management": list("aha.io productboard.com tempo.io teamwork.com zenhub.com slite.com rocketlane.com kantata.com process.st"),
   communication: list("webex.com kumospace.com"),
@@ -46,7 +46,12 @@ export const FOUND_TOOLS: Partial<Record<StackCategory, string[]>> = {
   fpa: list("jedox.com insightsoftware.com"),
   "back-office": list(`employmenthero.com pave.com teamtailor.com navan.com hibob.com leapsome.com justworks.com juicebox.ai remote.com spendesk.com payhawk.com
     procurify.com jaggaer.com tropicapp.io vertice.one omnea.co cledara.com findem.ai hireez.com goodtime.io codesignal.com connecteam.com quinyx.com perk.com
-    kombo.dev zalaris.com highradius.com upflow.io myob.com campfire.ai light.inc floqast.com blackline.com numeric.io meow.com`),
+    zalaris.com highradius.com upflow.io myob.com campfire.ai light.inc floqast.com blackline.com numeric.io meow.com`),
+  integrations: list("celigo.com boomi.com make.com workato.com tray.ai merge.dev kombo.dev nango.dev whalesync.com axway.com nintex.com n8n.io mulesoft.com"),
+  contracts: list("docusign.com getaccept.com conga.com ironcladapp.com juro.com tomorro.com summize.com pandadoc.com linksquares.com contractbook.com spotdraft.com signnow.com oneflow.com"),
+  training: list("articulate.com skilljar.com 360learning.com learnupon.com absorbai.com sanalabs.com thinkific.com togetherplatform.com docebo.com trainual.com"),
+  ecommerce: list(`shipstation.com shopware.com commercetools.com commercelayer.io netohq.com maropost.com bigcommerce.com okendo.io yotpo.com nosto.com aftership.com shippit.com
+    shiphawk.com easypost.com shipbob.com loopreturns.com tapcart.com orderediting.com bazaarvoice.com talon.one getrecharge.com`),
   construction: list("propelleraero.com"),
 };
 

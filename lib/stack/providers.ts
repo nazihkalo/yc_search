@@ -29,6 +29,7 @@ export const STACK_CATEGORIES = [
   { id: "web-hosting-and-site-builders", label: "Web Hosting & Site Builders", group: "Infrastructure", ramp: "web-hosting-and-site-builders" },
   { id: "devops", label: "DevOps", group: "Infrastructure", ramp: "devops" },
   { id: "workflows", label: "Workflow Engines", group: "Infrastructure", ramp: null },
+  { id: "integrations", label: "App Integrations & Automation", group: "Infrastructure", ramp: null },
   { id: "observability", label: "Observability", group: "Infrastructure", ramp: "observability" },
   { id: "messaging-infrastructure", label: "Messaging Infrastructure", group: "Infrastructure", ramp: "messaging-infrastructure" },
   { id: "product-analytics-cdp-event-infrastructure", label: "Product Analytics / CDP / Event Infrastructure", group: "Product", ramp: "product-analytics-cdp-event-infrastructure" },
@@ -55,6 +56,9 @@ export const STACK_CATEGORIES = [
   { id: "paid-ads", label: "Paid Ads", group: "Marketing", ramp: "paid-ads" },
   { id: "fpa", label: "FP&A", group: "Finance & operations", ramp: "fpa" },
   { id: "back-office", label: "Spend, Payroll & HR", group: "Finance & operations", ramp: null },
+  { id: "contracts", label: "Contracts & E-signature", group: "Finance & operations", ramp: null },
+  { id: "training", label: "Learning & Training", group: "Finance & operations", ramp: null },
+  { id: "ecommerce", label: "E-commerce Tools", group: "Industry", ramp: null },
   { id: "construction", label: "Construction", group: "Industry", ramp: "construction" },
 ] as const;
 
@@ -414,7 +418,7 @@ export const PROVIDERS: Provider[] = [
   p("sales-data-providers", "Crunchbase", "crunchbase.com"),
   p("sales-data-providers", "PitchBook", "pitchbook.com"),
   p("sales-data-providers", "RocketReach", "rocketreach.co"),
-  p("sales-execution-and-orchestration", "Zapier", "zapier.com", "https://zapier.com/customer-stories", "/customer-stories/"),
+  p("integrations", "Zapier", "zapier.com", "https://zapier.com/customer-stories", "/customer-stories/"),
   p("sales-execution-and-orchestration", "Outreach", "outreach.io", "https://www.outreach.ai/resources/stories", "/resources/stories/"),
   p("sales-execution-and-orchestration", "lemlist", "lemlist.com", "https://www.lemlist.com/success-stories", "/success-stories/"),
   p("sales-execution-and-orchestration", "Unify", "unifygtm.com", "https://www.unifygtm.com/customers", "/customers/"),
