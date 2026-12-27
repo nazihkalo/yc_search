@@ -8,9 +8,7 @@ import { slotFor } from "../../../lib/stack/slots";
 import { STACK_CATEGORIES } from "../../../lib/stack/providers";
 import { validCohort, type VendorRow } from "../../../lib/stack/queries";
 import { getCohorts, getGenerations, getGroupTotals, getMostDocumented, getRecentlyAdded, getSwitches, getUsualStack, getVendors, getYoungDocumented } from "../cached";
-import { CLIENTS, MCP_URL, QUESTIONS } from "../agent/clients";
 import { Cohorts } from "../components/cohorts";
-import { ConnectAgent } from "../components/connect-agent";
 import { CompanyFeed, type FeedRow } from "../components/company-feed";
 import { GapList } from "../components/generation-gap";
 import { JsonLd, siteData } from "../components/json-ld";
@@ -150,12 +148,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
       ) : null}
       {stack.length ? <StackBoard stack={stack} group={group} /> : <p className="empty">Too little is known about this group. Pick a wider one.</p>}
       <p className="board-next"><Link className="button" href="/my-stack">Compare yours</Link> <span>Tap the tools you use and see whose stack comes closest.</span></p>
-
-      <section className="block" id="agents">
-        <div className="block-head"><h2>Ask from your own agent</h2><Link className="more" href="/agents">API and details</Link></div>
-        <p className="lede">Connect this data to the assistant you already use, free and without a key. Then ask it things like “{QUESTIONS[0]}”</p>
-        <ConnectAgent clients={CLIENTS} address={MCP_URL} />
-      </section>
 
       {races.length ? (
         <section className="block" id="races">

@@ -4,7 +4,7 @@ whatcompaniesuse.com answers agents and other software from the same data as its
 
 - MCP server: `https://whatcompaniesuse.com/mcp` (Streamable HTTP, keeps nothing between requests)
 - API: `GET https://whatcompaniesuse.com/api/v1/<name>`, described at `/api/v1/openapi.json`
-- Guide for people: `/agents`, and a section on the home page
+- Guide for people: `/agents`, linked from the MCP button in the top bar
 
 ## How it is built
 

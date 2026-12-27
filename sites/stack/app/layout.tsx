@@ -8,6 +8,7 @@ import { SECTORS } from "../../../lib/stack/sectors";
 import { Analytics } from "../components/analytics";
 import { Command } from "../components/command";
 import { Mark } from "../components/mark";
+import { McpLink } from "../components/mcp-link";
 import { THEME_SCRIPT, ThemeToggle } from "../components/theme-toggle";
 import { BRAND, SITE_URL } from "../brand";
 import "./globals.css";
@@ -33,6 +34,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Link href="/" className="wordmark"><Mark size={26} />{BRAND.name}</Link>
           <Command categories={STACK_CATEGORIES.map(({ id, label, group }) => ({ id, label, group }))} sectors={SECTORS.map(({ id, label }) => ({ id, label }))} />
           <MainNav />
+          <McpLink />
           <ThemeToggle />
         </header>
         <main id="main">{children}</main>
