@@ -98,6 +98,8 @@ export function extractCustomers(html: string, pageUrl: string, casePrefix: stri
     stories.set(story.url, { ...story, name: previous?.name ?? name, text: previous && previous.text.length > text.length ? previous.text : text });
   });
 
+  const images: PageImage[] = [];
+  const rejected = new Set<string>(), icons: PageImage[] = [];
   $("img,svg[aria-label],[role=img][aria-label]").each((_, el) => {
     const node = $(el);
     const src = node.attr("src") ?? node.attr("data-src") ?? "";
@@ -105,25 +107,70 @@ export function extractCustomers(html: string, pageUrl: string, casePrefix: stri
     const context = `${src} ${node.attr("class") ?? ""} ${node.parents().slice(0, 4).map((__, parent) => $(parent).attr("class") ?? "").get().join(" ")}`;
     const name = cleanName(alt) ?? (src && /logo|marquee|customer|brand/i.test(context) ? nameFromFile(src) : null);
     const key = name ? nameKey(name) : "";
-    if (name && key.length >= 2 && key !== provider && !logos.has(key)) logos.set(key, { name, key });
+    if (!name || key.length < 2 || key === provider) return;
+    // Where the image sits: icons in one list share it, a customer's logo above that list does not.
+    const place = [el, ...node.parents().slice(0, 3).toArray()].map((part) => `${$(part).prop("tagName")}.${$(part).attr("class") ?? ""}`).join(">");
+    if (/\bintegrations?[-_/]/i.test(src) && !/\/(?:clients?|customers?)\//i.test(src)) rejected.add(key);
+    else (ICON.test(alt ?? "") && !/\blogo\b/i.test(alt ?? "") ? icons : images).push({ el, name, key, place });
   });
-  return { stories: [...stories.values()], logos: [...logos.values()] };
+  // Beside real logos an "icon" is a drawing or a step; some pages call every customer logo one.
+  if (new Set(images.map((image) => image.key)).size >= MIN_LOGO_ROW) for (const icon of icons) rejected.add(icon.key);
+  else images.push(...icons);
+  // Each image is judged by the smallest box around it that holds a row's worth of names.
+  const within = new Map<unknown, Map<string, PageImage>>();
+  for (const image of images) $(image.el as never).parents().each((_, parent) => {
+    const names = within.get(parent) ?? new Map<string, PageImage>();
+    if (!names.has(image.key)) names.set(image.key, image);
+    within.set(parent, names);
+  });
+  const judged = images.map((image) => {
+    const row = $(image.el as never).parents().toArray().map((parent) => within.get(parent)!).find((names) => names.size >= MIN_LOGO_ROW);
+    return { image, listed: Boolean(row) && inToolList(image, [...row!.values()]) };
+  });
+  // A slot that holds tools in one story card holds them in the next, however few that card shows.
+  const toolPlaces = new Set(judged.filter(({ image, listed }) => listed && isKnownTool(image)).map(({ image }) => image.place));
+  for (const { image, listed } of judged) {
+    if (listed || NOT_A_CUSTOMER.test(image.name) || (isKnownTool(image) && toolPlaces.has(image.place))) rejected.add(image.key);
+    else if (!logos.has(image.key)) logos.set(image.key, { name: image.name, key: image.key });
+  }
+  // A name that is also shown among the customers stays one.
+  for (const key of logos.keys()) rejected.delete(key);
+  return { stories: [...stories.values()], logos: [...logos.values()], rejected: [...rejected] };
+}
+
+type PageImage = { el: unknown; name: string; key: string; place: string };
+const isKnownTool = (image: PageImage) => NOT_A_CUSTOMER.test(image.name) || CONNECTED_APP.test(image.name);
+
+/**
+ * Whether an image on a customer page belongs to a list of what the vendor works with. With a product
+ * in it, a row at least half tools is one: its tools go, and every name laid out like them. With no
+ * product, it takes a row made mostly of known apps, since those can be customers too.
+ */
+function inToolList(image: PageImage, row: PageImage[]) {
+  const tools = row.filter(isKnownTool);
+  if (!row.some((other) => NOT_A_CUSTOMER.test(other.name))) return tools.length >= 4 && tools.length * 4 >= row.length * 3;
+  return tools.length * 2 >= row.length && (isKnownTool(image) || tools.some((tool) => tool.place === image.place));
 }
 
 /** Headings over logo rows that show something other than customers. */
 const NOT_CUSTOMERS = /integrat|connect(?:s|ed)? (?:to|with)|works? with|plugs? into|compatib|investor|backed by|funded by|featured (?:in|on)|as seen|in the (?:news|press)|press|partner|award|certifi|complian|recogni[sz]ed|supported (?:models|platforms)|data sources|(?:built|created|founded|made)\b[^.]{0,40}\bby\b[^.]{0,40}\bfrom/i;
 /** Products and protocols, never customers: one of these in a row means the row lists integrations or features. */
-const NOT_A_CUSTOMER = /^(?:saml|scim|openid|oidc|oauth|adfs|sso|mcp|cli|api|sdk|crm|ats|scheduling|analytics|gmail|outlook|google ?(?:sheets|calendar|drive|docs|ads|analytics|cloud|meet)|(?:microsoft )?(?:azure|teams|excel)|postgres(?:ql)?|mysql|sql server|mongodb atlas|bigquery|(?:amazon )?(?:redshift|s3)|apache[ -].+|power ?bi|superset|opentelemetry|dbt|kubernetes|docker|terraform|python|javascript|typescript|react(?: app)?|node\.?js|claude(?: code)?|chatgpt|codex|gemini|facebook ads)$/i;
+const NOT_A_CUSTOMER = /^(?:saml|scim|openid|oidc|oauth|adfs|sso|mcp|cli|api|sdk|crm|ats|scheduling|analytics|gmail|outlook|google ?(?:sheets|calendar|drive|docs|ads|analytics|cloud|meet)|(?:microsoft )?(?:azure|teams|excel)|postgres(?:ql)?|mysql|sql server|mongodb atlas|bigquery|(?:amazon )?(?:redshift|s3)|apache[ -].+|power ?bi|opentelemetry|dbt|kubernetes|terraform|python|javascript|typescript|react(?: app)?|node\.?js|claude(?: code)?|chatgpt|codex|(?:google )?gemini|facebook ads|aws (?:lambda|fargate|rds)|amazon (?:rds|aurora|bedrock|dynamodb|kinesis).*|google cloud run|google adk|.+ (?:sdk|cli)|https? webhook|webhook|knowledge base|web search|(?:google |microsoft )?(?:sharepoint|onedrive|word)|google search console|google bigquery)$/i;
 /** Apps that data and support tools read from. One can be a customer; a row made mostly of them lists what the tool connects to. */
-const CONNECTED_APP = /^(?:salesforce|hubspot|klaviyo|intercom|mailchimp|zendesk|pipedrive|shopify|stripe|slack|marketo|jira|notion|airtable|quickbooks|netsuite|github|snowflake|databricks)\b/i;
+const CONNECTED_APP = /^(?:salesforce|hubspot|klaviyo|intercom|mailchimp|zendesk|pipedrive|shopify|stripe|slack|marketo|jira|notion|airtable|quickbooks|netsuite|github|snowflake|databricks|confluence|clickup|asana|trello|monday|linear|zoho|attio|freshdesk|zapier|openai|anthropic|mistral|perplexity|groq|cohere|langchain|google|microsoft|amazon|aws|vercel|cloudflare|render|railway|netlify|supabase|mongodb|mariadb|singlestore|motherduck|clickhouse|elastic|redis|airbyte|dagster|okta|sendgrid|chargebee|rillet|campfire|zoom|docker|superset|whatsapp|telegram|mattermost|duckdb|ollama|deepgram|smartsheet)\b/i;
+/** Icons and portraits by their own description. */
+const ICON = /\b(?:icon|avatar|headshot)\W*$/i;
+/** Images that are drawings, people or interface parts by their own description. */
+const NOT_A_LOGO = /\b(?:image|photo|picture|screenshot|illustration|icon|avatar|portrait|headshot|badge)\b/i;
 const MIN_LOGO_ROW = 5;
 
 /**
  * Customer logos on a homepage. A homepage holds many images, so only a logo
  * row counts: a tight group of named images with next to no text of its own,
- * whose heading does not say it shows something else.
+ * whose heading does not say it shows something else. `rejected` holds the names
+ * in rows that show something else, so that ones stored earlier can be removed.
  */
-export function extractHomepageLogos(html: string, pageUrl: string, providerName: string): Logo[] {
+export function extractHomepageLogos(html: string, pageUrl: string, providerName: string): { logos: Logo[]; rejected: string[] } {
   const $ = load(html);
   $("script,style,noscript,nav,footer,header,form,[role=navigation],[role=contentinfo]").remove();
   const own = new Set([nameKey(providerName), nameKey((getDomain(new URL(pageUrl).hostname) ?? "").split(".")[0])]);
@@ -136,7 +183,7 @@ export function extractHomepageLogos(html: string, pageUrl: string, providerName
     $(node).find("img,svg[aria-label],[role=img][aria-label]").each((_, el) => {
       const src = $(el).attr("src") ?? $(el).attr("data-src") ?? "";
       const alt = $(el).attr("alt") ?? $(el).attr("aria-label") ?? "";
-      if (/\b(?:image|photo|picture|screenshot|illustration|icon|avatar|portrait|headshot|badge)\b/i.test(alt)) return;
+      if (NOT_A_LOGO.test(alt)) return;
       const name = cleanName(alt) ?? (/logo/i.test(`${src} ${alt}`) ? nameFromFile(src) : null);
       const key = name ? nameKey(name) : "";
       if (name && key.length >= 2 && !own.has(key)) found.set(key, found.get(key) ?? { name, key });
@@ -145,24 +192,27 @@ export function extractHomepageLogos(html: string, pageUrl: string, providerName
     rows.set(node, logos);
     return logos;
   };
-  const result = new Map<string, Logo>(), seen = new Set<unknown>();
+  const result = new Map<string, Logo>(), seen = new Set<unknown>(), rejected = new Set<string>();
   $("img,svg[aria-label],[role=img][aria-label]").each((_, el) => {
     // The smallest box around this image that holds a row's worth of names.
     const row = $(el).parents().toArray().find((parent) => seen.has(parent) || logosIn(parent).length >= MIN_LOGO_ROW);
     if (!row || seen.has(row)) return;
     seen.add(row);
     const logos = logosIn(row);
-    if (text(row).length > logos.length * 20 || logos.some((logo) => NOT_A_CUSTOMER.test(logo.name))) return;
+    const reject = () => logos.forEach((logo) => rejected.add(logo.key));
+    if (text(row).length > logos.length * 20) return;
+    if (logos.some((logo) => NOT_A_CUSTOMER.test(logo.name))) return reject();
     const apps = logos.filter((logo) => CONNECTED_APP.test(logo.name)).length;
-    if ((apps >= 4 && apps * 2 >= logos.length) || NOT_CUSTOMERS.test(text(row))) return;
+    if ((apps >= 4 && apps * 2 >= logos.length) || NOT_CUSTOMERS.test(text(row))) return reject();
     const section = $(row).parents().toArray().find((parent) => text(parent).length > text(row).length + 3);
     const whole = section ? text(section) : "";
     // Only the words just before the row can be its heading; a long section is the rest of the page.
     const before = section ? $(row).parentsUntil(section).addBack().prevAll().toArray().map(text).join(" ") : "";
-    if (NOT_CUSTOMERS.test(before.slice(-160)) || (whole.length < 200 && NOT_CUSTOMERS.test(whole))) return;
+    if (NOT_CUSTOMERS.test(before.slice(-160)) || (whole.length < 200 && NOT_CUSTOMERS.test(whole))) return reject();
     for (const logo of logos) result.set(logo.key, result.get(logo.key) ?? logo);
   });
-  return [...result.values()];
+  for (const key of result.keys()) rejected.delete(key);
+  return { logos: [...result.values()], rejected: [...rejected] };
 }
 
 /**

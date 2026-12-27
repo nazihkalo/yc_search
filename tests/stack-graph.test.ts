@@ -278,8 +278,37 @@ test("a probe picks the page and prefix that hold a vendor's customer stories", 
 
 const row = (names: string[]) => `<div>${names.map((name) => `<span><img alt="${name}" src="/i.svg"></span>`).join("")}</div>`;
 const CUSTOMERS = ["Nvidia", "Mayo Clinic", "Paramount", "Rocket", "Shopify"];
+test("a customer page's integration icons, step icons and portraits are not customers", () => {
+  const img = (names: string[], box: string) => names.map((name) => `<div class="${box}"><img alt="${name}" src="/i.svg"></div>`).join("");
+  const read = (body: string) => {
+    const { logos, rejected } = extractCustomers(`<main>${body}</main>`, "https://acme.dev/customers", undefined, "Acme");
+    return { logos: logos.map((logo) => logo.name), rejected };
+  };
+  const wall = `<div>${img(["Hebbia", "Notion", "Stripe", "MongoDB", "Vercel", "Coursera"], "wall")}</div>`;
+  // Well-known apps can be customers: only a product among them, or a row of little else, says otherwise.
+  assert.deepEqual(read(wall).logos, ["Hebbia", "Notion", "Stripe", "MongoDB", "Vercel", "Coursera"]);
+  const page = read(`${wall}<div>${img(["Slack", "Snowflake", "BigQuery", "Stripe", "Cube"], "tile")}</div>`);
+  assert.deepEqual(page.logos, ["Hebbia", "Notion", "Stripe", "MongoDB", "Vercel", "Coursera"]);
+  // Stripe is in both rows, so it stays a customer.
+  assert.deepEqual(page.rejected.sort(), ["bigquery", "cube", "slack", "snowflake"]);
+  // A story card shows its customer above the tools it used.
+  assert.deepEqual(read(`<div><section class="card"><h3><img alt="LifeMD" src="/l.svg"></h3><div>${img(["Gmail", "OpenAI", "Slack", "Airtable"], "tool")}</div></section></div>`).logos, ["LifeMD"]);
+  // The same slot holds tools in every card, even one that shows a single tool.
+  const card = (customer: string, tools: string[]) => `<section class="card"><h3><img alt="${customer}" src="/l.svg"></h3><div>${img(tools, "tool")}</div></section>`;
+  assert.deepEqual(read(`<div>${card("Glossier", ["MySQL", "Slack", "Jira", "Snowflake"])}</div><div>${card("Resend", ["Supabase"])}${card("Xometry", [])}${card("Deel", [])}${card("Prodege", [])}${card("Curri", [])}</div>`).logos,
+    ["Glossier", "Resend", "Xometry", "Deel", "Prodege", "Curri"]);
+  // One product on a wall of customers does not turn the wall into a list of integrations.
+  assert.deepEqual(read(`<div>${img(["Netflix", "Lyft", "Stripe", "Kubernetes", "Grab", "Docker", "Quora", "Gett"], "wall")}</div>`).logos, ["Netflix", "Lyft", "Stripe", "Grab", "Docker", "Quora", "Gett"]);
+  assert.deepEqual(read(`<img alt="Canva" src="/img/integration-canva.svg"><img alt="Zywave" src="/integrations/clients/zywave.svg"><img alt="DocuPost logo" src="/d.png">`).logos, ["Zywave", "DocuPost"]);
+  // Where every customer logo is called an icon, the icons are the customers.
+  assert.deepEqual(read(`<img alt="Kriptomat icon" src="/k.svg"><img alt="Flooz icon" src="/f.svg">`).logos, ["Kriptomat", "Flooz"]);
+  const mixed = `<p><img alt="Fila" src="/f.svg"></p>${["Amdocs", "Apple", "Gorgias", "Quadis"].map((name) => `<p><img alt="${name}" src="/c.svg"></p>`).join("")}`;
+  assert.deepEqual(read(`${mixed}<p><img alt="Build icon" src="/b.svg"><img alt="Jo Smith avatar" src="/j.png"></p>`), { logos: ["Fila", "Amdocs", "Apple", "Gorgias", "Quadis"], rejected: ["build", "josmithavatar"] });
+  assert.deepEqual(read(`<div>${img(["Zoom", "Slack", "Linear", "Notion", "Jira"], "app")}</div>`).logos, []);
+});
+
 test("a homepage counts only a row of customer logos, not its other images", () => {
-  const names = (body: string) => extractHomepageLogos(`<html><body>${body}</body></html>`, "https://www.acme.dev/", "Acme").map((logo) => logo.name);
+  const names = (body: string) => extractHomepageLogos(`<html><body>${body}</body></html>`, "https://www.acme.dev/", "Acme").logos.map((logo) => logo.name);
   assert.deepEqual(names(`<h1>Acme</h1><p>Data for AI teams, delivered fast.</p>${row([...CUSTOMERS, "Acme"])}`), CUSTOMERS);
   assert.deepEqual(names(row(CUSTOMERS.slice(0, 4))), []);
   // The apps a data tool reads from, and where its founders used to work, are not customers either.
@@ -552,6 +581,13 @@ dbTest("a vendor page is re-read incrementally: new stories are queued, removed 
   assert.deepEqual(await edges(), ["Notion:case_study", "Notion:logo", "Scaled:case_study"]);
   const again = (await db.query("SELECT key, available_at <= NOW() AS due FROM stack_jobs WHERE kind = 'story' ORDER BY key")).rows;
   assert.deepEqual(again.map((row) => [new URL(row.key).pathname, row.due]), [["/customers/how-we-scaled", false], ["/customers/notion", true], ["/customers/ramp", true]]);
+  // A name now known to be an integration is deleted, not marked as a customer that left.
+  await db.query(`INSERT INTO stack_customer_evidence (vendor_id, kind, evidence_url, customer_key, customer_name, evidence_text)
+    SELECT vendor_id, 'logo', evidence_url, 'gmail', 'Gmail', 't' FROM stack_customer_evidence WHERE vendor_id = $1 AND kind = 'logo' LIMIT 1`, [id]);
+  logos = ["Notion", "Vercel", "Gmail"];
+  await db.query("UPDATE stack_providers SET page_hash = NULL WHERE vendor_id = $1", [id]);
+  await index();
+  assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM stack_customer_evidence WHERE vendor_id = $1 AND customer_key = 'gmail'", [id])).rows[0].n, 0);
   // A redesign that drops most logos at once is not read as lost customers.
   logos = [];
   await index();

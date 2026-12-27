@@ -92,7 +92,7 @@ export async function probeCustomerPages(domain: string, name: string, options: 
     if (best && best.stories >= 10) break;
   }
   if (!best && options.homepage && home && getDomain(new URL(home.url).hostname) === domain) {
-    const logos = extractHomepageLogos(home.html, home.url, name).length;
+    const logos = extractHomepageLogos(home.html, home.url, name).logos.length;
     if (logos) best = { customersUrl: home.url, casePrefix: null, stories: 0, logos };
   }
   return best;
