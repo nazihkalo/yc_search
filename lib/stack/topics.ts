@@ -21,6 +21,7 @@ const CATEGORY_TOPICS: Record<StackCategory, Omit<Topic, "categories">> = {
   neocloud: { slug: "gpu-cloud", noun: "GPU cloud" },
   "wholesale-gpu-capacity": { slug: "gpu-capacity", noun: "GPU capacity provider" },
   "vector-databases": { slug: "vector-database", noun: "vector database" },
+  "data-labeling": { slug: "data-labeling", noun: "data labeling and AI training provider" },
   llmops: { slug: "llm-observability", noun: "LLM evals and observability tools" },
   "agent-tools": { slug: "agent-tools", noun: "agent tooling" },
   "search-research-ai": { slug: "search-api", noun: "search API" },
@@ -38,6 +39,7 @@ const CATEGORY_TOPICS: Record<StackCategory, Omit<Topic, "categories">> = {
   "web-hosting-and-site-builders": { slug: "hosting", noun: "hosting provider" },
   devops: { slug: "devops", noun: "DevOps tools" },
   workflows: { slug: "workflow-engine", noun: "workflow engine" },
+  integrations: { slug: "integrations", noun: "app integration and automation tools" },
   observability: { slug: "observability", noun: "observability tools" },
   "messaging-infrastructure": { slug: "messaging", noun: "messaging infrastructure" },
   "product-analytics-cdp-event-infrastructure": { slug: "product-analytics", noun: "product analytics tool" },
@@ -64,6 +66,9 @@ const CATEGORY_TOPICS: Record<StackCategory, Omit<Topic, "categories">> = {
   "paid-ads": { slug: "ads", noun: "ad platforms" },
   fpa: { slug: "fpa", noun: "FP&A software" },
   "back-office": { slug: "payroll-hr", noun: "spend, payroll and HR software" },
+  contracts: { slug: "contracts", noun: "contract and e-signature software" },
+  training: { slug: "training", noun: "learning and training software" },
+  ecommerce: { slug: "ecommerce", noun: "e-commerce tools" },
   construction: { slug: "construction-software", noun: "construction software" },
 };
 

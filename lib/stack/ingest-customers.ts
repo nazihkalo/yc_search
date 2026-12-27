@@ -5,10 +5,11 @@ import { getDomain } from "tldts";
 import { execute, query, queryOne, withTransaction } from "../db";
 import { persistList } from "../company-discovery/store";
 import { normalizeVendorName } from "../vendor-intelligence";
+import { FOUND_NAMES, FOUND_PRODUCTS, FOUND_TOOLS } from "./found-tools";
 import { LEGACY_CATEGORY, PROVIDERS, STACK_CATEGORIES } from "./providers";
 import { enqueue } from "./queue";
 import { fetchPage, sitemapUrls } from "./crawl";
-import { companyResolver, customerSiteFromStory, extractCustomers, isStoryPrefix, nameKey, storyFromUrl, type Story } from "./extract";
+import { companyResolver, customerSiteFromStory, extractCustomers, extractHomepageLogos, isStoryPrefix, nameKey, storyFromUrl, type Story } from "./extract";
 import { indexedCompanies } from "./identity";
 
 /** Registers the curated vendors and backfills categories for the rest. */
@@ -34,20 +35,36 @@ export async function syncProviders() {
     }
   }
   for (const provider of PROVIDERS) {
-    // The registry in code seeds the table; a page address repaired by a probe is kept.
+    // The registry in code seeds the table; a page address found or repaired by a probe is kept.
     await execute(`INSERT INTO stack_providers (vendor_id, name, domain, category, customers_url, case_prefix, origin)
       VALUES (@id, @name, @domain, @category, @url, @prefix, 'seed')
       ON CONFLICT (vendor_id) DO UPDATE SET name = EXCLUDED.name, category = EXCLUDED.category,
-        customers_url = CASE WHEN stack_providers.repaired_at IS NULL THEN EXCLUDED.customers_url ELSE stack_providers.customers_url END,
-        case_prefix = CASE WHEN stack_providers.repaired_at IS NULL THEN EXCLUDED.case_prefix ELSE stack_providers.case_prefix END`,
+        customers_url = CASE WHEN stack_providers.repaired_at IS NULL THEN COALESCE(EXCLUDED.customers_url, stack_providers.customers_url) ELSE stack_providers.customers_url END,
+        case_prefix = CASE WHEN stack_providers.repaired_at IS NULL AND EXCLUDED.customers_url IS NOT NULL THEN EXCLUDED.case_prefix ELSE stack_providers.case_prefix END`,
     { id: ids.get(provider.name)!, name: provider.name, domain: provider.domain, category: provider.category, url: provider.customersUrl ?? null, prefix: provider.casePrefix ?? null });
   }
+  await syncFoundTools();
   // Vendors added at run time carry their category in the table.
   await execute("UPDATE vendors v SET stack_category = p.category FROM stack_providers p WHERE p.vendor_id = v.id AND p.origin <> 'seed' AND v.stack_category IS DISTINCT FROM p.category");
   for (const [legacy, category] of Object.entries(LEGACY_CATEGORY)) {
     if (category) await execute("UPDATE vendors SET stack_category = @category WHERE stack_category IS NULL AND category = @legacy", { category, legacy });
   }
   return ids;
+}
+
+/** Applies the sorted list of crawled tools. A category someone set by hand is kept. */
+async function syncFoundTools() {
+  const sorted = Object.entries(FOUND_TOOLS).flatMap(([category, domains]) => domains.map((domain) => ({ domain, category })));
+  await execute(`UPDATE stack_providers p SET category = f.category FROM jsonb_to_recordset(@sorted::jsonb) AS f(domain text, category text)
+    WHERE p.domain = f.domain AND p.origin <> 'seed' AND p.category IS NULL`, { sorted: JSON.stringify(sorted) });
+  const names = JSON.stringify(Object.entries(FOUND_NAMES).map(([domain, name]) => ({ domain, name })));
+  await execute("UPDATE stack_providers p SET name = f.name FROM jsonb_to_recordset(@names::jsonb) AS f(domain text, name text) WHERE p.domain = f.domain AND p.name <> f.name", { names });
+  await execute("UPDATE vendors v SET canonical_name = f.name FROM jsonb_to_recordset(@names::jsonb) AS f(domain text, name text) WHERE v.domain = f.domain AND v.canonical_name <> f.name", { names });
+  // Counted under its maker from the next merge run.
+  for (const [site, maker] of FOUND_PRODUCTS) await execute(`INSERT INTO stack_entity_links (vendor_id, target_id, relation, method, confidence, note)
+    SELECT v.id, m.id, 'product_of', 'manual', 1, 'found-tools.ts' FROM vendors v, vendors m WHERE v.domain = @site AND m.domain = @maker
+    ON CONFLICT (vendor_id) DO UPDATE SET target_id = EXCLUDED.target_id, relation = EXCLUDED.relation, method = 'manual', confidence = 1, note = EXCLUDED.note, decided_at = NOW()
+    WHERE stack_entity_links.method <> 'manual'`, { site, maker });
 }
 
 export type StoredProvider = { vendor_id: number; name: string; domain: string; category: string | null; customers_url: string | null; case_prefix: string | null; status: string; page_hash: string | null; origin: string };
@@ -66,7 +83,9 @@ const STORY_RECHECK_SECONDS = 120 * 86_400;
 export async function crawlProviderIndex(provider: StoredProvider, resolve: Resolver, maxStories = Infinity) {
   const prefix = provider.case_prefix ?? undefined;
   const page = await fetchPage(provider.customers_url!);
-  const { stories: linked, logos } = extractCustomers(page.html, page.url, prefix, provider.name);
+  // A vendor with no customer page is read from its homepage, where only a logo row counts.
+  const homepage = !prefix && new URL(page.url).pathname === "/";
+  const { stories: linked, logos } = homepage ? { stories: [], logos: extractHomepageLogos(page.html, page.url, provider.name) } : extractCustomers(page.html, page.url, prefix, provider.name);
   const stories = new Map<string, Story>(linked.map((story) => [story.url, story]));
   if (prefix && isStoryPrefix(prefix)) for (const url of await sitemapUrls(new URL(page.url).origin, prefix)) {
     const story = storyFromUrl(new URL(url), prefix);
@@ -94,7 +113,7 @@ export async function crawlProviderIndex(provider: StoredProvider, resolve: Reso
         await execute(`INSERT INTO stack_customer_evidence (vendor_id, kind, evidence_url, customer_key, customer_name, evidence_text, company_id, resolution, confidence)
           VALUES (@vendor, 'logo', @url, @key, @name, @text, @company, @resolution, @confidence)
           ON CONFLICT (vendor_id, kind, evidence_url, customer_key) DO UPDATE SET last_seen_at = NOW(), gone_at = NULL`,
-        { vendor: provider.vendor_id, url: page.url, key: logo.key, name: logo.name, text: `${logo.name} is shown on ${provider.name}'s customer page`,
+        { vendor: provider.vendor_id, url: page.url, key: logo.key, name: logo.name, text: `${logo.name} is shown on ${provider.name}'s ${homepage ? "homepage" : "customer page"}`,
           company: match.companyId, resolution: match.resolution, confidence: match.confidence }, client);
       }
       // A logo no longer shown stops counting. Skipped when most logos vanish at

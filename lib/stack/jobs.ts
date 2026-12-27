@@ -8,7 +8,7 @@ import { importSource, recordSourceFailure } from "./ingest-companies";
 import { crawlProviderIndex, crawlStory, promoteCustomers, resolveEvidence, storedProvider, syncProviders } from "./ingest-customers";
 import { syncCompanyPosts } from "./company-posts";
 import { COMPANY_SOURCES } from "./portfolios";
-import { probeCustomerPages } from "./probe";
+import { PROBE_VERSION, probeCustomerPages } from "./probe";
 import { LEGACY_CATEGORY, STACK_CATEGORIES } from "./providers";
 import { classifyCompanies, descriptionFromHtml } from "./sectors";
 import { mergeDuplicateVendors } from "./merge";
@@ -24,7 +24,7 @@ import { claim, complete, enqueue, fail, queueStatus, renew, queueSettings, type
 //   story     one customer story: whose it is, or that it is gone
 //   probe     find (or find again) where a vendor lists its customers
 //   discover  vendors that trust pages keep naming but we do not crawl yet
-//   expand    recursion: companies in the graph become vendors to probe, and get a profile job
+//   expand    recursion: companies in the graph become vendors to probe, and get a profile job; retries old failed probes
 //   profile   read a company's homepage description, for companies that arrive without one
 //   classify  assign sectors to new or newly described companies
 //   merge     fold spellings of one vendor, and renamed or duplicate companies, together for counting
@@ -154,10 +154,28 @@ export async function expandGraph(perRun = setting("STACK_EXPAND_PER_RUN", 100))
   return { vendorsQueued: queued, profilesQueued: profiles };
 }
 
+/**
+ * Looks again for vendors whose customer page was never found: a site may have
+ * added one, and the search itself improves. Each is retried after 30 days, or
+ * at once when it was last searched by an older version, or before it had a
+ * category (which lets the search read its homepage). A few per run, tools first.
+ */
+export async function retryProbes(perRun = setting("STACK_REPROBE_PER_RUN", 100)) {
+  const rows = await query<{ vendor_id: string; domain: string; category: string | null }>(`
+    SELECT p.vendor_id, p.domain, p.category FROM stack_providers p
+    WHERE p.customers_url IS NULL AND p.status IN ('active', 'candidate')
+      AND (p.probed_at IS NULL OR p.probed_at < NOW() - make_interval(days => 30) OR COALESCE((p.probe_result->>'version')::int, 1) < @version
+        OR (p.category IS NOT NULL AND p.probe_result->>'homepage' IS DISTINCT FROM 'true'))
+      AND NOT EXISTS (SELECT 1 FROM stack_jobs j WHERE j.kind = 'probe' AND j.key = p.vendor_id::text AND j.status IN ('pending', 'running'))
+    ORDER BY (p.category IS NULL), p.probed_at NULLS FIRST, p.vendor_id LIMIT @limit`, { version: PROBE_VERSION, limit: perRun });
+  for (const row of rows) await enqueue({ kind: "probe", key: row.vendor_id, domain: row.domain, priority: row.category ? 3 : 0 }, { reset: true });
+  return rows.length;
+}
+
 const handlers: Record<string, (job: Job) => Promise<JobResult>> = {
   async expand() {
-    const result = await expandGraph();
-    return { changed: result.vendorsQueued + result.profilesQueued > 0, result };
+    const result = { ...await expandGraph(), probesRetried: await retryProbes() };
+    return { changed: result.vendorsQueued + result.profilesQueued + result.probesRetried > 0, result };
   },
   async profile(job) {
     const company = await queryOne<{ website: string | null }>("SELECT website FROM companies WHERE id = @id", { id: Number(job.key) });
@@ -227,14 +245,14 @@ const handlers: Record<string, (job: Job) => Promise<JobResult>> = {
   async probe(job) {
     const provider = await storedProvider(Number(job.key));
     if (!provider) return { changed: false, result: { skipped: "vendor removed" } };
-    const found = await probeCustomerPages(provider.domain, provider.name);
+    const found = await probeCustomerPages(provider.domain, provider.name, { homepage: Boolean(provider.category) });
     const moved = Boolean(found) && (found!.customersUrl !== provider.customers_url || (found!.casePrefix ?? null) !== provider.case_prefix);
     await execute(`UPDATE stack_providers SET probed_at = NOW(), probe_result = @result::jsonb,
         customers_url = CASE WHEN @found THEN @url ELSE customers_url END, case_prefix = CASE WHEN @found THEN @prefix ELSE case_prefix END,
         status = CASE WHEN @found AND status = 'candidate' THEN 'active' ELSE status END,
         repaired_at = CASE WHEN @moved AND customers_url IS NOT NULL THEN NOW() ELSE repaired_at END, page_hash = CASE WHEN @moved THEN NULL ELSE page_hash END
       WHERE vendor_id = @id`,
-    { id: provider.vendor_id, result: JSON.stringify(found ?? { found: false }), found: Boolean(found), url: found?.customersUrl ?? null, prefix: found?.casePrefix ?? null, moved });
+    { id: provider.vendor_id, result: JSON.stringify({ ...(found ?? { found: false }), version: PROBE_VERSION, homepage: Boolean(provider.category) }), found: Boolean(found), url: found?.customersUrl ?? null, prefix: found?.casePrefix ?? null, moved });
     if (found) await enqueue({ kind: "provider", key: job.key, domain: getDomain(new URL(found.customersUrl).hostname), priority: 5, intervalSeconds: INTERVALS.provider }, { reset: moved || provider.status === "candidate" });
     return { changed: moved, result: found ?? { found: false } };
   },

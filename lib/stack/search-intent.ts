@@ -105,13 +105,14 @@ export function splitToolList(text: string, max = 40) {
 
 /** Everyday words for a category that its label does not contain. */
 export const CATEGORY_WORDS: Record<string, string> = {
-  "foundational-llms": "ai models llm gpt", "model-serving-inference": "gpu hosting llm inference", neocloud: "gpu cloud compute", "vector-databases": "embeddings rag search", llmops: "evals tracing prompts monitoring ai",
+  "foundational-llms": "ai models llm gpt", "model-serving-inference": "gpu hosting llm inference", neocloud: "gpu cloud compute", "vector-databases": "embeddings rag search", "data-labeling": "annotation labelling human data rlhf training data experts", llmops: "evals tracing prompts monitoring ai",
   "agent-tools": "ai agents scraping sandbox browser", "voice-ai-models-infrastructure": "speech transcription tts stt", "coding-agents": "ai code editor ide copilot", "ai-meeting-notetakers": "notes transcription calls",
   "data-warehouses": "warehouse olap analytics lakehouse", "app-db": "db sql postgres nosql database cache", pipelines: "etl elt kafka reverse etl ingestion", "data-orchestration": "airflow jobs scheduler", "business-intelligence": "bi dashboards reporting charts",
   cloud: "hosting infrastructure servers iaas", "web-hosting-and-site-builders": "cdn deploy frontend website cms", devops: "ci cd git repository docs internal tools", workflows: "background jobs queue durable execution", observability: "logging logs monitoring errors apm alerting on-call",
   "messaging-infrastructure": "email api sms notifications transactional push", "product-analytics-cdp-event-infrastructure": "analytics tracking events feature flags session replay", "identity-providers": "auth authentication login sso users", payments: "billing subscriptions checkout invoicing",
   "ai-support-bots": "helpdesk chat ticketing live chat", "software-design": "ui ux prototyping", "project-management": "tasks issues tickets wiki docs", communication: "chat video meetings", "application-security": "appsec sast code scanning vulnerabilities", "endpoint-security": "edr mdm antivirus devices",
   "password-managers": "secrets vault", compliance: "soc 2 iso gdpr audit cspm", crm: "customer relationship contacts pipeline", "sales-data-providers": "leads enrichment prospecting", "sales-execution-and-orchestration": "outbound sequences automation revenue", "email-marketing": "newsletter campaigns lifecycle",
+  integrations: "ipaas zapier automation unified api connectors no-code sync", contracts: "esign docusign clm legal agreements proposals signing", training: "lms courses onboarding education elearning", ecommerce: "ecommerce online store shop shipping reviews loyalty returns",
   "marketing-measurement": "attribution", seo: "search engine rankings", aeo: "answer engine ai search visibility", "paid-ads": "advertising ppc", fpa: "budgeting forecasting finance planning", "back-office": "payroll hr hiring recruiting ats expenses cards accounting",
 };
 /** Whether typed text names a category, by its label or an everyday word for it. */

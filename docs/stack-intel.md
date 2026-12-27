@@ -24,7 +24,7 @@ Everything is a job in one Postgres queue (`stack_jobs`), worked by `npm run sta
 | `story` | Reads one story to confirm whose it is, or records that it was taken down | once, then every 120 days |
 | `probe` | Finds where a vendor lists customers; reruns when a vendor page fails three times | on demand |
 | `discover` | Queues vendors that three or more companies disclose but we do not crawl | daily |
-| `expand` | Recursion: queues the companies with the most known tools as vendors to probe, and queues a `profile` job for companies with no description | hourly |
+| `expand` | Recursion: queues the companies with the most known tools as vendors to probe, searches again for customer pages it missed, and queues a `profile` job for companies with no description | hourly |
 | `profile` | Reads a company homepage's own description | once |
 | `classify` | Assigns sectors to new or newly described companies | hourly, only if something changed |
 | `merge` | Folds spellings of one vendor, and renamed or duplicate companies, together for counting; queues the two checks below | hourly |
@@ -118,11 +118,13 @@ What is not collected: search text, full URLs, query strings, full referrer URLs
 
 ## Recursion
 
-Any company in the graph may itself sell to other companies. Each hour `expand` takes the companies with the most documented tools that are not yet vendors (`STACK_EXPAND_PER_RUN`, default 100) and registers them in `stack_providers` with origin `recursive`. A `probe` then looks for their customer page. If one is found, the usual `provider` and `story` jobs read it, at most `STACK_MAX_STORIES` (default 200) stories per vendor found this way. Customers named there become evidence; a customer two vendors agree on is added to the company index, and is itself picked up by a later `expand`. A company with no customer page stays a candidate and costs one probe.
+Any company in the graph may itself sell to other companies. Each hour `expand` takes the companies with the most documented tools that are not yet vendors (`STACK_EXPAND_PER_RUN`, default 100) and registers them in `stack_providers` with origin `recursive`. A `probe` then looks for their customer page. If one is found, the usual `provider` and `story` jobs read it, at most `STACK_MAX_STORIES` (default 200) stories per vendor found this way. Customers named there become evidence; a customer two vendors agree on is added to the company index, and is itself picked up by a later `expand`. A company with no customer page stays a candidate.
+
+A probe reads the homepage, follows its links to customer pages, then tries the usual addresses. For a vendor that has a category it can also fall back on the homepage itself, where only a tight row of five or more named logos counts. Vendors nobody has sorted are left out of that, because any shop or charity has images on its homepage. A search that found nothing is repeated after 30 days, or sooner when the vendor gains a category or `PROBE_VERSION` in `lib/stack/probe.ts` is raised (`STACK_REPROBE_PER_RUN`, default 100 an hour, vendors with a category first).
 
 The trust-page side of the loop is the existing vendor worker: every company added to the index is flagged for it, and `discover` turns any vendor that three companies disclose into a vendor to crawl.
 
-A vendor found by recursion has no tool category. It is counted on company and vendor pages and in search, but appears in category rankings only after `npm run stack:vendors -- set "<name>" category=<id>`.
+A vendor found by recursion has no tool category until it is listed in `lib/stack/found-tools.ts`, which also corrects names the crawl took from page titles. It is counted on company and vendor pages and in search, but appears in category rankings only once listed there or after `npm run stack:vendors -- set --domain=<domain> --category=<id>`, which wins over the list.
 
 ## Duplicate vendors
 
