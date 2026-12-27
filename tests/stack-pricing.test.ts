@@ -119,6 +119,15 @@ test("only changes to prices make a page worth reading again", () => {
   assert.deepEqual(pricingLinks('<a href="/pricing/api">API pricing</a><a href="https://other.test/pricing">Other</a>', "https://x.test/", ["x.test"]), ["https://x.test/pricing/api"]);
 });
 
+test("a price whose sign, figure and period sit in boxes of their own is one price", () => {
+  const boxes = (...parts: string[]) => pageLines(parts.map((part) => `<div>${part}</div>`).join(""));
+  assert.deepEqual(boxes("Basic", "$", "15", "/mo", "billed yearly"), ["Basic", "$15/mo", "billed yearly"]);
+  assert.deepEqual(boxes("€", "19", ".99", "/ user", "Add plan"), ["€19.99/ user", "Add plan"]);
+  // Storage beside a stray sign, a digit rolling from 2 to 3, and code are no prices.
+  for (const figure of ["100GB", "2 3", "1{"]) assert.deepEqual(boxes("$", figure), ["$", figure]);
+  assert.deepEqual(boxes("$", "Contact us", "15", "/docs"), ["$", "Contact us", "15", "/docs"]);
+});
+
 test("volume bands are steps of one price, not different things", () => {
   assert.deepEqual(["50k - 100k", ">500k-10M", "First 50K", "10M+", "7-day retention", "GPT-5", "H100", "Next 50k", null].map(bandStart), [50_000, 500_000, 0, 10_000_000, null, null, null, null, null]);
   const offer = offerOf({ rates: [rate({ amount: 1, item: "First 10k" }), rate({ amount: 0.5, item: "10k - 100k" })] });

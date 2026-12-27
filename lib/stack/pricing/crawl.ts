@@ -3,7 +3,7 @@ import { getDomain } from "tldts";
 import { fetchBrowserDocument } from "../../scrape-browser";
 import { BotCheckError, ScrapeRateLimitError } from "../../scrape-policy";
 import { fetchPage } from "../crawl";
-import { hasMoney, isFuller, looksLikePricing, MONEY, pageLines, plainLines, pricingLinks, talksPrice } from "./page";
+import { hasMoney, isFuller, joinPrices, looksLikePricing, MONEY, plainLines, pricingLinks, rawLines, talksPrice } from "./page";
 
 // Finds a vendor's pricing pages and reads their text. Plain requests first; a
 // page that arrives with hardly an amount on it is opened in a browser once. A site
@@ -72,14 +72,15 @@ async function open(url: string): Promise<Opened> {
 
 async function openPage(url: string): Promise<Opened> {
   const { html, url: landed } = await fetchPage(url, 6_000_000, HEADERS);
-  const lines = pageLines(html);
+  // Prices in boxes of their own are usually a slider's, and only a browser shows what it can say: counted as printed.
+  const printed = rawLines(html), lines = joinPrices(printed);
   const amounts = (list: string[]) => list.filter((line) => MONEY.test(line)).length;
-  if (amounts(lines) > 1 || !looksLikePricing(landed)) return { url: landed, lines, rendered: false, html };
+  if (amounts(printed) > 1 || !looksLikePricing(landed)) return { url: landed, lines, rendered: false, html };
   // Prices drawn by script. fetchPage has already checked robots.txt for this address.
   try {
     const document = await fetchBrowserDocument(landed);
     const drawn = (document.text ?? document.markdown ?? "").split("\n").map((line) => line.replace(/[\s\u00a0]+/g, " ").trim()).filter(Boolean);
-    if (amounts(drawn) > amounts(lines) || !talksPrice(lines) && drawn.length > lines.length) return { url: landed, lines: drawn, rendered: true, html };
+    if (amounts(drawn) > amounts(printed) || !talksPrice(printed) && drawn.length > printed.length) return { url: landed, lines: joinPrices(drawn), rendered: true, html };
   } catch (error) { if (error instanceof ScrapeRateLimitError) throw error; /* no browser here, or the page would not open: keep the plain text */ }
   return { url: landed, lines, rendered: false, html };
 }
