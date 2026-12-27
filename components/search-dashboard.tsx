@@ -272,7 +272,7 @@ export function SearchDashboard() {
     return () => registerFilterApi(null);
   }, [registerFilterApi]);
 
-  // When the detail modal is open: lock scroll everywhere + dismiss on Escape.
+  // While a company is open over the results: lock scroll + dismiss on Escape.
   useEffect(() => {
     if (selectedCompanyId === null) return;
 
@@ -337,6 +337,52 @@ export function SearchDashboard() {
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [vendorAnalyticsLoading, setVendorAnalyticsLoading] = useState(false);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
+
+  // Tell the chat what is on screen here, so "which of these are hiring?" has a subject.
+  const setBrowseContext = workspace?.setBrowseContext;
+  const browseTotal = resultsLoading ? undefined : results.total;
+  useEffect(() => {
+    if (!setBrowseContext) return;
+    if (selectedCompanyId !== null) {
+      setBrowseContext({ kind: "company", id: selectedCompanyId });
+      return;
+    }
+    const some = (values: Array<string | number>) => (values.length > 0 ? values.slice(0, 30).map(String) : undefined);
+    const text = query.trim().slice(0, 300);
+    const parts = [
+      text ? `“${text}”` : "",
+      ...batches,
+      ...industries,
+      ...tags,
+      ...years.map(String),
+      ...regions,
+      ...stages,
+      isHiring ? "Hiring" : "",
+      topCompany ? "Top companies" : "",
+      nonprofit ? "Nonprofit" : "",
+    ].filter(Boolean);
+    if (parts.length === 0) {
+      setBrowseContext(null);
+      return;
+    }
+    setBrowseContext({
+      kind: "filters",
+      label: `${parts.slice(0, 3).join(", ")}${parts.length > 3 ? ` +${parts.length - 3}` : ""}`.slice(0, 200),
+      total: browseTotal,
+      filters: {
+        query: text || undefined,
+        tags: some(tags),
+        industries: some(industries),
+        batches: some(batches),
+        regions: some(regions),
+        stages: some(stages),
+        launchYears: some(years),
+        isHiring: isHiring || undefined,
+        topCompany: topCompany || undefined,
+        nonprofit: nonprofit || undefined,
+      },
+    });
+  }, [setBrowseContext, selectedCompanyId, query, tags, industries, batches, years, regions, stages, isHiring, topCompany, nonprofit, browseTotal]);
 
   useEffect(() => {
     fetch("/api/facets")
@@ -790,23 +836,10 @@ export function SearchDashboard() {
     <div className="w-full">
 
       {selectedCompanyId !== null ? (
-        /* Outer: scrollable backdrop — clicking empty area dismisses */
-        <div
-          className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-background/60 backdrop-blur-sm"
-          onClick={() => setSelectedCompanyId(null)}
-        >
-          <div className="flex min-h-full items-start justify-center px-4 py-12">
-            {/* Card — stop click propagation so inner clicks don't close */}
-            <div
-              className="relative w-full max-w-2xl rounded-2xl border border-border/60 bg-background shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <CompanyDetailPanel
-                companyId={selectedCompanyId}
-                onClose={() => setSelectedCompanyId(null)}
-              />
-            </div>
-          </div>
+        // Fills the results pane (its positioned ancestor) and leaves the chat usable, so
+        // you can ask about the company you are reading.
+        <div className="absolute inset-0 z-40 overflow-y-auto overscroll-contain bg-background">
+          <CompanyDetailPanel companyId={selectedCompanyId} onClose={() => setSelectedCompanyId(null)} />
         </div>
       ) : null}
       <div className="contents">
@@ -891,9 +924,7 @@ export function SearchDashboard() {
 
         {activeFilters.length > 0 ? (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
-              Active filters
-            </span>
+            <span className="sr-only">Active filters</span>
             {activeFilters.map((filter) => (
               <button
                 key={filter.key}
@@ -937,22 +968,6 @@ export function SearchDashboard() {
           >
         {activeTab === "results" ? (
           <section className="space-y-3">
-            <div className="flex flex-col gap-3 rounded-lg border border-border/55 bg-card/60 px-4 py-3 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-base font-semibold tracking-tight">{results.total.toLocaleString()} companies</p>
-                <p className="text-sm text-muted-foreground">
-                  {view === "cards"
-                    ? `${results.results.length.toLocaleString()} loaded`
-                    : `Hybrid search, page ${results.page} of ${totalPages}`}
-                </p>
-              </div>
-              {view === "cards" ? (
-                <div className="text-sm text-muted-foreground">
-                  {results.results.length < results.total ? "Scroll to load more" : "All matching cards loaded"}
-                </div>
-              ) : null}
-            </div>
-
             {error ? <ErrorBanner message={error} /> : null}
 
             {resultsLoading && results.results.length === 0 ? (

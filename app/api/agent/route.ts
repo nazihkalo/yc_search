@@ -10,6 +10,7 @@ import {
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { withContextNotes } from "../../../lib/agent/context-notes";
 import { getChatModel, resolveChatModel } from "../../../lib/agent/model";
 import { buildSystemPrompt } from "../../../lib/agent/prompt";
 import { agentTools, type AgentUIMessage } from "../../../lib/agent/tools";
@@ -80,7 +81,7 @@ export async function POST(request: Request) {
   const result = streamText({
     model: getChatModel(),
     instructions: await buildSystemPrompt(),
-    messages: await convertToModelMessages(messages, { tools: agentTools, ignoreIncompleteToolCalls: true }),
+    messages: await convertToModelMessages(await withContextNotes(messages), { tools: agentTools, ignoreIncompleteToolCalls: true }),
     tools: agentTools,
     stopWhen: isStepCount(12),
     reasoning: "low",

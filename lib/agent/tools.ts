@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { getFounderProfile } from "../founder-profile";
 import { getVendorAnalytics } from "../vendor-analytics";
+import type { ChatContext } from "./context";
 import {
   breakdownCompanies,
   getCompanyProfile,
@@ -392,6 +393,7 @@ export const agentTools = {
 
 export type AgentTools = InferUITools<typeof agentTools>;
 
-export type AgentMetadata = { createdAt?: number; model?: string; durationMs?: number };
+/** `context` is set on user messages, the rest on answers. */
+export type AgentMetadata = { context?: ChatContext; createdAt?: number; model?: string; durationMs?: number };
 
 export type AgentUIMessage = UIMessage<AgentMetadata, never, AgentTools>;

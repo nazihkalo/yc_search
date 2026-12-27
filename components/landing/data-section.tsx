@@ -1,3 +1,6 @@
+import Link from "next/link";
+
+import { facetHref, facetSlug, facetsOf } from "../../lib/directory";
 import type { Overview } from "../../lib/overview";
 import { YearChart } from "../dashboard/explore-panel";
 
@@ -5,8 +8,27 @@ function n(value: number) {
   return value.toLocaleString("en-US");
 }
 
-export function DataSection({ overview }: { overview: Overview }) {
+/** Overview counts cover companies outside YC too, so a name here may have no list page. */
+async function pageSlugs(kind: "industry" | "tag") {
+  try {
+    return new Set((await facetsOf(kind)).map((facet) => facet.slug));
+  } catch {
+    return new Set<string>();
+  }
+}
+
+function FacetName({ kind, name, pages, className }: { kind: "industry" | "tag"; name: string; pages: Set<string>; className: string }) {
+  if (!pages.has(facetSlug(name))) return <span className={className}>{name}</span>;
+  return (
+    <Link href={facetHref(kind, name)} className={`${className} underline-offset-4 hover:underline`}>
+      {name}
+    </Link>
+  );
+}
+
+export async function DataSection({ overview }: { overview: Overview }) {
   if (overview.companies === 0) return null;
+  const [industryPages, tagPages] = await Promise.all([pageSlugs("industry"), pageSlugs("tag")]);
 
   const peak = overview.years.reduce((best, y) => (y.count > best.count ? y : best), overview.years[0]);
   const topIndustries = overview.industries.slice(0, 7);
@@ -44,7 +66,7 @@ export function DataSection({ overview }: { overview: Overview }) {
             <ul className="space-y-2.5">
               {topIndustries.map((industry) => (
                 <li key={industry.name} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1">
-                  <span className="truncate text-sm">{industry.name}</span>
+                  <FacetName kind="industry" name={industry.name} pages={industryPages} className="truncate text-sm" />
                   <span className="font-mono text-xs tabular-nums text-muted-foreground">{n(industry.count)}</span>
                   <span className="col-span-2 h-1 rounded-full bg-muted" aria-hidden="true">
                     <span
@@ -68,7 +90,7 @@ export function DataSection({ overview }: { overview: Overview }) {
               {overview.trendingTags.slice(0, 9).map((tag, i) => (
                 <li key={tag.name} className="flex items-baseline gap-3 border-b border-border py-3">
                   <span className="w-5 font-mono text-xs text-muted-foreground">{i + 1}</span>
-                  <span className="flex-1 truncate text-[15px]">{tag.name}</span>
+                  <FacetName kind="tag" name={tag.name} pages={tagPages} className="flex-1 truncate text-[15px]" />
                   <span className="font-mono text-sm tabular-nums text-primary">{tag.growth.toFixed(1)}×</span>
                   <span className="w-16 text-right font-mono text-xs tabular-nums text-muted-foreground">
                     {n(tag.recent)} cos

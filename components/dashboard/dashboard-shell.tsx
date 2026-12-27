@@ -6,9 +6,9 @@ import { Compass, MessageSquare, PanelRightClose, PanelRightOpen, Rows3 } from "
 import { cn } from "../../lib/utils";
 import { ResultCanvas } from "../chat/canvas";
 import { ChatPanel } from "../chat/chat-panel";
+import { ChatToolbar } from "./chat-toolbar";
 import { ExplorePanel, useOverview } from "./explore-panel";
 import { PendingQuestionReplay } from "./pending-question-replay";
-import { ChatToolbar } from "./thread-sidebar";
 import { useWorkspace, WorkspaceProvider } from "./workspace-context";
 
 const DRAWER_WIDTH_KEY = "yc-drawer-width";
@@ -18,23 +18,27 @@ const DRAWER_WIDTH_MAX = 1200;
 
 type MobileTab = "explore" | "chat" | "results";
 
-/** True when the URL already carries a search/filter, so results should be visible on load. */
-function urlHasResultsState() {
-  if (typeof window === "undefined") return false;
-  const params = new URLSearchParams(window.location.search);
-  return ["q", "tags", "industries", "batches", "regions", "stages", "years", "sources", "isHiring", "graph", "company"].some(
-    (key) => Boolean(params.get(key)),
-  ) || ["analytics", "vendors"].includes(params.get("tab") ?? "");
+const noSubscription = () => () => undefined;
+
+function readDrawerWidth() {
+  try {
+    const saved = parseInt(window.localStorage.getItem(DRAWER_WIDTH_KEY) ?? "", 10);
+    if (Number.isFinite(saved)) return Math.min(Math.max(saved, DRAWER_WIDTH_MIN), DRAWER_WIDTH_MAX);
+  } catch {
+    // storage unavailable
+  }
+  return DRAWER_WIDTH_DEFAULT;
 }
 
-function useIsLg() {
+function useMinWidth(px: number) {
+  const media = `(min-width: ${px}px)`;
   return useSyncExternalStore(
     (onStoreChange) => {
-      const mql = window.matchMedia("(min-width: 1024px)");
+      const mql = window.matchMedia(media);
       mql.addEventListener("change", onStoreChange);
       return () => mql.removeEventListener("change", onStoreChange);
     },
-    () => window.matchMedia("(min-width: 1024px)").matches,
+    () => window.matchMedia(media).matches,
     () => true,
   );
 }
@@ -58,14 +62,16 @@ function useLockDocumentScroll() {
 export function DashboardShell({
   children,
   copilotEnabled,
+  resultsOpen,
 }: {
   children: React.ReactNode;
   copilotEnabled: boolean;
+  /** Read from the URL on the server, so the first HTML already has the right panes. */
+  resultsOpen: boolean;
 }) {
   // Without chat, results are the main surface, so start with them open.
-  const [initialOpen] = useState(() => !copilotEnabled || urlHasResultsState());
   return (
-    <WorkspaceProvider initialDrawerOpen={initialOpen}>
+    <WorkspaceProvider initialDrawerOpen={!copilotEnabled || resultsOpen}>
       <Workspace copilotEnabled={copilotEnabled}>{children}</Workspace>
     </WorkspaceProvider>
   );
@@ -76,7 +82,7 @@ function Workspace({ children, copilotEnabled }: { children: React.ReactNode; co
   const workspace = useWorkspace();
   const drawerOpen = workspace?.drawerOpen ?? false;
   const canvas = workspace?.canvas ?? null;
-  const isLg = useIsLg();
+  const isLg = useMinWidth(1024);
   const { overview } = useOverview();
 
   const [mobileTab, setMobileTab] = useState<MobileTab>(copilotEnabled ? "chat" : "results");
@@ -93,23 +99,17 @@ function Workspace({ children, copilotEnabled }: { children: React.ReactNode; co
     if (canvas) setMobileTab("results");
   }
 
-  const [drawerWidth, setDrawerWidth] = useState<number>(() => {
-    if (typeof window === "undefined") return DRAWER_WIDTH_DEFAULT;
-    try {
-      const saved = parseInt(window.localStorage.getItem(DRAWER_WIDTH_KEY) ?? "", 10);
-      if (Number.isFinite(saved)) return Math.min(Math.max(saved, DRAWER_WIDTH_MIN), DRAWER_WIDTH_MAX);
-    } catch {
-      // storage unavailable
-    }
-    return DRAWER_WIDTH_DEFAULT;
-  });
+  const savedWidth = useSyncExternalStore(noSubscription, readDrawerWidth, () => DRAWER_WIDTH_DEFAULT);
+  const [draggedWidth, setDraggedWidth] = useState<number | null>(null);
+  const drawerWidth = draggedWidth ?? savedWidth;
   useEffect(() => {
+    if (draggedWidth === null) return;
     try {
-      window.localStorage.setItem(DRAWER_WIDTH_KEY, String(drawerWidth));
+      window.localStorage.setItem(DRAWER_WIDTH_KEY, String(draggedWidth));
     } catch {
       // storage unavailable
     }
-  }, [drawerWidth]);
+  }, [draggedWidth]);
 
   const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
   const onDragStart = useCallback(
@@ -120,7 +120,7 @@ function Workspace({ children, copilotEnabled }: { children: React.ReactNode; co
         if (!dragRef.current) return;
         const next = dragRef.current.startWidth + (dragRef.current.startX - ev.clientX);
         const max = Math.min(DRAWER_WIDTH_MAX, window.innerWidth - 560);
-        setDrawerWidth(Math.min(Math.max(next, DRAWER_WIDTH_MIN), Math.max(DRAWER_WIDTH_MIN, max)));
+        setDraggedWidth(Math.min(Math.max(next, DRAWER_WIDTH_MIN), Math.max(DRAWER_WIDTH_MIN, max)));
       };
       const onUp = () => {
         dragRef.current = null;
@@ -133,9 +133,9 @@ function Workspace({ children, copilotEnabled }: { children: React.ReactNode; co
     [drawerWidth],
   );
 
-  // A chat result in the right pane takes the explore panel's room, so the conversation
-  // stays readable next to it. Closing the result brings the panel back.
-  const showExplore = isLg ? !(copilotEnabled && canvas) : mobileTab === "explore";
+  // The right side holds one thing at a time: the overview, or the companies it leads to.
+  // Closing the companies brings the overview back.
+  const showExplore = isLg ? !(copilotEnabled && drawerOpen) : mobileTab === "explore";
   const showChat = copilotEnabled && (isLg || mobileTab === "chat");
   // Desktop without chat: results take the whole center. Mobile: only on its tab.
   const showResults = isLg ? drawerOpen || !copilotEnabled : mobileTab === "results";
@@ -156,17 +156,8 @@ function Workspace({ children, copilotEnabled }: { children: React.ReactNode; co
   ) : null;
 
   return (
-    <div className="flex h-[calc(100dvh-3rem)] min-h-0 w-full flex-col overflow-hidden bg-background">
+    <div className="flex h-[calc(100dvh-3rem)] min-h-0 lg:h-dvh w-full flex-col overflow-hidden bg-background">
       <div className="flex min-h-0 flex-1">
-        {showExplore ? (
-          <aside
-            aria-label="Explore the data"
-            className="min-h-0 w-full shrink-0 overflow-y-auto overscroll-contain border-r border-border bg-card lg:w-[300px] xl:w-[320px]"
-          >
-            <ExplorePanel overview={overview} />
-          </aside>
-        ) : null}
-
         {copilotEnabled ? (
           <PendingQuestionReplay />
         ) : null}
@@ -194,7 +185,8 @@ function Workspace({ children, copilotEnabled }: { children: React.ReactNode; co
             showResults ? "flex" : "hidden",
             copilotEnabled && isLg ? "shrink-0 border-l border-border" : "flex-1",
           )}
-          style={copilotEnabled && isLg ? { width: drawerWidth } : undefined}
+          // The chat keeps a readable width however wide the pane was dragged on a larger screen.
+          style={copilotEnabled && isLg ? { width: drawerWidth, maxWidth: "calc(100% - 24rem)" } : undefined}
         >
           {copilotEnabled && isLg ? (
             <div
@@ -205,13 +197,14 @@ function Workspace({ children, copilotEnabled }: { children: React.ReactNode; co
             />
           ) : null}
           {copilotEnabled && isLg && !canvas ? (
-            <div className="flex h-11 shrink-0 items-center justify-between border-b border-border px-4">
+            <div className="flex h-12 shrink-0 items-center justify-between border-b border-border px-4">
               <span className="text-sm font-medium">Companies</span>
               <button
                 type="button"
                 onClick={() => workspace?.closeDrawer()}
                 className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground"
                 aria-label="Close companies"
+                title="Back to the overview"
               >
                 <PanelRightClose className="size-4" />
               </button>
@@ -221,6 +214,15 @@ function Workspace({ children, copilotEnabled }: { children: React.ReactNode; co
           {/* Browse stays mounted behind a chat result so its filters and scroll survive. */}
           <div className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5", canvas && "hidden")}>{children}</div>
         </section>
+
+        {showExplore ? (
+          <aside
+            aria-label="Explore the data"
+            className="min-h-0 w-full shrink-0 overflow-y-auto overscroll-contain border-border bg-background lg:w-[300px] lg:border-l"
+          >
+            <ExplorePanel overview={overview} />
+          </aside>
+        ) : null}
       </div>
 
       <nav className="shrink-0 border-t border-border bg-background lg:hidden" aria-label="Sections">

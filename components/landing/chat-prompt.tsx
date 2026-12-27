@@ -3,8 +3,13 @@
 import { captureEvent } from "../../lib/analytics/client";
 import { questionMetadata } from "../../lib/analytics/events";
 import Link from "next/link";
-import { ArrowRight, Loader2, Send } from "lucide-react";
+import { ArrowRight, ArrowUp } from "lucide-react";
 import { useCallback, useState } from "react";
+
+import { LogRow } from "../boardui/agent-log";
+import { AgentThinking } from "../boardui/agent-thinking";
+import { ComposerLight } from "../boardui/composer-light";
+import { LogoTile } from "./logo-tile";
 
 const DEFAULT_SUGGESTIONS = [
   "Has anyone built an AI tutor for K-12?",
@@ -17,6 +22,7 @@ const STORAGE_KEY = "yc_pending_question";
 type Citation = {
   id: number;
   name: string;
+  logoUrl: string | null;
   slug: string | null;
   batch: string | null;
   industry: string | null;
@@ -140,121 +146,138 @@ export function LandingChatPrompt({ suggestions = DEFAULT_SUGGESTIONS }: { sugge
     question.trim() ? `?q=${encodeURIComponent(question.trim())}` : ""
   }`;
 
+  const streaming = phase === "streaming";
+  // The server sends the companies it found first, then the answer as it is written.
+  const found = citations.length > 0;
+
   return (
     <div className="w-full">
-      <form onSubmit={onSubmit} className="relative">
-        <label htmlFor="landing-question" className="sr-only">
-          Ask a question about YC companies
-        </label>
-        <textarea
-          id="landing-question"
-          value={question}
-          onChange={(event) => setQuestion(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
-              event.preventDefault();
-              void submit(question);
-            }
-          }}
-          rows={2}
-          maxLength={500}
-          disabled={phase === "streaming"}
-          placeholder="Has anyone in YC built an AI bookkeeper for restaurants?"
-          className="block w-full resize-none rounded-lg border border-foreground/20 bg-background px-4 py-3.5 pr-14 text-base leading-relaxed text-foreground shadow-[0_1px_0_0_var(--border)] placeholder:text-muted-foreground focus:border-foreground/50 focus:outline-none focus:ring-4 focus:ring-primary/15"
-        />
-        <button
-          type="submit"
-          disabled={phase === "streaming" || !question.trim()}
-          className="absolute bottom-3 right-3 inline-flex size-9 items-center justify-center rounded-md bg-foreground text-background transition hover:bg-primary disabled:opacity-30"
-          aria-label="Ask"
-        >
-          {phase === "streaming" ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
-        </button>
-      </form>
+      <ComposerLight active={streaming}>
+        <form onSubmit={onSubmit} className="flex flex-col p-2.5">
+          <label htmlFor="landing-question" className="sr-only">
+            Ask a question about YC companies
+          </label>
+          <textarea
+            id="landing-question"
+            value={question}
+            onChange={(event) => setQuestion(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                void submit(question);
+              }
+            }}
+            rows={2}
+            maxLength={500}
+            readOnly={streaming}
+            placeholder="Has anyone in YC built an AI bookkeeper for restaurants?"
+            className="block w-full resize-none bg-transparent px-2.5 py-2 text-[17px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground"
+          />
+          <div className="flex items-center justify-between gap-3 pl-2.5">
+            <span className="text-xs text-muted-foreground">First question free, no account</span>
+            <button
+              type="submit"
+              disabled={streaming || !question.trim()}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-sm font-medium text-primary-foreground transition hover:opacity-90 disabled:bg-muted disabled:text-muted-foreground"
+            >
+              Ask
+              <ArrowUp className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+        </form>
+      </ComposerLight>
 
       {phase === "idle" ? (
-        <div className="mt-3 flex flex-col items-start gap-1.5 text-sm">
-          <span className="text-xs text-muted-foreground">Try one, no account needed:</span>
+        <ul className="mt-4 flex flex-wrap gap-2" aria-label="Example questions">
           {suggestions.map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => {
-                setQuestion(s);
-                void submit(s);
-              }}
-              className="group inline-flex items-center gap-1.5 text-left text-foreground/80 underline decoration-border underline-offset-4 transition hover:text-foreground hover:decoration-primary"
-            >
-              {s}
-              <ArrowRight className="size-3.5 opacity-0 transition group-hover:opacity-100" aria-hidden="true" />
-            </button>
+            <li key={s}>
+              <button
+                type="button"
+                onClick={() => {
+                  setQuestion(s);
+                  void submit(s);
+                }}
+                className="rounded-lg border border-border px-3 py-1.5 text-left text-sm text-muted-foreground transition hover:border-foreground/30 hover:text-foreground"
+              >
+                {s}
+              </button>
+            </li>
           ))}
-        </div>
+        </ul>
       ) : null}
 
-      {(phase === "streaming" || phase === "done") && (answer || citations.length > 0) ? (
-        <div className="mt-6 space-y-5 text-left" aria-live="polite">
+      {streaming || phase === "done" ? (
+        <div className="mt-6 space-y-5 text-left">
+          {streaming ? (
+            <div>
+              <AgentThinking label={!found ? "Searching the index" : answer ? "Writing the answer" : "Reading the closest matches"} />
+              {found ? (
+                <ol className="ml-1 mt-1">
+                  <LogRow last animate>
+                    <span className="text-xs leading-5 text-muted-foreground">
+                      Found {citations.map((citation) => citation.name).join(", ")}
+                    </span>
+                  </LogRow>
+                </ol>
+              ) : null}
+            </div>
+          ) : null}
+
           {answer ? (
-            <p className="whitespace-pre-wrap border-l-2 border-primary pl-4 text-[15px] leading-7 text-foreground">
+            <p aria-live="polite" className="whitespace-pre-wrap text-[16px] leading-7 text-foreground">
               {answer}
             </p>
           ) : null}
 
-          {citations.length > 0 ? (
-            <ul className="divide-y divide-border border-y border-border">
+          {found && answer ? (
+            <ul className="divide-y divide-border border-y border-border" aria-label="Companies cited">
               {citations.map((citation) => (
-                <li key={citation.id} className="flex items-baseline justify-between gap-4 py-2.5">
-                  <div className="min-w-0">
-                    <span className="font-medium text-foreground">{citation.name}</span>
-                    {citation.oneLiner ? (
-                      <span className="text-muted-foreground"> — {citation.oneLiner}</span>
-                    ) : null}
-                  </div>
-                  {citation.batch ? (
-                    <span className="shrink-0 font-mono text-xs text-muted-foreground">{citation.batch}</span>
-                  ) : null}
+                <li key={citation.id}>
+                  <Link href={`/companies/${citation.id}`} className="group flex items-center gap-3 py-2.5">
+                    <LogoTile src={citation.logoUrl} name={citation.name} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium text-foreground group-hover:text-primary">{citation.name}</span>
+                      {citation.oneLiner ? <span className="block truncate text-sm text-muted-foreground">{citation.oneLiner}</span> : null}
+                    </span>
+                    {citation.batch ? <span className="shrink-0 text-xs text-muted-foreground">{citation.batch}</span> : null}
+                  </Link>
                 </li>
               ))}
             </ul>
           ) : null}
 
           {phase === "done" ? (
-            <div className="flex flex-col gap-3 rounded-lg bg-muted px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-sm text-foreground">
-                Sign up to keep going. Your question carries over, with full company and founder cards.
-              </p>
-              <Link
-                href={signUpHref}
-                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background transition hover:bg-primary"
-              >
-                Continue free
-                <ArrowRight className="size-4" />
-              </Link>
-            </div>
+            <ContinueNotice href={signUpHref}>Sign up to keep going. Your question carries over, with full company and founder cards.</ContinueNotice>
           ) : null}
         </div>
       ) : null}
 
       {phase === "rate_limited" ? (
-        <div className="mt-6 flex flex-col gap-3 rounded-lg bg-muted px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-foreground">
-            You&apos;ve used your free question. Sign up and we&apos;ll answer this one first.
-          </p>
-          <Link
-            href={signUpHref}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background transition hover:bg-primary"
-          >
-            Continue free
-            <ArrowRight className="size-4" />
-          </Link>
+        <div className="mt-6">
+          <ContinueNotice href={signUpHref}>You&apos;ve used your free question. Sign up and we&apos;ll answer this one first.</ContinueNotice>
         </div>
       ) : null}
 
       {phase === "error" && errorMessage ? (
-        <p className="mt-4 text-sm text-red-600 dark:text-red-400" role="alert">
+        <p className="mt-4 text-sm text-destructive" role="alert">
           {errorMessage}
         </p>
       ) : null}
+    </div>
+  );
+}
+
+function ContinueNotice({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-3 rounded-xl bg-muted px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+      <p className="text-sm text-foreground">{children}</p>
+      <Link
+        href={href}
+        className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background transition hover:bg-primary hover:text-primary-foreground"
+      >
+        Continue free
+        <ArrowRight className="size-4" aria-hidden="true" />
+      </Link>
     </div>
   );
 }

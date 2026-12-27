@@ -44,6 +44,7 @@ export async function POST(request: Request) {
     const citations = found.companies.slice(0, 3).map((row) => ({
       id: row.id,
       name: row.name,
+      logoUrl: row.logoUrl,
       slug: row.slug,
       batch: row.batch,
       industry: row.industry,
