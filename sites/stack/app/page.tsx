@@ -7,7 +7,7 @@ import { ANYONE, peersOf } from "../../../lib/stack/peers";
 import { slotFor } from "../../../lib/stack/slots";
 import { STACK_CATEGORIES } from "../../../lib/stack/providers";
 import { validCohort, type VendorRow } from "../../../lib/stack/queries";
-import { getCohorts, getGenerations, getGroupTotals, getMostDocumented, getRecentlyAdded, getSwitches, getUsualStack, getVendors, getYoungDocumented } from "../cached";
+import { getCohorts, getGenerations, getGroupTotals, getMostDocumented, getRecentlyAdded, getSwitches, getToolMap, getUsualStack, getVendors, getYoungDocumented } from "../cached";
 import { Cohorts } from "../components/cohorts";
 import { CompanyFeed, type FeedRow } from "../components/company-feed";
 import { GapList } from "../components/generation-gap";
@@ -17,6 +17,7 @@ import { groupAnchor, Rail } from "../components/rail";
 import { SwitchList } from "../components/switch-list";
 import { jobHref, setsApart, StackBoard } from "../components/stack-board";
 import { Matchup } from "../components/matchup";
+import { ToolMapSection } from "../components/tool-map-section";
 import { PeerPicker } from "../components/peer-picker";
 import { BRAND, SITE_URL } from "../brand";
 import { companyHref, hostOf, plural, vendorHref, withCohort } from "../links";
@@ -35,7 +36,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
   // The explore sections describe every company, so a cohort view keeps to the category sheet.
   const exploring = cohort === "all";
   const [cohorts, vendors, documented, explore] = await Promise.all([getCohorts(), getVendors(cohort), exploring ? [] : getMostDocumented(cohort, 12),
-    exploring ? Promise.all([getGenerations(), getYoungDocumented(FEED), getRecentlyAdded(FEED), getSwitches(), getUsualStack(ANYONE), getUsualStack(group), getGroupTotals(group)]) : null]);
+    exploring ? Promise.all([getGenerations(), getYoungDocumented(FEED), getRecentlyAdded(FEED), getSwitches(), getUsualStack(ANYONE), getUsualStack(group), getGroupTotals(group), getToolMap()]) : null]);
   const byCategory = new Map<string, VendorRow[]>();
   for (const vendor of vendors) byCategory.set(vendor.category, [...(byCategory.get(vendor.category) ?? []), vendor]);
   const groups = [...new Set(STACK_CATEGORIES.map((category) => category.group))];
@@ -112,7 +113,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
     );
   }
 
-  const [generations, young, added, switches, everyone, stack, totals] = explore;
+  const [generations, young, added, switches, everyone, stack, totals, map] = explore;
   const gap = pickGap(generations);
   const races = pickRaces(byCategory, weekNumber(), 4).flatMap((id) => { const [a, b] = byCategory.get(id)!; return a && b ? [[a, b] as [VendorRow, VendorRow]] : []; });
   const apart = isAnyone(group) ? [] : setsApart(stack, everyone);
@@ -148,6 +149,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
       ) : null}
       {stack.length ? <StackBoard stack={stack} group={group} /> : <p className="empty">Too little is known about this group. Pick a wider one.</p>}
       <p className="board-next"><Link className="button" href="/my-stack">Compare yours</Link> <span>Tap the tools you use and see whose stack comes closest.</span></p>
+
+      <ToolMapSection map={map} />
 
       {races.length ? (
         <section className="block" id="races">

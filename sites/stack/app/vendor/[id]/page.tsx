@@ -7,13 +7,14 @@ import { COMPANY_PAGE, companyRows } from "../../../../../lib/stack/company-rows
 import { one, type Params } from "../../../../../lib/stack/finder";
 import { pickPairs } from "../../../../../lib/stack/pairing";
 import { categoryById, getCompanyTags, getPairing, getVendor, getVendorHistory, resolveAddress } from "../../../../../lib/stack/queries";
-import { getCatalog, getPairingBase, getPricing, getPricingCounts, getSwitches } from "../../../cached";
+import { getCatalog, getKeptRates, getPairingBase, getPricing, getPricingCounts, getSwitches } from "../../../cached";
 import { AboutFacts } from "../../../components/about";
 import { CompanyFilter } from "../../../components/company-filter";
 import { Correction } from "../../../components/correction";
 import { HistoryChart } from "../../../components/history-chart";
 import { JsonLd, breadcrumbData, itemListData } from "../../../components/json-ld";
 import { Logo } from "../../../components/logo";
+import { KeptSection } from "../../../components/kept";
 import { PricingSection } from "../../../components/pricing";
 import { PairedList } from "../../../components/paired-list";
 import { SwitchList } from "../../../components/switch-list";
@@ -43,9 +44,10 @@ export default async function VendorPage({ params, searchParams }: Props) {
   if (!vendor) notFound();
   const query = await searchParams;
   const category = vendor.category ? categoryById(vendor.category) : null;
-  const [{ tags, byCompany }, history, pairing, pairingBase, catalog, switches, [pricing], priced] = await Promise.all([getCompanyTags(vendor.id), getVendorHistory(vendor.id), getPairing(vendor.id), getPairingBase(), getCatalog(), getSwitches(), getPricing([vendor.id]), getPricingCounts()]);
+  const [{ tags, byCompany }, history, pairing, pairingBase, catalog, switches, [pricing], priced, rates] = await Promise.all([getCompanyTags(vendor.id), getVendorHistory(vendor.id), getPairing(vendor.id), getPairingBase(), getCatalog(), getSwitches(), getPricing([vendor.id]), getPricingCounts(), getKeptRates()]);
   const comparable = category && (priced.find((row) => row.category === category.id)?.published ?? 0) >= PRICING_MIN_TOOLS;
   const moves = switches.filter((change) => [...change.dropped, ...change.added].some((tool) => tool.id === vendor.id));
+  const kept = rates.tools.find((row) => row.id === vendor.id);
   const known = (id: string, kind: string) => (tags.some((tag) => tag.id === id && tag.kind === kind) ? id : "");
   const rivals = category ? catalog.filter((other) => other.category === category.id && other.id !== vendor.id).slice(0, 4) : [];
   // Tools that stand out among this vendor's customers. Without any, the plain "used beside it" list stays in the margin.
@@ -78,6 +80,7 @@ export default async function VendorPage({ params, searchParams }: Props) {
       </section>
       <AboutFacts host={vendor.domain} about={vendor.about} />
       {showHistory ? <HistoryChart years={history} vendor={vendor.name} /> : null}
+      {kept ? <KeptSection name={vendor.name} row={kept} all={rates.all} moves={moves.length > 0} /> : null}
       {pairs ? (
         <section className="pairs" id="paired">
           <div>

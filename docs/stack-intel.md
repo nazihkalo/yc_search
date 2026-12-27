@@ -239,6 +239,10 @@ A stack is a set of jobs, and companies like the reader's have already filled th
 
 **Changes** (`lib/stack/switches.ts`) compare neighbouring snapshots of the same vendor list, including those `npm run stack:history` reads from the web archive. A change means the list changed; it does not prove one tool replaced the other. With no archived lists the page is empty and the home page does not link to it.
 
+**Kept** (`lib/stack/kept.ts`) reads the same lists: of the companies that listed a tool about two years ago, how many still do. Shown on tool pages and in comparisons once 10 companies listed the tool.
+
+**The tool map and rivals** (`lib/stack/tool-map.ts`) use only what companies list themselves. Customers that vendors publish are mostly large, old companies, so counting them would make a tool look more established than it is. The map (home and category pages) needs 20 companies with a known founding year per tool. Rivals ("Either, or" on `/versus`) are same-job tools found together at most 60% as often as expected among companies of similar age and list length.
+
 **Search** (`lib/stack/search-intent.ts`) reads questions such as "clerk vs auth0" or "companies using stripe but not okta", web domains, common nicknames and small typos. It is rules only; no model is called.
 
 **Corrections** go to the `stack_corrections` table and change nothing by themselves. Closing one with `stack:corrections` only marks it; fix the data separately. Sending is limited per visitor (10 an hour, counted in each server's memory) and to 200 a day overall.

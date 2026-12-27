@@ -365,3 +365,20 @@ nav.quick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; } nav
 @media (max-width: 560px) { .top { column-gap: 8px; } .mcp-link { gap: 6px; padding: 0 9px 0 5px; } .mcp-link .agent-tile:nth-child(n + 3) { display: none; } }
 @media (max-width: 385px) { .mcp-link > span { display: none; } .mcp-link { padding: 0 11px; } }
 @media (max-width: 345px) { .top { column-gap: 6px; } .wordmark { gap: 7px; font-size: 16px; } .mcp-link { padding: 0 9px; } }
+
+/* Tools by reach and by the age of the companies listing them. */
+.tool-map .quick { margin-bottom: 14px; }
+.map-plot { position: relative; height: 600px; border: 1px solid var(--rule); border-radius: 6px; } .category-main .map-plot { height: 440px; }
+.map-field { position: absolute; inset: 0; overflow: hidden; border-radius: 5px; }
+.map-shade { position: absolute; background: var(--wash); }
+.map-corner { position: absolute; font-size: 14px; color: var(--soft); } .map-tick { position: absolute; font-size: 12px; color: var(--soft); transform: translateY(-50%); } .map-tick.at { transform: translateX(-50%); }
+.map-plot li { position: absolute; width: 0; height: 0; } .map-plot li:hover, .map-plot li:focus-within { z-index: 2; }
+.map-plot li a { position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; padding: 3px; text-decoration: none; } .map-plot .logo { border-radius: 5px; box-shadow: 0 0 0 1px var(--rule), 0 0 0 3px var(--paper); } .map-plot a:hover .logo { box-shadow: 0 0 0 2px var(--ink); }
+.map-name { position: absolute; left: 50%; top: 31px; transform: translateX(-50%); font-size: 12px; line-height: 15px; white-space: nowrap; }
+.map-name[data-side=above] { top: -14px; } .map-name[data-side=right], .map-name[data-side=left] { top: 9px; left: 33px; transform: none; } .map-name[data-side=left] { left: auto; right: 33px; }
+.map-plot .founding-tip { z-index: 3; pointer-events: none; }
+.map-axis { display: flex; justify-content: space-between; gap: 12px; margin: 8px 0; font-size: 13px; color: var(--soft); } .map-axis span:nth-child(2) { text-align: center; } .map-axis span:last-child { text-align: right; }
+.block.after { margin-bottom: 40px; }
+.rival-both { font-size: 13px; color: var(--soft); } .rival-both b { color: var(--ink); } .rival-both .meter { margin-bottom: 8px; }
+.kept { padding-top: 0; margin-bottom: 44px; } .kept .lede { font-size: 17px; margin-bottom: 14px; } .kept .lede strong { color: var(--ink); } .kept dl { margin: 0; max-width: 620px; } .kept dl > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 16px; align-items: center; min-height: 32px; } .kept dt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .kept dd { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 12px; align-items: center; } .kept .meter { height: 10px; }
+@media (max-width: 620px) { .map-plot, .category-main .map-plot { height: 460px; } .map-corner { font-size: 12px; } .map-axis { font-size: 12px; } .kept dl > div { grid-template-columns: 100px minmax(0, 1fr); } }

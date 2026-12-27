@@ -6,7 +6,9 @@ import { STACK_CATEGORIES, type StackCategory } from "./providers";
 import { C_SLUG, FOUNDING_YEAR, PROMINENCE, V_NAME, V_SLUG, categoryById, getCompanies, groupEvidence, query, queryOne, searchGraph, type CompanyRef, type SearchHit, type SearchLink } from "./queries";
 import { closest, matchTool, namesCategory, parseQuery, squash, typosAllowed, type CatalogTool } from "./search-intent";
 import { sectorLabel } from "./sectors";
-import { findSwitches, type ListChange, type ListCopy } from "./switches";
+import { findSwitches, type ListChange, type ListCopy, type ListedTool } from "./switches";
+import { keptRates } from "./kept";
+import { buildToolMap, findRivals, type ListedStack, type Rivals, type ToolMap } from "./tool-map";
 import { generationYears } from "./explore";
 
 // Queries behind the pages that answer a question: compare tools, shortlist, find companies, my stack, list changes, search.
@@ -141,25 +143,52 @@ export async function getNeighbourTools(companyIds: number[], own: number[], min
   { companies: idList(companyIds), own: idList(own), min });
 }
 
-export type Switch = ListChange & { company: CompanyRef };
-/** Every same-category change found in archived vendor lists, newest first. Empty where no history was loaded. */
-export async function getSwitches(): Promise<Switch[]> {
+/** What companies say they use themselves, without the customers vendors publish. */
+const OWN_LISTED = "stack_edges e JOIN vendors v ON v.id = e.vendor_id JOIN companies c ON c.id = e.company_id WHERE v.stack_category IS NOT NULL AND e.kind NOT IN ('case_study', 'logo')";
+const LISTED_TOOL = `'id', v.id, 'name', ${V_NAME}, 'slug', ${V_SLUG.replace(/ AS slug$/, "")}, 'domain', v.domain, 'category', v.stack_category`;
+
+/** Every reliable archived vendor list, and the "company:tool" pairs with evidence today. Empty where no history was loaded. */
+async function getListCopies(): Promise<{ copies: ListCopy[]; current: Set<string> }> {
   try {
     const rows = await query<{ id: string; company_id: number; page_url: string; captured_at: Date; vendors: number; tools: ListCopy["tools"] | null }>(`
       SELECT s.id, COALESCE(l.target_id, s.company_id)::int AS company_id, s.page_url, s.captured_at, s.vendors,
-        (SELECT JSON_AGG(DISTINCT JSONB_BUILD_OBJECT('id', v.id, 'name', ${V_NAME}, 'slug', ${V_SLUG.replace(/ AS slug$/, "")}, 'domain', v.domain, 'category', v.stack_category))
+        (SELECT JSON_AGG(DISTINCT JSONB_BUILD_OBJECT(${LISTED_TOOL}))
          FROM stack_history_vendors hv JOIN vendors listed ON listed.id = hv.vendor_id JOIN vendors v ON v.id = COALESCE(listed.stack_merged_into, listed.id)
          WHERE hv.snapshot_id = s.id AND v.stack_category IS NOT NULL) AS tools
       FROM stack_history_snapshots s LEFT JOIN stack_company_links l ON l.company_id = s.company_id WHERE s.reliable`);
-    if (!rows.length) return [];
+    if (!rows.length) return { copies: [], current: new Set() };
     const today = await query<{ pair: string }>(`SELECT DISTINCT company_id || ':' || vendor_id AS pair FROM stack_edges WHERE company_id IN (SELECT COALESCE(l.target_id, s.company_id) FROM stack_history_snapshots s LEFT JOIN stack_company_links l ON l.company_id = s.company_id)`);
-    const changes = findSwitches(rows.map((row) => ({ companyId: row.company_id, pageUrl: row.page_url, capturedAt: row.captured_at.toISOString(), vendors: row.vendors, tools: row.tools ?? [] })), new Set(today.map((row) => row.pair)));
-    const companies = new Map((await getCompanies([...new Set(changes.map((change) => change.companyId))])).map((company) => [company.id, company]));
-    return changes.flatMap((change) => { const company = companies.get(change.companyId); return company ? [{ ...change, company }] : []; });
+    return { copies: rows.map((row) => ({ companyId: row.company_id, pageUrl: row.page_url, capturedAt: row.captured_at.toISOString(), vendors: row.vendors, tools: row.tools ?? [] })), current: new Set(today.map((row) => row.pair)) };
   } catch (error) {
-    if ((error as { code?: string }).code === "42P01") return []; // undefined_table
+    if ((error as { code?: string }).code === "42P01") return { copies: [], current: new Set() }; // undefined_table
     throw error;
   }
+}
+
+export type Switch = ListChange & { company: CompanyRef };
+/** Every same-category change found in archived vendor lists, newest first. */
+export async function getSwitches(): Promise<Switch[]> {
+  const { copies, current } = await getListCopies();
+  const changes = findSwitches(copies, current);
+  if (!changes.length) return [];
+  const companies = new Map((await getCompanies([...new Set(changes.map((change) => change.companyId))])).map((company) => [company.id, company]));
+  return changes.flatMap((change) => { const company = companies.get(change.companyId); return company ? [{ ...change, company }] : []; });
+}
+
+/** How many companies still list each tool about two years on. */
+export async function getKeptRates(now = new Date()) {
+  const { copies, current } = await getListCopies();
+  return keptRates(copies, current, now);
+}
+
+/** Whose choice each tool is, and which tools for the same job rarely share a stack: both from the lists companies publish themselves. */
+export async function getToolMap(now = new Date()): Promise<ToolMap & { rivals: Rivals[] }> {
+  const years = generationYears(now);
+  const [stacks, tools] = await Promise.all([
+    query<ListedStack>(`SELECT c.id AS "companyId", ${FOUNDING_YEAR}::int AS year, ARRAY_AGG(DISTINCT v.id::int) AS tools FROM ${OWN_LISTED} GROUP BY c.id`),
+    query<ListedTool>(`SELECT DISTINCT ON (v.id) v.id::int AS id, ${V_NAME} AS name, ${V_SLUG}, v.domain, v.stack_category AS category FROM ${OWN_LISTED}`),
+  ]);
+  return { ...buildToolMap(stacks, tools, years.youngFrom), rivals: findRivals(stacks, tools, years) };
 }
 
 /** Tools and companies at a web address, whichever of a business's domains was typed. */

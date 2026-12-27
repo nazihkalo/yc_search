@@ -20,7 +20,7 @@ import { getCategoryCounts, getCompany, getCompanyTags, getSitemapRows, getVendo
 import { assignSlugs } from "../lib/stack/slugs";
 import { closeCorrection, DAILY_LIMIT, listCorrections, saveCorrection } from "../lib/stack/corrections";
 import { strengthOf } from "../lib/stack/freshness";
-import { findCompanies, getNeighbourTools, getShortlist, getSwitches, getToolComparison, getToolsByToken, smartSearch } from "../lib/stack/tool-queries";
+import { findCompanies, getNeighbourTools, getShortlist, getKeptRates, getSwitches, getToolComparison, getToolMap, getToolsByToken, smartSearch } from "../lib/stack/tool-queries";
 import { COMPANY_POSTS, syncCompanyPosts } from "../lib/stack/company-posts";
 import { PROVIDERS } from "../lib/stack/providers";
 import { indexedCompanies } from "../lib/stack/identity";
@@ -696,6 +696,12 @@ dbTest("changes are read from archived lists, and corrections wait for a person"
   await snapshot("2023-09-01", ["Auth0"], false);
   assert.deepEqual((await getSwitches()).map((change) => [change.company.name, change.dropped.map((tool) => tool.name), change.added.map((tool) => tool.name)]), [["Acme", ["Auth0"], ["Okta"]]]);
 
+  // One company is far too few to show a share, but its lists are read.
+  const kept = await getKeptRates(new Date("2023-08-01"));
+  assert.deepEqual([kept.companies, kept.tools], [0, []]);
+  await snapshot("2025-01-10", ["Okta", "Stripe", "Datadog"]);
+  assert.deepEqual((({ companies, all }) => ({ companies, all }))(await getKeptRates(new Date("2025-02-01"))), { companies: 1, all: { listed: 3, kept: 2 } });
+
   const correction = { kind: "company" as const, entityId: 1, reason: "outdated" as const, message: "Moved to Okta", sourceUrl: null };
   assert.equal(await saveCorrection(correction), "saved");
   assert.equal(await saveCorrection(correction), "saved");
@@ -706,4 +712,17 @@ dbTest("changes are read from archived lists, and corrections wait for a person"
   assert.equal(await saveCorrection({ ...correction, message: "One more" }), "full");
   assert.equal(await closeCorrection(Number(open[0].id), "accepted"), 1);
   assert.equal(await closeCorrection(Number(open[0].id), "rejected"), 0);
+});
+
+dbTest("the tool map counts companies' own lists and leaves out customers vendors publish", async () => {
+  const db = getDb();
+  const ids = await syncProviders();
+  for (let id = 1; id <= 24; id++) {
+    await db.query("INSERT INTO companies (id, name, website, source_kind, founded_year) VALUES ($1, $2, $3, 'yc', $4)", [id, `Company${id}`, `https://company${id}.com`, id <= 6 ? 2024 : 2008]);
+    await db.query("INSERT INTO company_vendors (company_id, vendor_id, raw_vendor_name, relationship_type, confidence, evidence_url, source_type, evidence_snippet) VALUES ($1, $2, 'x', 'subprocessor', 0.9, 'https://x.com', 'crawl4ai_trust', 'x')", [id, ids.get("Okta")]);
+    await db.query("INSERT INTO stack_customer_evidence (vendor_id, kind, evidence_url, customer_key, customer_name, evidence_text, company_id, resolution, confidence) VALUES ($1, 'logo', 'https://auth0.com/customers', $2, $2, 'x', $3, 'domain', 0.9)", [ids.get("Auth0"), `company${id}`, id]);
+  }
+  const map = await getToolMap(new Date("2026-06-01"));
+  assert.deepEqual([map.youngFrom, map.companies, map.dated, map.young, map.rivals], [2022, 24, 24, 6, []]);
+  assert.deepEqual(map.tools.map((tool) => [tool.name, tool.category, tool.companies, tool.young]), [["Okta", "identity-providers", 24, 6]]);
 });

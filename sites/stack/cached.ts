@@ -37,6 +37,8 @@ export const boardJobs = async (perJob = 6) => {
 };
 export const getToolComparison = cached("tool-comparison", (ids: number[]) => t.getToolComparison(ids));
 export const getSwitches = cached("switches", t.getSwitches);
+export const getKeptRates = cached("kept-rates", () => t.getKeptRates());
+export const getToolMap = cached("tool-map", () => t.getToolMap());
 export const getPricing = cached("pricing", p.getPricing);
 export const getPricingCounts = cached("pricing-counts", p.getPricingCounts);
 /** Every categorised tool with its count: what typed names are matched against. */
