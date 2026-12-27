@@ -10,13 +10,18 @@ import type { StackCategory } from "./providers";
 const list = (domains: string) => domains.trim().split(/\s+/);
 
 export const FOUND_TOOLS: Partial<Record<StackCategory, string[]>> = {
-  "foundational-llms": list("writer.com"),
-  "agent-tools": list("mastra.ai kernel.sh"),
-  "voice-ai-models-infrastructure": list("vapi.ai daily.co"),
-  "image-video-ai": list("photoroom.com"),
+  "foundational-llms": list("voyageai.com deepseek.com aleph-alpha.com upstage.ai inceptionlabs.ai nousresearch.com"),
+  "model-serving-inference": list("novita.ai runware.ai friendli.ai anyscale.com relace.ai tinfoil.sh appliedcompute.com"),
+  "agent-tools": list("mastra.ai kernel.sh daytona.io getzep.com"),
+  "coding-agents": list("ampcode.com niteshift.dev"),
+  "search-research-ai": list("you.com jina.ai"),
+  "voice-ai-models-infrastructure": list("vapi.ai daily.co retellai.com inworld.ai krisp.ai rime.ai speechmatics.com synthflow.ai bland.com resemble.ai rev.com wellsaid.io murf.ai hume.ai"),
+  // Picked for the pictures and clips they make, whether the model is their own (Kling) or many makers' (Higgsfield).
+  "image-video-ai": list(`photoroom.com higgsfield.ai kling.ai lumalabs.ai minimax.io stability.ai recraft.ai krea.ai flora.ai leonardo.ai opus.pro descript.com invideo.io
+    creatify.ai captions.ai colossyan.com pictory.ai topazlabs.com kapwing.com tavus.io hedra.com anam.ai wondercraft.ai mirelo.ai moonvalley.com`),
   "data-warehouses": list("cloudera.com"),
   pipelines: list("informatica.com coalesce.io reducto.ai"),
-  "business-intelligence": list("popsql.com getnao.io plecto.com"),
+  "business-intelligence": list("popsql.com getnao.io plecto.com julius.ai"),
   cloud: list("ibm.com nutanix.com knoxsystems.com"),
   "web-hosting-and-site-builders": list("acquia.com pantheon.io duda.co instapage.com kontent.ai hygraph.com replo.app"),
   devops: list("circleci.com pulumi.com spacelift.io cloudbees.com bitrise.io perforce.com trunk.io swarmia.com readme.com gearset.com cypress.io momentic.ai smartbear.com konghq.com tyk.io wundergraph.com"),
@@ -26,10 +31,10 @@ export const FOUND_TOOLS: Partial<Record<StackCategory, string[]>> = {
   "product-analytics-cdp-event-infrastructure": list("usertesting.com kameleoon.com appcues.com treasure.ai userinterviews.com dscout.com rallyuxr.com medallia.com alida.com"),
   "identity-providers": list("goteleport.com onelogin.com yubico.com lumos.com"),
   payments: list("plaid.com mollie.com tremendous.com"),
-  "ai-support-bots": list("genesys.com aircall.io dialpad.com fin.ai livechat.com helpscout.com deskpro.com natterbox.com capacity.com open.cx parloa.com sleekflow.io superchat.com respond.io"),
+  "ai-support-bots": list("genesys.com aircall.io dialpad.com fin.ai livechat.com helpscout.com deskpro.com natterbox.com capacity.com open.cx parloa.com sleekflow.io superchat.com respond.io cresta.com botpress.com chatbase.co"),
   "project-management": list("aha.io productboard.com tempo.io teamwork.com zenhub.com slite.com rocketlane.com kantata.com process.st"),
   communication: list("webex.com kumospace.com"),
-  "content-creation": list("vidyard.com riverside.com jitter.video"),
+  "content-creation": list("vidyard.com riverside.com jitter.video writer.com jasper.ai hypotenuse.ai"),
   "application-security": list("fossa.com endorlabs.com salt.security depthfirst.com"),
   "endpoint-security": list("huntress.com ninjaone.com ivanti.com trendmicro.com"),
   compliance: list("riskified.com bugcrowd.com tenable.com rapid7.com sysdig.com doppel.com adaptivesecurity.com ketch.com datagrail.io tufin.com praetorian.com"),
@@ -66,6 +71,28 @@ export const FOUND_NAMES: Record<string, string> = {
   "oneclicklca.com": "One Click LCA", "getresponse.com": "GetResponse", "bairesdev.com": "BairesDev", "perforce.com": "Perforce", "textmagic.com": "Textmagic",
   "restaurant365.com": "Restaurant365", "propelleraero.com": "Propeller Aero",
 };
+
+/** Tools sorted anew: [site, the category it had]. Without this the old one would be kept as if set by hand. */
+export const RESORTED: Array<[string, StackCategory]> = [["writer.com", "foundational-llms"]];
+
+/** Tools that trust pages name without a site, sorted the same way by the name printed there. */
+export const NAMED_TOOLS: Partial<Record<StackCategory, string[]>> = {
+  "foundational-llms": ["Google Gemini", "Google Vertex AI", "Amazon Bedrock", "Azure OpenAI", "Meta", "BytePlus", "Z.ai"],
+  "ai-gateways": ["Vercel AI Gateway"],
+  "model-serving-inference": ["Parasail", "Prodia", "Cloudflare Workers AI"],
+  "voice-ai-models-infrastructure": ["Soniox", "Sonix", "Amazon Transcribe", "Amazon Polly", "Hamsa AI", "CobaltSpeech", "Reson8"],
+  "image-video-ai": ["Freepik", "Pika", "Pixverse", "LTX", "SyncLabs", "Tripo AI", "Seedance 2.0", "Enhancor.ai", "Pictographic", "Bria Artificial Intelligence"],
+};
+
+/** Other names of one product on trust pages: [name printed there, the tool's name or site]. */
+export const NAMED_PRODUCTS: Array<[string, string]> = [
+  ["Google Gemini API", "Google Gemini"], ["Gemini", "Google Gemini"], ["Gemini Enterprise", "Google Gemini"], ["Google AI Studio", "Google Gemini"],
+  ["Google Cloud Vertex AI (Gemini)", "Google Vertex AI"], ["Google Cloud Platform - Vertex AI", "Google Vertex AI"],
+  ["Bedrock", "Amazon Bedrock"], ["AWS Bedrock", "Amazon Bedrock"],
+  ["Microsoft Azure OpenAI", "Azure OpenAI"], ["Azure OpenAI Service", "Azure OpenAI"], ["Microsoft Azure OpenAI Service", "Azure OpenAI"],
+  ["Claude Code", "anthropic.com"], ["OpenAI Foundation", "openai.com"], ["Grok", "x.ai"], ["Together Computer, Inc.", "together.ai"], ["Cerebras Inference", "cerebras.ai"],
+  ["FireworksAI", "fireworks.ai"], ["Cantab Research Limited", "speechmatics.com"], ["Lightricks Ltda AI, Inc.", "LTX"],
+];
 
 /** Second sites of a tool that is tracked under its maker: [site, maker's site]. */
 export const FOUND_PRODUCTS: Array<[string, string]> = [["claude.com", "anthropic.com"]];

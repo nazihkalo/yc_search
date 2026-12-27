@@ -6,7 +6,7 @@ import { execute, query, queryOne, withTransaction } from "../db";
 import { persistList } from "../company-discovery/store";
 import { normalizeVendorName } from "../vendor-intelligence";
 import { ALSO } from "./also";
-import { FOUND_NAMES, FOUND_PRODUCTS, FOUND_TOOLS } from "./found-tools";
+import { FOUND_NAMES, FOUND_PRODUCTS, FOUND_TOOLS, NAMED_PRODUCTS, NAMED_TOOLS, RESORTED } from "./found-tools";
 import { LEGACY_CATEGORY, PROVIDERS, STACK_CATEGORIES } from "./providers";
 import { enqueue } from "./queue";
 import { fetchPage, sitemapUrls } from "./crawl";
@@ -15,7 +15,7 @@ import { indexedCompanies } from "./identity";
 
 /** Registers the curated vendors and backfills categories for the rest. */
 export async function syncProviders() {
-  const ids = new Map<string, number>();
+  const ids = new Map<string, number>(), listed: number[] = [];
   // Categories are renamed over time; a vendor left on a retired one would vanish from the site.
   await execute("UPDATE vendors SET stack_category = NULL WHERE stack_category IS NOT NULL AND NOT (stack_category = ANY(string_to_array(@valid, ',')))", { valid: STACK_CATEGORIES.map((category) => category.id).join(",") });
   for (const provider of PROVIDERS) {
@@ -24,6 +24,7 @@ export async function syncProviders() {
       `SELECT id, normalized_name, domain FROM vendors WHERE domain = @domain OR normalized_name IN (${names.map((_, i) => `@n${i}`).join(", ")})`,
       { domain: provider.domain, ...Object.fromEntries(names.map((name, i) => [`n${i}`, name])) });
     const main = matches.find((row) => row.domain === provider.domain) ?? matches.find((row) => row.normalized_name === names[0]) ?? matches[0];
+    listed.push(...matches.map((row) => Number(row.id)));
     if (main) {
       for (const match of matches) await execute("UPDATE vendors SET stack_category = @category WHERE id = @id", { category: provider.category, id: Number(match.id) });
       if (!main.domain) await execute("UPDATE vendors SET domain = @domain WHERE id = @id", { domain: provider.domain, id: Number(main.id) });
@@ -47,6 +48,7 @@ export async function syncProviders() {
   await syncFoundTools();
   // Vendors added at run time carry their category in the table.
   await execute("UPDATE vendors v SET stack_category = p.category FROM stack_providers p WHERE p.vendor_id = v.id AND p.origin <> 'seed' AND v.stack_category IS DISTINCT FROM p.category");
+  await syncNamedTools(listed);
   for (const [legacy, category] of Object.entries(LEGACY_CATEGORY)) {
     if (category) await execute("UPDATE vendors SET stack_category = @category WHERE stack_category IS NULL AND category = @legacy", { category, legacy });
   }
@@ -65,19 +67,38 @@ async function syncOtherCategories() {
     WHERE f.id = v.id AND v.stack_also <> f.wanted`, { list: JSON.stringify(Object.entries(ALSO).map(([domain, also]) => ({ domain, also }))) });
 }
 
+/**
+ * Sorts the tools trust pages name without a site, then empties the LLM category of everything no
+ * list put there: "AI/model provider" used to mean LLM, whatever the tool made.
+ */
+async function syncNamedTools(listed: number[]) {
+  const named = JSON.stringify(Object.entries(NAMED_TOOLS).flatMap(([category, names]) => names.map((name) => ({ name: normalizeVendorName(name), category }))));
+  await execute(`UPDATE vendors v SET stack_category = f.category FROM jsonb_to_recordset(@named::jsonb) AS f(name text, category text)
+    WHERE v.normalized_name = f.name AND v.domain IS NULL AND v.stack_category IS DISTINCT FROM f.category`, { named });
+  await execute(`UPDATE vendors v SET stack_category = NULL WHERE v.stack_category = 'foundational-llms' AND NOT (v.id = ANY(string_to_array(@listed, ',')::bigint[]))
+    AND NOT EXISTS (SELECT 1 FROM stack_providers p WHERE p.vendor_id = v.id AND p.category = 'foundational-llms')
+    AND NOT EXISTS (SELECT 1 FROM jsonb_to_recordset(@named::jsonb) AS f(name text, category text) WHERE f.name = v.normalized_name AND f.category = 'foundational-llms' AND v.domain IS NULL)`,
+  { named, listed: listed.join(",") });
+  for (const [name, tool] of NAMED_PRODUCTS) await linkProduct("v.normalized_name = @from AND v.domain IS NULL", "(m.domain = @into OR (m.normalized_name = @name AND m.domain IS NULL))",
+    { from: normalizeVendorName(name), into: tool, name: normalizeVendorName(tool) });
+}
+
+/** Counts one vendor under another from the next merge run. A link made by hand is kept. */
+const linkProduct = (from: string, into: string, values: Record<string, string>) => execute(`INSERT INTO stack_entity_links (vendor_id, target_id, relation, method, confidence, note)
+    SELECT DISTINCT ON (v.id) v.id, m.id, 'product_of', 'manual', 1, 'found-tools.ts' FROM vendors v, vendors m WHERE ${from} AND ${into} AND v.id <> m.id ORDER BY v.id, m.domain NULLS LAST, m.id
+    ON CONFLICT (vendor_id) DO UPDATE SET target_id = EXCLUDED.target_id, relation = EXCLUDED.relation, method = 'manual', confidence = 1, note = EXCLUDED.note, decided_at = NOW()
+    WHERE stack_entity_links.method <> 'manual'`, values);
+
 /** Applies the sorted list of crawled tools. A category someone set by hand is kept. */
 async function syncFoundTools() {
+  for (const [domain, category] of RESORTED) await execute("UPDATE stack_providers SET category = NULL WHERE domain = @domain AND category = @category AND origin <> 'seed'", { domain, category });
   const sorted = Object.entries(FOUND_TOOLS).flatMap(([category, domains]) => domains.map((domain) => ({ domain, category })));
   await execute(`UPDATE stack_providers p SET category = f.category FROM jsonb_to_recordset(@sorted::jsonb) AS f(domain text, category text)
     WHERE p.domain = f.domain AND p.origin <> 'seed' AND p.category IS NULL`, { sorted: JSON.stringify(sorted) });
   const names = JSON.stringify(Object.entries(FOUND_NAMES).map(([domain, name]) => ({ domain, name })));
   await execute("UPDATE stack_providers p SET name = f.name FROM jsonb_to_recordset(@names::jsonb) AS f(domain text, name text) WHERE p.domain = f.domain AND p.name <> f.name", { names });
   await execute("UPDATE vendors v SET canonical_name = f.name FROM jsonb_to_recordset(@names::jsonb) AS f(domain text, name text) WHERE v.domain = f.domain AND v.canonical_name <> f.name", { names });
-  // Counted under its maker from the next merge run.
-  for (const [site, maker] of FOUND_PRODUCTS) await execute(`INSERT INTO stack_entity_links (vendor_id, target_id, relation, method, confidence, note)
-    SELECT v.id, m.id, 'product_of', 'manual', 1, 'found-tools.ts' FROM vendors v, vendors m WHERE v.domain = @site AND m.domain = @maker
-    ON CONFLICT (vendor_id) DO UPDATE SET target_id = EXCLUDED.target_id, relation = EXCLUDED.relation, method = 'manual', confidence = 1, note = EXCLUDED.note, decided_at = NOW()
-    WHERE stack_entity_links.method <> 'manual'`, { site, maker });
+  for (const [site, maker] of FOUND_PRODUCTS) await linkProduct("v.domain = @site", "m.domain = @maker", { site, maker });
 }
 
 export type StoredProvider = { vendor_id: number; name: string; domain: string; category: string | null; customers_url: string | null; case_prefix: string | null; status: string; page_hash: string | null; origin: string };
