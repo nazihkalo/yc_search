@@ -1,5 +1,6 @@
 "use client";
 
+import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
@@ -14,6 +15,11 @@ type Item = { key: string; kind: Exclude<Scope, "all"> | "answer"; label: string
 const SCOPES: { id: Scope; label: string }[] = [{ id: "all", label: "All" }, { id: "vendor", label: "Tools" }, { id: "company", label: "Companies" }, { id: "category", label: "Categories" }, { id: "sector", label: "Sectors" }];
 const HEADING: Record<Item["kind"], string> = { answer: "Go to", category: "Categories", vendor: "Tools", company: "Companies", sector: "Sectors" };
 const noop = () => () => {};
+type Opening = { via: "keyboard" | "button" | "menu" | "home" | "example"; text?: string };
+const OPEN_EVENT = "stack:open-search";
+
+/** Opens the site search from anywhere on the page, optionally with something already typed. */
+export const openSearch = (opening: Opening) => window.dispatchEvent(new CustomEvent<Opening>(OPEN_EVENT, { detail: opening }));
 
 /** Site-wide search in a dialog: Command-K or "/" opens it, and a scope narrows what it looks through. */
 export function Command({ categories, sectors }: { categories: { id: string; label: string; group: string }[]; sectors: { id: string; label: string }[] }) {
@@ -30,8 +36,9 @@ export function Command({ categories, sectors }: { categories: { id: string; lab
   const remote = scope === "all" || scope === "vendor" || scope === "company";
   const key = `${scope}:${term}`;
 
-  const show = (via: "keyboard" | "button") => {
+  const show = ({ via, text: typed }: Opening) => {
     if (dialog.current?.open) return;
+    if (typed) setText(typed);
     dialog.current?.showModal(); input.current?.select();
     track("search_opened", { surface: "command", via });
   };
@@ -40,11 +47,13 @@ export function Command({ categories, sectors }: { categories: { id: string; lab
       const typing = event.target instanceof HTMLElement && (event.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName));
       if ((event.key === "k" && (event.metaKey || event.ctrlKey)) || (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey && !event.altKey)) {
         event.preventDefault();
-        if (dialog.current?.open && event.key === "k") dialog.current.close(); else show("keyboard");
+        if (dialog.current?.open && event.key === "k") dialog.current.close(); else show({ via: "keyboard" });
       }
     };
+    const onOpen = (event: Event) => show((event as CustomEvent<Opening>).detail);
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    window.addEventListener(OPEN_EVENT, onOpen);
+    return () => { document.removeEventListener("keydown", onKey); window.removeEventListener(OPEN_EVENT, onOpen); };
   }, []);
 
   useEffect(() => {
@@ -96,12 +105,14 @@ export function Command({ categories, sectors }: { categories: { id: string; lab
 
   return (
     <>
-      <button type="button" className="search-open" onClick={() => show("button")} aria-keyshortcuts={mac ? "Meta+K" : "Control+K"}>
-        <span>Search tools, companies, categories</span><kbd>{mac ? "⌘K" : "Ctrl K"}</kbd>
+      <button type="button" className="search-open" onClick={() => show({ via: "button" })} aria-keyshortcuts={mac ? "Meta+K" : "Control+K"}>
+        <Search size={17} strokeWidth={2} aria-hidden="true" /><span>Search tools, companies, categories</span><kbd>{mac ? "⌘K" : "Ctrl K"}</kbd>
       </button>
+      <button type="button" className="search-icon" aria-label="Search" onClick={() => show({ via: "menu" })}><Search size={20} strokeWidth={2} aria-hidden="true" /></button>
       <dialog ref={dialog} className="command" aria-label="Search" onClose={() => { setText(""); setScope("all"); setActive(0); }}
         onClick={(event) => { if (event.target === dialog.current) dialog.current.close(); }}>
         <div className="command-box">
+          <button type="button" className="command-close" onClick={() => dialog.current?.close()}>Cancel</button>
           <input ref={input} type="search" role="combobox" autoComplete="off" value={text} placeholder="Search tools, companies, categories and sectors" aria-label="Search"
             aria-expanded="true" aria-controls={listId} aria-activedescendant={items.length ? `${listId}-${at}` : undefined}
             onChange={(event) => { setText(event.target.value); setActive(0); }}

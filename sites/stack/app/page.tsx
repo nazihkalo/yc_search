@@ -13,6 +13,7 @@ import { CompanyFeed, type FeedRow } from "../components/company-feed";
 import { GapList } from "../components/generation-gap";
 import { JsonLd, siteData } from "../components/json-ld";
 import { Logo } from "../components/logo";
+import { HomeSearch } from "../components/home-search";
 import { groupAnchor, Rail } from "../components/rail";
 import { SwitchList } from "../components/switch-list";
 import { setsApart, StackBoard } from "../components/stack-board";
@@ -130,6 +131,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
           <div>
             <h1>{isAnyone(group) ? BRAND.tagline : `What ${who} run`}</h1>
             <p>Built from subprocessor lists, customer stories, vendors’ customer pages and companies’ own posts.</p>
+            <HomeSearch />
           </div>
           <dl className="stats">
             {([["companies", totals.companies], ["tools", totals.tools], ["categories", stack.length], ["sourced links", totals.links]] as const).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value.toLocaleString("en-US")}</dd></div>)}
