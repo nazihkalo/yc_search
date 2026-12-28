@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Minus, Plus, SlidersHorizontal, X } from "lucide-react";
+import { Check, Minus, SlidersHorizontal, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useOptimistic, useRef, useState, type ReactNode } from "react";
 
@@ -64,7 +64,7 @@ export function ToolBoard({ jobs, picked, max, page, extra = "", children }: { j
             <h2 className="job"><JobIcon category={job.category} />{job.label}</h2>
             <div>{job.tools.map((tool) => (
               <button key={tool.id} type="button" aria-pressed={has(tool.id)} disabled={full && !has(tool.id)} onClick={() => toggle(tool, "board")}>
-                <Logo domain={tool.domain} tool={tool.name} size={24} /><span>{tool.name}</span>{has(tool.id) ? <Check size={15} strokeWidth={2.5} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}
+                <Logo domain={tool.domain} tool={tool.name} size={24} /><span>{tool.name}</span>{has(tool.id) ? <Check size={12} strokeWidth={3} aria-hidden="true" /> : null}
               </button>
             ))}</div>
           </section>

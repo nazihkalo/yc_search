@@ -18,6 +18,7 @@ export type Topic = {
 const CATEGORY_TOPICS: Record<StackCategory, Omit<Topic, "categories">> = {
   "foundational-llms": { slug: "llm", noun: "LLM" },
   "model-serving-inference": { slug: "inference", noun: "model inference provider" },
+  "ai-gateways": { slug: "ai-gateway", noun: "AI gateway" },
   neocloud: { slug: "gpu-cloud", noun: "GPU cloud" },
   "wholesale-gpu-capacity": { slug: "gpu-capacity", noun: "GPU capacity provider" },
   "vector-databases": { slug: "vector-database", noun: "vector database" },
@@ -27,7 +28,7 @@ const CATEGORY_TOPICS: Record<StackCategory, Omit<Topic, "categories">> = {
   "search-research-ai": { slug: "search-api", noun: "search API" },
   "voice-ai-models-infrastructure": { slug: "voice-ai", noun: "voice AI" },
   "coding-agents": { slug: "coding-agent", noun: "coding agent" },
-  "image-video-ai": { slug: "image-video-ai", noun: "image and video AI" },
+  "image-video-ai": { slug: "image-video-ai", noun: "image and video generation tools" },
   "ai-meeting-notetakers": { slug: "meeting-notetaker", noun: "AI meeting notetaker" },
   "ai-dictation": { slug: "dictation", noun: "AI dictation tool" },
   "data-warehouses": { slug: "data-warehouse", noun: "data warehouse" },

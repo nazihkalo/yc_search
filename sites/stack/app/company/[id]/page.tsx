@@ -13,6 +13,7 @@ import { AboutFacts } from "../../../components/about";
 import { Correction } from "../../../components/correction";
 import { SwitchList } from "../../../components/switch-list";
 import { JsonLd, breadcrumbData, faqData, organizationData } from "../../../components/json-ld";
+import { PageNav } from "../../../components/page-nav";
 import { EvidenceLinks } from "../../../components/evidence";
 import { Logo } from "../../../components/logo";
 import { RoleSwitch } from "../../../components/role-switch";
@@ -20,6 +21,8 @@ import { StackOverlap } from "../../../components/stack-overlap";
 import { companyHref, companyToken, companyTopicHref, hostOf, idFromToken, plural, vendorHref } from "../../../links";
 
 export const dynamic = "force-dynamic";
+/** Topic pages listed before the rest fold away. */
+const TOPICS = 8;
 type Props = { params: Promise<{ id: string }> };
 const load = cache(async (token: string) => {
   const address = await resolveAddress("company", token, idFromToken);
@@ -52,6 +55,7 @@ export default async function CompanyPage({ params }: Props) {
   const moves = switches.filter((change) => change.company.id === company.id);
   const sections = [...STACK_CATEGORIES.map((category) => ({ id: category.id as string, label: category.label, tools: company.stack.filter((tool) => tool.category === category.id) })),
     { id: "other", label: "Other vendors", tools: company.stack.filter((tool) => !tool.category) }].filter((section) => section.tools.length);
+  const topicLink = ({ topic, tools }: (typeof company.topics)[number]) => <li key={topic.slug}><Link href={companyTopicHref(company, topic)}>{topicQuestion(topic, company.name)}</Link> <span className="count">{tools.length}</span></li>;
   return (
     <>
       {company.faq.length ? <JsonLd data={faqData(company.faq)} /> : null}
@@ -62,14 +66,15 @@ export default async function CompanyPage({ params }: Props) {
         <div>
           <h1>What {company.name} uses</h1>
           {company.about.description ? <p>{company.about.description}</p> : null}
-          {company.asVendor ? <RoleSwitch current="company" companyHref={companyHref(company)} vendorHref={vendorHref({ ...company.asVendor, name: company.name })} tools={company.stack.length} users={company.asVendor.companies} /> : null}
           {company.includes.length ? <p>Includes {company.includes.map((item) => item.name).join(", ")}, whose {company.includes.length > 1 ? "websites now lead" : "website now leads"} to {company.name}.</p> : null}
           <p>{company.summary}{company.stack.length ? ` ${ABSENCE_NOTE(company.name)}` : ""}</p>
           {company.sectors.length ? <p className="sectors">{company.sectors.map((sector) => <Link key={sector.id} href={`/?cohort=${encodeURIComponent(`sector:${sector.id}`)}`} title={`What ${sector.label} companies use`}>{sector.label}</Link>)}</p> : null}
+          {company.asVendor ? <RoleSwitch current="company" companyHref={companyHref(company)} vendorHref={vendorHref({ ...company.asVendor, name: company.name })} tools={company.stack.length} users={company.asVendor.companies} /> : null}
         </div>
         <Link className="button" href={`/compare?c=${companyToken(company)}`}>Compare stack</Link>
       </section>
       <AboutFacts host={host} about={company.about} />
+      <PageNav links={[overlap ? { href: "#overlap", label: "Stack overlap" } : null, moves.length ? { href: "#changes", label: "List changes" } : null]} />
       <div className="split">
         <section>
           <h2>{company.stack.length ? plural(company.stack.length, "tool") : "Stack"}</h2>
@@ -91,14 +96,6 @@ export default async function CompanyPage({ params }: Props) {
           ) : <p className="empty">No public evidence found for {company.name} yet.</p>}
         </section>
         <aside>
-          {company.topics.length ? (
-            <>
-              <h2>By topic</h2>
-              <ul className="lists">{company.topics.map(({ topic, tools }) => (
-                <li key={topic.slug}><Link href={companyTopicHref(company, topic)}>{topicQuestion(topic, company.name)}</Link> <span className="count">{tools.length}</span></li>
-              ))}</ul>
-            </>
-          ) : null}
           {overlap ? (
             <>
               <h2>Closest stacks</h2>
@@ -122,6 +119,13 @@ export default async function CompanyPage({ params }: Props) {
                 {company.batch ? <li>Y Combinator, {company.batch}</li> : null}
                 {company.lists.map((list) => <li key={list.url}><a href={list.url} target="_blank" rel="noopener noreferrer">{list.title}</a>{list.rank ? `, ranked ${list.rank}` : ""}</li>)}
               </ul>
+            </>
+          ) : null}
+          {company.topics.length ? (
+            <>
+              <h2>By topic</h2>
+              <ul className="lists">{company.topics.slice(0, TOPICS).map(topicLink)}</ul>
+              {company.topics.length > TOPICS ? <details className="more-topics"><summary>{company.topics.length - TOPICS} more topics</summary><ul className="lists">{company.topics.slice(TOPICS).map(topicLink)}</ul></details> : null}
             </>
           ) : null}
         </aside>

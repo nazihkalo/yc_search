@@ -16,6 +16,7 @@ import { HistoryChart } from "../../../components/history-chart";
 import { JsonLd, breadcrumbData, itemListData } from "../../../components/json-ld";
 import { Logo } from "../../../components/logo";
 import { KeptSection } from "../../../components/kept";
+import { PageNav } from "../../../components/page-nav";
 import { PricingSection } from "../../../components/pricing";
 import { PairedList } from "../../../components/paired-list";
 import { SwitchList } from "../../../components/switch-list";
@@ -61,9 +62,10 @@ export default async function VendorPage({ params, searchParams }: Props) {
       ))}
     </ol>
   ) : null;
-  const showAside = (!pairs && beside !== null) || vendor.unlinked.length > 0;
+  const showAside = !pairs && beside !== null;
   // Shown once enough companies have ever listed the vendor for the shares to mean something.
   const showHistory = history !== null && history.length >= 3 && Math.max(...history.map((row) => row.listing)) >= 3;
+  const priceShown = pricing && (pricing.status === "public" || pricing.status === "contact");
   return (
     <>
       <JsonLd data={breadcrumbData([{ name: "Home", url: SITE_URL }, ...(category ? [{ name: category.label, url: `${SITE_URL}/category/${category.id}` }] : []), { name: `Who uses ${vendor.name}`, url: SITE_URL + vendorHref(vendor) }])} />
@@ -74,15 +76,36 @@ export default async function VendorPage({ params, searchParams }: Props) {
           <h1>Who uses {vendor.name}</h1>
           {vendor.about?.description ? <p>{vendor.about.description}</p> : null}
           <p>{plural(vendor.companies.length, "company", "companies")} with public evidence.
-            {category ? <> See all <Link href={`/category/${category.id}`}>{category.label}</Link>.{others.length ? <> Also in {others.map((other, index) => <Fragment key={other.id}>{index ? (index === others.length - 1 ? " and " : ", ") : ""}<Link href={`/category/${other.id}`}>{other.label}</Link></Fragment>)}.</> : null}</> : null}
-            {pricing && (pricing.status === "public" || pricing.status === "contact") ? <> <a href="#pricing">See pricing</a>.</> : null}</p>
+            {category ? <> See all <Link href={`/category/${category.id}`}>{category.label}</Link>.{others.length ? <> Also in {others.map((other, index) => <Fragment key={other.id}>{index ? (index === others.length - 1 ? " and " : ", ") : ""}<Link href={`/category/${other.id}`}>{other.label}</Link></Fragment>)}.</> : null}</> : null}</p>
           {rivals.length ? <p className="sectors">{rivals.map((other) => <Link key={other.id} href={versusHref([vendor, other])}>{vendor.name} vs {other.name}</Link>)}</p> : null}
           {vendor.asCompany ? <RoleSwitch current="vendor" companyHref={companyHref(vendor.asCompany)} vendorHref={vendorHref(vendor)} tools={vendor.asCompany.tools} users={vendor.companies.length} /> : null}
         </div>
       </section>
       <AboutFacts host={vendor.domain} about={vendor.about} />
-      {showHistory ? <HistoryChart years={history} vendor={vendor.name} /> : null}
-      {kept ? <KeptSection name={vendor.name} row={kept} all={rates.all} moves={moves.length > 0} /> : null}
+      <PageNav links={[pairs ? { href: "#paired", label: "Paired with" } : null, priceShown ? { href: "#pricing", label: "Pricing" } : null,
+        showHistory ? { href: "#history-title", label: "Over time" } : null, moves.length ? { href: "#moves", label: "Moves" } : null]} />
+      <div className={showAside ? "split" : "split solo"}>
+        <section>
+          <h2>Companies</h2>
+          {vendor.companies.length ? (
+            <CompanyFilter key={vendor.id} vendor={{ id: vendor.id, name: vendor.name, slug: vendor.slug }} tags={tags} total={vendor.companies.length}
+              start={{ text: one(query.q).slice(0, 80), sector: known(one(query.sector), "sector"), list: known(one(query.list), "list") }}
+              initial={companyRows(vendor.companies.slice(0, COMPANY_PAGE), byCompany)} />
+          ) : <p className="empty">No indexed company is linked to {vendor.name} yet.</p>}
+          {vendor.unlinked.length ? (
+            <details className="unlinked">
+              <summary>{plural(vendor.unlinked.length, "other published customer")}</summary>
+              <p>{vendor.name} publishes stories about these customers, but they are not matched to a company in the index.</p>
+              <ul>{vendor.unlinked.map((item) => <li key={item.url + item.name}><a href={item.url} target="_blank" rel="noopener noreferrer nofollow">{item.name}</a></li>)}</ul>
+            </details>
+          ) : null}
+        </section>
+        {showAside ? (
+          <aside>
+            <h2>Used beside it</h2>{beside}
+          </aside>
+        ) : null}
+      </div>
       {pairs ? (
         <section className="pairs" id="paired">
           <div>
@@ -98,6 +121,8 @@ export default async function VendorPage({ params, searchParams }: Props) {
         </section>
       ) : null}
       {pricing ? <PricingSection name={vendor.name} pricing={pricing} category={category?.id ?? null} compareHref={comparable ? pricingHref(category.id) : null} categoryLabel={category?.label ?? null} /> : null}
+      {showHistory ? <HistoryChart years={history} vendor={vendor.name} /> : null}
+      {kept ? <KeptSection name={vendor.name} row={kept} all={rates.all} moves={moves.length > 0} /> : null}
       {moves.length ? (
         <section className="block" id="moves">
           <div className="block-head"><h2>Moves to and from {vendor.name}</h2><Link className="more" href="/switches">All list changes</Link></div>
@@ -105,28 +130,6 @@ export default async function VendorPage({ params, searchParams }: Props) {
           <SwitchList rows={moves.slice(0, 10)} focus={vendor.id} />
         </section>
       ) : null}
-      <div className={showAside ? "split" : "split solo"}>
-        <section>
-          <h2>Companies</h2>
-          {vendor.companies.length ? (
-            <CompanyFilter key={vendor.id} vendor={{ id: vendor.id, name: vendor.name, slug: vendor.slug }} tags={tags} total={vendor.companies.length}
-              start={{ text: one(query.q).slice(0, 80), sector: known(one(query.sector), "sector"), list: known(one(query.list), "list") }}
-              initial={companyRows(vendor.companies.slice(0, COMPANY_PAGE), byCompany)} />
-          ) : <p className="empty">No indexed company is linked to {vendor.name} yet.</p>}
-        </section>
-        {showAside ? (
-          <aside>
-            {!pairs && beside ? <><h2>Used beside it</h2>{beside}</> : null}
-            {vendor.unlinked.length ? (
-              <details>
-                <summary>{plural(vendor.unlinked.length, "other published customer")}</summary>
-                <p>{vendor.name} publishes stories about these customers, but they are not matched to a company in the index.</p>
-                <ul>{vendor.unlinked.map((item) => <li key={item.url + item.name}><a href={item.url} target="_blank" rel="noopener noreferrer nofollow">{item.name}</a></li>)}</ul>
-              </details>
-            ) : null}
-          </aside>
-        ) : null}
-      </div>
       <Correction kind="vendor" id={vendor.id} name={vendor.name} />
     </>
   );
