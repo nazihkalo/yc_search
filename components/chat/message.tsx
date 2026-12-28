@@ -2,11 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { getToolName, isToolUIPart } from "ai";
-import { Check, ChevronRight, Copy, Loader2, Pencil, RefreshCw, Search, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Check, ChevronRight, Copy, Pencil, RefreshCw, Search, ThumbsDown, ThumbsUp } from "lucide-react";
 
+import { parseChatContext } from "../../lib/agent/context";
 import type { AgentUIMessage } from "../../lib/agent/tools";
 import type { AppliedFilters, CompanyCard, FounderCard } from "../../lib/agent/types";
 import { cn } from "../../lib/utils";
+import { LogRow } from "../boardui/agent-log";
+import { AgentThinking } from "../boardui/agent-thinking";
 import { useWorkspace } from "../dashboard/workspace-context";
 import {
   BlockError,
@@ -19,13 +22,15 @@ import {
   VendorBlock,
 } from "./blocks";
 import { seedCompanyBriefs } from "./company-briefs";
+import { ContextLabel } from "./composer";
+import { CompanyLogo, PersonAvatar } from "./entity";
 import { Markdown } from "./markdown";
 
 type Part = AgentUIMessage["parts"][number];
 type ToolPart = Extract<Part, { toolCallId: string }>;
 
 /** Tools whose results are working material, shown as a trace line instead of a block. */
-const RESEARCH_TOOLS = new Set(["search_companies", "search_founders"]);
+const RESEARCH_TOOLS = new Set(["search_companies", "search_founders", "get_founder"]);
 
 const PENDING_LABEL: Record<string, string> = {
   get_company: "Loading company profile",
@@ -67,6 +72,7 @@ function filterChips(filters: AppliedFilters & { founderQuery?: string; hasGithu
 type TraceStep = {
   key: string;
   label: string;
+  runningLabel: string;
   chips: string[];
   running: boolean;
   failed: boolean;
@@ -81,8 +87,12 @@ function traceStep(part: ToolPart): TraceStep {
   const input = (part.input ?? {}) as AppliedFilters & { founderQuery?: string; hasGithub?: boolean };
   const step: TraceStep = {
     key: part.toolCallId,
-    label: isFounders ? "Searched founders" : "Searched companies",
-    chips: filterChips(input),
+    ...(name === "get_founder"
+      ? { label: "Read a founder's background", runningLabel: "Reading a founder's background" }
+      : isFounders
+        ? { label: "Searched founders", runningLabel: "Searching founders" }
+        : { label: "Searched companies", runningLabel: "Searching companies" }),
+    chips: name === "get_founder" ? [] : filterChips(input),
     running: part.state === "input-streaming" || part.state === "input-available",
     failed: part.state === "output-error",
     resultLabel: null,
@@ -101,79 +111,92 @@ function traceStep(part: ToolPart): TraceStep {
       step.chips = filterChips(part.output.filters);
       step.resultLabel = `${part.output.total.toLocaleString("en-US")} found`;
       step.companies = part.output.companies;
+    } else if (part.type === "tool-get_founder") {
+      step.resultLabel = part.output.profile?.fullName ?? "Not found";
     }
   }
   return step;
 }
 
-/** One line summarising the agent's searches; expands to each search and its filters. */
-function ActivityTrace({ steps, thinking }: { steps: TraceStep[]; thinking: boolean }) {
+/** The agent's searches: a live log while it works, one line to reopen once it is done. */
+function ActivityTrace({ steps, thinking, live }: { steps: TraceStep[]; thinking: boolean; live: boolean }) {
   const workspace = useWorkspace();
-  const [open, setOpen] = useState(false);
+  const [choice, setChoice] = useState<boolean | null>(null);
   const running = thinking || steps.some((step) => step.running);
-  const last = steps[steps.length - 1];
-  const summary = running
-    ? last?.running
-      ? `${last.label.replace("Searched", "Searching")}${last.chips.length ? `: ${last.chips.join(", ")}` : ""}`
-      : "Thinking"
-    : steps.length === 1
-      ? `${last.label}${last.resultLabel ? ` · ${last.resultLabel}` : ""}`
-      : `Ran ${steps.length} searches`;
+  const open = choice ?? running;
+  const current = steps.find((step) => step.running);
 
-  if (steps.length === 0) {
-    return (
-      <p role="status" className="my-1 flex items-center gap-2 text-xs text-muted-foreground">
-        <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
-        Thinking
-      </p>
-    );
-  }
+  if (steps.length === 0) return <AgentThinking className="my-1.5" />;
+
+  const read = steps.reduce((sum, step) => sum + (step.companies?.length ?? step.founders?.length ?? 0), 0);
+  const summary =
+    steps.length === 1
+      ? `${steps[0].label}${steps[0].resultLabel ? ` · ${steps[0].resultLabel}` : ""}`
+      : `${steps.length} steps${read > 0 ? ` · ${read.toLocaleString("en-US")} rows read` : ""}`;
 
   return (
     <div className="my-1.5">
       <button
         type="button"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => setChoice(!open)}
         aria-expanded={open}
-        className="flex max-w-full items-center gap-2 rounded-md py-1 pr-2 text-left text-xs text-muted-foreground transition hover:text-foreground"
+        className="flex max-w-full items-center gap-2 rounded-md py-1 pr-2 text-left text-[13px] text-muted-foreground transition hover:text-foreground"
       >
-        {running ? <Loader2 aria-hidden="true" className="size-3.5 shrink-0 animate-spin" /> : <Search aria-hidden="true" className="size-3.5 shrink-0" />}
-        <span className="truncate">{summary}</span>
+        {running ? (
+          <AgentThinking label={current ? current.runningLabel : "Reading the results"} />
+        ) : (
+          <>
+            <Search aria-hidden="true" className="size-3.5 shrink-0" />
+            <span className="truncate">{summary}</span>
+          </>
+        )}
         <ChevronRight aria-hidden="true" className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-90")} />
       </button>
       {open ? (
-        <ol className="ml-1.5 mt-1 space-y-2 border-l border-border pl-3.5">
-          {steps.map((step) => {
+        <ol className="ml-1">
+          {steps.map((step, index) => {
             const count = step.companies?.length ?? step.founders?.length ?? 0;
             return (
-              <li key={step.key} className="text-xs">
-                <p className="text-foreground">
-                  {step.label}
-                  <span className="text-muted-foreground">
-                    {step.running ? " · running" : step.failed ? " · failed" : step.resultLabel ? ` · ${step.resultLabel}` : ""}
-                  </span>
+              <LogRow key={step.key} last={index === steps.length - 1} animate={live}>
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-foreground">
+                  {step.running ? step.runningLabel : step.label}
+                  {step.chips.map((chip) => (
+                    <span key={chip} className="rounded border border-border px-1.5 text-[11px] leading-[18px] text-muted-foreground">{chip}</span>
+                  ))}
                 </p>
-                {step.chips.length > 0 ? (
-                  <p className="mt-1 flex flex-wrap gap-1">
-                    {step.chips.map((chip) => (
-                      <span key={chip} className="rounded border border-border bg-background px-1.5 py-px text-[11px] text-muted-foreground">{chip}</span>
-                    ))}
+                {step.failed || step.resultLabel || count > 0 ? (
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5 text-xs text-muted-foreground">
+                    {step.companies && step.companies.length > 0 ? (
+                      <span aria-hidden="true" className="flex -space-x-1.5">
+                        {step.companies.slice(0, 5).map((company) => (
+                          <CompanyLogo key={company.id} src={company.logoUrl} name={company.name} className="size-5 rounded text-[9px] ring-2 ring-background" />
+                        ))}
+                      </span>
+                    ) : null}
+                    {step.founders && step.founders.length > 0 ? (
+                      <span aria-hidden="true" className="flex -space-x-1.5">
+                        {step.founders.slice(0, 5).map((founder) => (
+                          <PersonAvatar key={founder.id} src={founder.avatarUrl} name={founder.name} className="size-5 text-[8px] ring-2 ring-background" />
+                        ))}
+                      </span>
+                    ) : null}
+                    {step.failed ? <span className="text-destructive">Failed</span> : <span>{step.resultLabel}</span>}
+                    {count > 0 && workspace ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          step.founders
+                            ? workspace.openCanvas({ kind: "founders", title: step.chips.join(", ") || "Founder search", founders: step.founders })
+                            : workspace.openCanvas({ kind: "companies", title: step.chips.join(", ") || "Company search", companies: step.companies ?? [], view: "table" })
+                        }
+                        className="font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-primary"
+                      >
+                        See the {count} it read
+                      </button>
+                    ) : null}
                   </p>
                 ) : null}
-                {count > 0 && workspace ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      step.founders
-                        ? workspace.openCanvas({ kind: "founders", title: step.chips.join(", ") || "Founder search", founders: step.founders })
-                        : workspace.openCanvas({ kind: "companies", title: step.chips.join(", ") || "Company search", companies: step.companies ?? [], view: "table" })
-                    }
-                    className="mt-1 text-[11px] font-medium text-primary hover:underline"
-                  >
-                    See the {count} rows the assistant read
-                  </button>
-                ) : null}
-              </li>
+              </LogRow>
             );
           })}
         </ol>
@@ -392,14 +415,14 @@ export function AssistantMessage({
       {segments.map((segment, index) => {
         if (segment.kind === "trace") {
           const isTail = index === segments.length - 1;
-          return <ActivityTrace key={segment.key} steps={segment.steps} thinking={streaming && isTail && waiting} />;
+          return <ActivityTrace key={segment.key} steps={segment.steps} thinking={streaming && isTail && waiting} live={streaming} />;
         }
         if (segment.kind === "text") {
           return <Markdown key={segment.key} text={segment.text} streaming={streaming && segment.streaming} />;
         }
         return <ToolBlock key={segment.key} part={segment.part} live={streaming} />;
       })}
-      {waiting && lastSegment?.kind !== "trace" ? <ActivityTrace steps={[]} thinking /> : null}
+      {waiting && lastSegment?.kind !== "trace" ? <ActivityTrace steps={[]} thinking live /> : null}
 
       {!streaming && segments.length === 0 ? (
         <p className="text-sm text-muted-foreground">No answer was produced. Try again.</p>
@@ -445,6 +468,7 @@ export function UserMessage({
   onEdit: (text: string) => void;
 }) {
   const text = messageText(message);
+  const context = parseChatContext(message.metadata);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(text);
   const fieldRef = useRef<HTMLTextAreaElement | null>(null);
@@ -499,6 +523,12 @@ export function UserMessage({
 
   return (
     <div className="group/user flex flex-col items-end">
+      {context ? (
+        <p className="mb-1 flex max-w-[85%] items-center gap-1.5 text-xs text-muted-foreground">
+          <span className="sr-only">Asked about</span>
+          <ContextLabel context={context} />
+        </p>
+      ) : null}
       <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-secondary px-4 py-2.5 text-[15px] leading-relaxed text-secondary-foreground">
         {text}
       </p>

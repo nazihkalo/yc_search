@@ -1,6 +1,7 @@
-import { SignUpButton } from "@clerk/nextjs";
+import Link from "next/link";
 
 import { query } from "../../lib/db";
+import { facetHref } from "../../lib/directory";
 import { LogoTile } from "./logo-tile";
 
 type Row = {
@@ -41,17 +42,21 @@ export async function LatestBatch({ batch, total }: { batch: string | undefined;
           <div className="max-w-xl">
             <h2 className="font-display text-4xl leading-tight tracking-[-0.01em] sm:text-5xl">{batch}</h2>
             <p className="mt-3 text-[15px] leading-7 text-muted-foreground">
-              A few of the {total.toLocaleString("en-US")} companies in the latest full batch. In the app, every
-              row opens founders, website, tech stack, and similar companies.
+              A few of the {total.toLocaleString("en-US")} companies in the latest full batch. Each
+              one opens founders, website, tech stack, and similar companies.
             </p>
           </div>
         </div>
 
         <ul className="mt-10 divide-y divide-border border-y border-border">
           {rows.map((row) => (
-            <li key={row.id} className="grid grid-cols-[2.25rem_minmax(0,1fr)] items-center gap-x-4 py-3.5 sm:grid-cols-[2.25rem_14rem_minmax(0,1fr)_9rem]">
+            <li key={row.id}>
+              <Link
+                href={`/companies/${row.id}`}
+                className="group grid grid-cols-[2.25rem_minmax(0,1fr)] items-center gap-x-4 py-3.5 sm:grid-cols-[2.25rem_14rem_minmax(0,1fr)_9rem]"
+              >
               <LogoTile src={row.small_logo_thumb_url} name={row.name} />
-              <span className="truncate font-medium">{row.name}</span>
+              <span className="truncate font-medium transition group-hover:text-primary">{row.name}</span>
               <span className="col-start-2 line-clamp-2 text-sm text-muted-foreground sm:col-start-auto sm:line-clamp-1">
                 {row.one_liner}
               </span>
@@ -59,6 +64,7 @@ export async function LatestBatch({ batch, total }: { batch: string | undefined;
                 {row.industry ?? ""}
                 {row.is_hiring ? <span className="text-primary">Hiring</span> : null}
               </span>
+              </Link>
             </li>
           ))}
         </ul>
@@ -67,14 +73,12 @@ export async function LatestBatch({ batch, total }: { batch: string | undefined;
           <p className="text-sm text-muted-foreground">
             Showing {rows.length} of {total.toLocaleString("en-US")}.
           </p>
-          <SignUpButton mode="modal">
-            <button
-              type="button"
-              className="inline-flex h-9 items-center rounded-md border border-foreground/20 px-4 text-sm font-medium transition hover:border-foreground hover:bg-foreground hover:text-background"
-            >
-              See all of {batch}
-            </button>
-          </SignUpButton>
+          <Link
+            href={facetHref("batch", batch)}
+            className="inline-flex h-9 items-center rounded-md border border-foreground/20 px-4 text-sm font-medium transition hover:border-foreground hover:bg-foreground hover:text-background"
+          >
+            See all of {batch}
+          </Link>
         </div>
       </div>
     </section>

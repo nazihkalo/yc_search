@@ -20,7 +20,7 @@ import { CompaniesForceGraphTab } from "../../../../components/graph/companies-f
 import { CompanyLogo } from "../../../../components/company-logo";
 import { CompanyLinksRow } from "../../../../components/dashboard/company-links-row";
 import { FounderHeadshot } from "../../../../components/founders/founder-headshot";
-import { ThemeToggle } from "../../../../components/theme-toggle";
+import { AskLink } from "../../../../components/shell/ask-link";
 import { Badge } from "../../../../components/ui/badge";
 import { Button } from "../../../../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../../../components/ui/card";
@@ -152,13 +152,13 @@ export default async function CompanyPage({
             Back to search
           </Link>
         </Button>
-        <ThemeToggle />
+        <AskLink href={`/dashboard?company=${companyId}`}>Ask about {company.name}</AskLink>
       </div>
 
       <Hero company={company} quickLinks={quickLinks} />
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <div className="space-y-8">
+        <div className="min-w-0 space-y-8">
           <DescriptionSection description={longerDescription} tags={company.tags} tagPages={tagPages} />
 
           {signedIn && (company.content_markdown_crawl4ai || company.scrape_error_crawl4ai) ? (
@@ -229,7 +229,7 @@ export default async function CompanyPage({
           </Card>
         </div>
 
-        <aside className="space-y-6 lg:sticky lg:top-6 lg:self-start">
+        <aside className="min-w-0 space-y-6 lg:sticky lg:top-6 lg:self-start">
           <MetaSidebar company={company} />
 
           <Card className="border-border/60 bg-card/80">
@@ -270,23 +270,14 @@ function Hero({
   chips.push({ key: "source", label: sourceLabel(company.source_kind), accent: sourceBadgeTone(company.source_kind) });
 
   return (
-    <section className="relative overflow-hidden rounded-3xl border border-border/40 bg-gradient-to-br from-card via-card/70 to-primary/15 p-6 shadow-xl shadow-black/20 sm:p-10">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -right-20 -top-32 size-[420px] rounded-full bg-primary/20 blur-3xl"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -left-12 bottom-0 h-40 w-[360px] rounded-full bg-primary/10 blur-3xl"
-      />
-
-      <div className="relative flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-8">
+    <section className="border-b border-border pb-8 pt-2">
+      <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-8">
         <div className="flex shrink-0 items-start gap-5">
           <CompanyLogo
             name={company.name}
             src={company.small_logo_thumb_url}
             website={company.website}
-            className="size-20 rounded-2xl border-border/60 bg-background/60 text-lg font-semibold shadow-lg shadow-black/20 backdrop-blur"
+            className="size-20 rounded-2xl border-border/60 text-lg font-semibold"
           />
         </div>
 

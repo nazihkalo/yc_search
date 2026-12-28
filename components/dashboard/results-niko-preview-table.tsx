@@ -749,9 +749,6 @@ export function ResultsNikoPreviewTable({
                     Refreshing
                   </div>
                 ) : null}
-                <div className="rounded-md border border-border/70 bg-background/80 px-3 py-1.5 text-sm text-muted-foreground">
-                  {total.toLocaleString()} matches
-                </div>
                 <DataTableViewMenu />
               </DataTableToolbarSection>
             </div>

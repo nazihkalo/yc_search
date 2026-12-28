@@ -61,7 +61,7 @@ export function ChatWelcome({ overview }: { overview: Overview | null }) {
         ) : (
           <>Ask about any YC company, founder, batch, or market. Answers come back as cards you can open.</>
         )}{" "}
-        <span className="hidden lg:inline">Or pick a batch, industry, or tag on the left to browse.</span>
+        <span className="hidden lg:inline">Or pick a batch, industry, or tag on the right to browse.</span>
       </p>
 
       <ul className="mt-8 grid gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-2">

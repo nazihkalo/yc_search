@@ -1,8 +1,10 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
+import { CONTEXT_MAX_IDS, type ChatContext } from "../../lib/agent/context";
 import type { CanvasView } from "../../lib/agent/types";
+import { registerCompanyOpener } from "../../lib/workspace-bridge";
 
 /** Filter setters exposed by SearchDashboard so the explore panel can drive it. */
 export type WorkspaceFilterApi = {
@@ -37,6 +39,10 @@ type WorkspaceContextValue = {
   /** Step back to the previous canvas view, or to browse when there is none. */
   closeCanvas: () => void;
   canvasDepth: number;
+  /** What the browse view shows: an open company or the filters in use. */
+  setBrowseContext: (context: ChatContext | null) => void;
+  /** What is open next to the chat right now, sent along with the next question. */
+  chatContext: ChatContext | null;
 };
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
@@ -56,12 +62,20 @@ export function selectionKey(selection: ExploreSelection): string {
   }
 }
 
+function canvasContext(canvas: CanvasView): ChatContext {
+  if (canvas.kind === "company") return { kind: "company", id: canvas.companyId };
+  const items = canvas.kind === "companies" ? canvas.companies : canvas.founders;
+  return { kind: canvas.kind, label: canvas.title.slice(0, 200), total: items.length, ids: items.slice(0, CONTEXT_MAX_IDS).map((item) => item.id) };
+}
+
 export function WorkspaceProvider({
   children,
   initialDrawerOpen = false,
+  initialContext = null,
 }: {
   children: React.ReactNode;
   initialDrawerOpen?: boolean;
+  initialContext?: ChatContext | null;
 }) {
   const [drawerOpen, setDrawerOpen] = useState(initialDrawerOpen);
   const [activeSelection, setActiveSelection] = useState<string | null>(null);
@@ -69,11 +83,18 @@ export function WorkspaceProvider({
   const [canvasStack, setCanvasStack] = useState<CanvasView[]>([]);
   const canvas = canvasStack[canvasStack.length - 1] ?? null;
 
+  const [browseContext, setBrowseContext] = useState<ChatContext | null>(initialContext);
+  const chatContext = useMemo(
+    () => (!drawerOpen ? null : canvas ? canvasContext(canvas) : browseContext),
+    [drawerOpen, canvas, browseContext],
+  );
+
   const openCanvas = useCallback((view: CanvasView) => {
     // A company opens on top of the set it came from; a new set replaces everything.
     setCanvasStack((stack) => (view.kind === "company" ? [...stack.filter((item) => item.kind !== "company"), view] : [view]));
     setDrawerOpen(true);
   }, []);
+  useEffect(() => registerCompanyOpener((companyId) => openCanvas({ kind: "company", companyId })), [openCanvas]);
   const closeCanvas = useCallback(() => setCanvasStack((stack) => stack.slice(0, -1)), []);
 
   const openDrawer = useCallback(() => setDrawerOpen(true), []);
@@ -122,8 +143,10 @@ export function WorkspaceProvider({
       openCanvas,
       closeCanvas,
       canvasDepth: canvasStack.length,
+      setBrowseContext,
+      chatContext,
     }),
-    [drawerOpen, openDrawer, closeDrawer, toggleDrawer, registerFilterApi, explore, activeSelection, canvas, openCanvas, closeCanvas, canvasStack.length],
+    [drawerOpen, openDrawer, closeDrawer, toggleDrawer, registerFilterApi, explore, activeSelection, canvas, openCanvas, closeCanvas, canvasStack.length, chatContext],
   );
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;

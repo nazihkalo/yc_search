@@ -3,16 +3,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
-import { ArrowDown, ArrowUp, Loader2, Square } from "lucide-react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowDown, Loader2 } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 
+import type { ChatContext } from "../../lib/agent/context";
 import type { AgentUIMessage } from "../../lib/agent/tools";
 import { captureEvent } from "../../lib/analytics/client";
 import { questionMetadata } from "../../lib/analytics/events";
 import { registerChatHandler } from "../../lib/chat-input";
 import type { Overview } from "../../lib/overview";
-import { cn } from "../../lib/utils";
+import { AgentThinking } from "../boardui/agent-thinking";
 import { ChatWelcome } from "../dashboard/chat-welcome";
+import { useWorkspace } from "../dashboard/workspace-context";
+import { Composer } from "./composer";
 import { AssistantMessage, UserMessage, messageText, type Rating } from "./message";
 
 type LoadedThread = { id: string; messages: AgentUIMessage[]; feedback: Record<string, Rating> };
@@ -30,7 +33,6 @@ function readableError(error: Error) {
 /** Picks the conversation from `?thread=` and loads it, or starts a blank one. */
 export function ChatPanel({ overview }: { overview: Overview | null }) {
   const searchParams = useSearchParams();
-  const router = useRouter();
   const threadParam = searchParams.get("thread");
 
   const [draftId, setDraftId] = useState(() => crypto.randomUUID());
@@ -57,7 +59,7 @@ export function ChatPanel({ overview }: { overview: Overview | null }) {
         if (!response.ok) {
           const next = new URLSearchParams(window.location.search);
           next.delete("thread");
-          router.replace(`?${next.toString()}`, { scroll: false });
+          window.history.replaceState(null, "", `?${next.toString()}`);
           return;
         }
         const payload = (await response.json()) as {
@@ -72,7 +74,7 @@ export function ChatPanel({ overview }: { overview: Overview | null }) {
     return () => {
       cancelled = true;
     };
-  }, [threadParam, router, localIds]);
+  }, [threadParam, localIds]);
 
   const claimThread = useCallback(() => {
     if (localIds.has(chatId)) return;
@@ -80,8 +82,8 @@ export function ChatPanel({ overview }: { overview: Overview | null }) {
     const next = new URLSearchParams(window.location.search);
     if (next.get("thread") === chatId) return;
     next.set("thread", chatId);
-    router.replace(`?${next.toString()}`, { scroll: false });
-  }, [chatId, router, localIds]);
+    window.history.replaceState(null, "", `?${next.toString()}`);
+  }, [chatId, localIds]);
 
   if (needsLoad) {
     return (
@@ -151,16 +153,33 @@ function ChatSession({
     busyRef.current = busy;
   }, [busy]);
 
+  const chatContext = useWorkspace()?.chatContext ?? null;
+  // One question may wait for the answer in progress. It keeps the context it was asked with.
+  const [queued, setQueued] = useState<{ text: string; context: ChatContext | null } | null>(null);
+
   const send = useCallback(
-    (text: string) => {
+    (text: string, context: ChatContext | null = null) => {
       const trimmed = text.trim();
-      if (!trimmed || busyRef.current) return;
+      if (!trimmed) return;
+      if (busyRef.current) {
+        setQueued({ text: trimmed, context });
+        return;
+      }
       clearError();
       onFirstSend();
-      void sendMessage({ text: trimmed });
+      void sendMessage({ text: trimmed, metadata: context ? { context } : undefined });
     },
     [clearError, onFirstSend, sendMessage],
   );
+  // Only "ready" releases it: after an error the reader decides whether to retry first.
+  useEffect(() => {
+    if (status !== "ready" || !queued) return;
+    const timer = setTimeout(() => {
+      setQueued(null);
+      void sendMessage({ text: queued.text, metadata: queued.context ? { context: queued.context } : undefined });
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [status, queued, sendMessage]);
   useEffect(() => registerChatHandler(send), [send]);
 
   const rate = useCallback(
@@ -224,11 +243,13 @@ function ChatSession({
                     disabled={busy}
                     onEdit={(text) => {
                       clearError();
-                      void sendMessage({ text, messageId: message.id });
+                      void sendMessage({ text, messageId: message.id, metadata: message.metadata });
                     }}
                   />
                 );
               }
+              // A run that failed before writing anything is explained by the error below.
+              if (isLast && error && message.parts.length === 0) return null;
               return (
                 <AssistantMessage
                   key={message.id}
@@ -247,10 +268,7 @@ function ChatSession({
             })}
 
             {busy && lastMessage?.role === "user" ? (
-              <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
-                <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
-                Thinking
-              </p>
+              <AgentThinking />
             ) : null}
 
             {error ? (
@@ -277,84 +295,20 @@ function ChatSession({
           type="button"
           onClick={() => jumpToLatest(true)}
           aria-label="Jump to latest"
-          className="absolute bottom-28 left-1/2 inline-flex size-8 -translate-x-1/2 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-md transition hover:bg-muted"
+          className="absolute bottom-32 left-1/2 inline-flex size-8 -translate-x-1/2 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-md transition hover:bg-muted"
         >
           <ArrowDown className="size-4" />
         </button>
       ) : null}
 
-      <Composer busy={busy} onSend={send} onStop={() => void stop()} />
-    </div>
-  );
-}
-
-function Composer({ busy, onSend, onStop }: { busy: boolean; onSend: (text: string) => void; onStop: () => void }) {
-  const [value, setValue] = useState("");
-  const fieldRef = useRef<HTMLTextAreaElement | null>(null);
-
-  useEffect(() => {
-    const field = fieldRef.current;
-    if (!field) return;
-    // Empty: let CSS size the single row. Measuring on mount can run before layout settles.
-    field.style.height = "auto";
-    if (value) field.style.height = `${Math.min(field.scrollHeight, 200)}px`;
-  }, [value]);
-
-  const submit = () => {
-    if (busy || !value.trim()) return;
-    onSend(value);
-    setValue("");
-  };
-
-  return (
-    <div className="shrink-0 px-4 pb-4 pt-1">
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          submit();
-        }}
-        className="mx-auto flex w-full max-w-[46rem] items-end gap-2 rounded-2xl border border-border bg-card py-2 pl-4 pr-2 shadow-sm transition focus-within:border-primary/60"
-      >
-        <textarea
-          ref={fieldRef}
-          value={value}
-          rows={1}
-          onChange={(event) => setValue(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              submit();
-            }
-          }}
-          placeholder="Ask about YC companies or founders"
-          aria-label="Message"
-          className="max-h-[200px] min-h-[36px] flex-1 resize-none bg-transparent py-1.5 text-[15px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground"
-        />
-        {busy ? (
-          <button
-            type="button"
-            onClick={onStop}
-            aria-label="Stop"
-            title="Stop"
-            className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-foreground text-background transition hover:opacity-85"
-          >
-            <Square className="size-3.5 fill-current" />
-          </button>
-        ) : (
-          <button
-            type="submit"
-            disabled={!value.trim()}
-            aria-label="Send"
-            title="Send"
-            className={cn(
-              "inline-flex size-9 shrink-0 items-center justify-center rounded-xl transition",
-              value.trim() ? "bg-primary text-primary-foreground hover:opacity-90" : "bg-muted text-muted-foreground",
-            )}
-          >
-            <ArrowUp className="size-4" />
-          </button>
-        )}
-      </form>
+      <Composer
+        busy={busy}
+        context={chatContext}
+        queued={queued?.text ?? null}
+        onSend={send}
+        onStop={() => void stop()}
+        onCancelQueued={() => setQueued(null)}
+      />
     </div>
   );
 }

@@ -13,11 +13,19 @@ import {
   findFacet,
 } from "../../lib/directory";
 import { absoluteUrl, jsonLd, metaDescription } from "../../lib/site";
+import { AskLink } from "../shell/ask-link";
 import { Badge } from "../ui/badge";
 
 const KIND_TITLE: Record<FacetKind, string> = { batch: "batches", industry: "industries", tag: "tags" };
 
 const fmt = (n: number) => n.toLocaleString("en-US");
+
+const FILTER_PARAM: Record<FacetKind, string> = { batch: "batches", industry: "industries", tag: "tags" };
+
+/** The dashboard with this list as its filter. A name with a comma cannot be a filter value: the URL splits on commas. */
+function askHref(facet: Facet) {
+  return facet.name.includes(",") ? "/dashboard" : `/dashboard?${FILTER_PARAM[facet.kind]}=${encodeURIComponent(facet.name)}`;
+}
 
 function heading(facet: Facet) {
   if (facet.kind === "batch") return `Y Combinator ${facet.label} batch`;
@@ -114,6 +122,7 @@ export async function FacetPage({ kind, slug }: { kind: FacetKind; slug: string 
             ? ` Showing the ${fmt(companies.length)} most notable; sign in to search all ${fmt(stats.total)}.`
             : ""}
         </p>
+        <AskLink href={askHref(facet)}>Ask about these companies</AskLink>
       </header>
 
       <ol className="divide-y divide-border/50 rounded-2xl border border-border/60 bg-card/70">

@@ -20,10 +20,11 @@ export function MarketingNav() {
         <Link href="/" className="text-foreground" aria-label="yc search home">
           <Wordmark />
         </Link>
-        <nav className="hidden items-center gap-7 text-sm text-muted-foreground md:flex" aria-label="Page sections">
-          <a href="#data" className="transition hover:text-foreground">The data</a>
-          <a href="#latest" className="transition hover:text-foreground">Latest batch</a>
-          <a href="#how" className="transition hover:text-foreground">How it works</a>
+        <nav className="hidden items-center gap-7 text-sm text-muted-foreground md:flex" aria-label="Browse">
+          <Link href="/batches" className="transition hover:text-foreground">Batches</Link>
+          <Link href="/industries" className="transition hover:text-foreground">Industries</Link>
+          <Link href="/tags" className="transition hover:text-foreground">Tags</Link>
+          <Link href="/stack" className="transition hover:text-foreground">Tech stack</Link>
         </nav>
         <div className="flex items-center gap-1.5">
           <ThemeToggle />
