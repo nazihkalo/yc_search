@@ -187,19 +187,24 @@ export async function getCompanies(ids: number[]) {
 export type SearchLink = { type: "link"; kind: "compare" | "find" | "category"; label: string; href: string; meta: string };
 export type SearchHit = { type: "company" | "vendor"; id: number; name: string; slug: string | null; domain: string | null; count: number; category: string | null };
 /** Tools and companies whose name starts with the text, or has a word that does. `only` narrows to one kind. */
-export async function searchGraph(text: string, only: SearchHit["type"] | null = null): Promise<SearchHit[]> {
+export async function searchGraph(text: string, only: SearchHit["type"] | null = null, skip: (tool: SearchHit) => boolean = () => false): Promise<SearchHit[]> {
   const term = text.trim().toLowerCase().slice(0, 60);
   if (!term) return [];
   const like = `${term.replace(/[\\%_]/g, "\\$&")}%`;
   // Searching everything keeps the best few of each kind, so a common prefix cannot fill the list with one kind.
-  return query<SearchHit>(`SELECT type, id, name, slug, domain, count, category FROM (
+  // More are read than shown, so skipped names do not leave gaps.
+  const most = only ? 12 : 6;
+  const hits = await query<SearchHit>(`SELECT type, id, name, slug, domain, count, category FROM (
     SELECT hits.*, ROW_NUMBER() OVER (PARTITION BY type ORDER BY (LOWER(name) = @term) DESC, count DESC, name) AS position FROM (
       SELECT 'vendor' AS type, v.id::int AS id, ${V_NAME} AS name, ${V_SLUG}, v.domain, COUNT(DISTINCT e.company_id)::int AS count, v.stack_category AS category FROM vendors v JOIN stack_edges e ON e.vendor_id = v.id
         WHERE (LOWER(${V_NAME}) LIKE @like OR LOWER(${V_NAME}) LIKE @inner OR LOWER(v.canonical_name) LIKE @like) AND (@only::text IS NULL OR @only = 'vendor') GROUP BY v.id
       UNION ALL SELECT 'company', c.id, c.name, ${slugOf("company", "c")}, c.website, COUNT(DISTINCT e.vendor_id)::int, NULL FROM companies c JOIN stack_edges e ON e.company_id = c.id
         WHERE (LOWER(c.name) LIKE @like OR LOWER(c.name) LIKE @inner) AND (@only::text IS NULL OR @only = 'company') GROUP BY c.id) hits) ranked
-    WHERE position <= CASE WHEN @only::text IS NULL THEN 6 ELSE 12 END
-    ORDER BY (LOWER(name) = @term) DESC, count DESC, name`, { like, inner: `% ${like}`, term, only });
+    WHERE position <= @read
+    ORDER BY (LOWER(name) = @term) DESC, count DESC, name`, { like, inner: `% ${like}`, term, only, read: most * 5 });
+  const shown = { vendor: 0, company: 0 };
+  // A name typed in full is always found.
+  return hits.filter((hit) => (hit.type === "company" || hit.name.toLowerCase() === term || !skip(hit)) && ++shown[hit.type] <= most);
 }
 
 export async function getCoverage() {
