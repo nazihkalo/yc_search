@@ -24,7 +24,7 @@ import { getCategoryCounts, getCompany, getCompanyTags, getSitemapRows, getVendo
 import { assignSlugs } from "../lib/stack/slugs";
 import { closeCorrection, DAILY_LIMIT, listCorrections, saveCorrection } from "../lib/stack/corrections";
 import { strengthOf } from "../lib/stack/freshness";
-import { findCompanies, getNeighbourTools, getShortlist, getKeptRates, getSwitches, getToolComparison, getToolMap, getToolsByToken, smartSearch } from "../lib/stack/tool-queries";
+import { findCompanies, getNeighbourTools, getShortlist, getKeptRates, getSharedTools, getSwitches, getToolComparison, getToolMap, getToolsByToken, smartSearch } from "../lib/stack/tool-queries";
 import { COMPANY_POSTS, syncCompanyPosts } from "../lib/stack/company-posts";
 import { PROVIDERS } from "../lib/stack/providers";
 import { indexedCompanies } from "../lib/stack/identity";
@@ -835,6 +835,10 @@ dbTest("tools are compared, shortlisted and combined from the same evidence", as
     for (const company of (await getVendor(vendor))!.companies) graded[strengthOf(company.evidence)] += 1;
     assert.deepEqual((await getToolComparison([vendor])).profiles[0].strength, graded);
   }
+  // A tool nobody else is known to use (Okta) has nowhere to lead, so it is left out; the company itself is never counted.
+  assert.deepEqual((await getSharedTools(2)).map((tool) => [tool.name, tool.others, tool.examples.map((company) => company.name)]), [["Auth0", 2, ["Acme", "Delta"]], ["Stripe", 3, ["Acme", "Cargo", "Delta"]]]);
+  // Two companies are a handful here, so the rarer tool leads; at three, Stripe does.
+  assert.deepEqual([(await getSharedTools(2, 1, 2))[0].name, (await getSharedTools(2, 1, 3))[0].name], ["Auth0", "Stripe"]);
   // Retired and id-based addresses, merged vendors and repeats all lead to one tool.
   await assignSlugs();
   await db.query("UPDATE vendors SET stack_merged_into = $1 WHERE id = $2", [auth0, okta]);

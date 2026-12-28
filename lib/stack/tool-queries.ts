@@ -73,6 +73,19 @@ export async function getUsualStack(categories: StackCategory[], group: Group, l
   });
 }
 
+export type SharedTool = Tool & { /** Other companies known to use it. */ others: number; examples: CompanyRef[] };
+/** A company's own tools with the best-known others that use them. The rarest come first, once a handful of companies share them: everyone uses analytics. */
+export async function getSharedTools(companyId: number, limit = 3, examples = 5): Promise<SharedTool[]> {
+  return query<SharedTool>(`
+    WITH pairs AS (SELECT DISTINCT o.vendor_id, o.company_id FROM stack_edges mine JOIN stack_edges o ON o.vendor_id = mine.vendor_id WHERE mine.company_id = @companyId AND o.company_id <> @companyId),
+      chosen AS (SELECT vendor_id, COUNT(*)::int AS others FROM pairs GROUP BY 1 ORDER BY COUNT(*) >= @examples::int DESC, 2, 1 LIMIT @limit),
+      ranked AS (SELECT p.vendor_id, c.id, c.name, ${C_SLUG}, c.website, ROW_NUMBER() OVER (PARTITION BY p.vendor_id ORDER BY ${PROMINENCE} DESC, c.name, c.id) AS place
+        FROM pairs p JOIN chosen USING (vendor_id) JOIN companies c ON c.id = p.company_id)
+    SELECT v.id::int AS id, ${V_NAME} AS name, ${V_SLUG}, v.domain, v.stack_category AS category, chosen.others,
+      (SELECT JSON_AGG(JSON_BUILD_OBJECT('id', r.id, 'name', r.name, 'slug', r.slug, 'website', r.website) ORDER BY r.place) FROM ranked r WHERE r.vendor_id = v.id AND r.place <= @examples) AS examples
+    FROM chosen JOIN vendors v ON v.id = chosen.vendor_id ORDER BY chosen.others >= @examples::int DESC, chosen.others, v.id`, { companyId, limit, examples });
+}
+
 /** How much is on record for a group: companies with any tool, the categorised tools they use, and company-tool links. */
 export async function getGroupTotals(group: Group) {
   const [totals] = await query<{ companies: number; tools: number; links: number }>(`SELECT COUNT(DISTINCT c.id)::int AS companies, COUNT(DISTINCT v.id) FILTER (WHERE v.stack_category IS NOT NULL)::int AS tools, COUNT(DISTINCT (c.id, v.id))::int AS links
