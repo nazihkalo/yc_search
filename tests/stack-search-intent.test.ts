@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { CATEGORY_WORDS, closest, editDistance, matchTool, namesCategory, parseQuery, splitToolList, type CatalogTool } from "../lib/stack/search-intent";
+import { CATEGORY_WORDS, closest, editDistance, junkNames, matchTool, namesCategory, parseQuery, splitToolList, type CatalogTool } from "../lib/stack/search-intent";
 import { STACK_CATEGORIES } from "../lib/stack/providers";
 
 const tool = (id: number, name: string, companies = 10, domain: string | null = `${name.toLowerCase().replace(/\W/g, "")}.com`): CatalogTool => ({ id, name, slug: null, domain, category: "devops", companies });
@@ -62,4 +62,15 @@ test("categories answer to everyday words", () => {
   assert.ok(!named("loud").includes("neocloud") || "neocloud".includes("loud"));
   assert.deepEqual(named("zzz"), []);
   for (const id of Object.keys(CATEGORY_WORDS)) assert.ok(STACK_CATEGORIES.some((category) => category.id === id), `${id} is not a category`);
+});
+
+test("search leaves out labels that list several tools, but no real tool", () => {
+  const known = [...catalog, tool(20, "OpenAI", 2255), tool(21, "Slack", 1339), tool(22, "Google", 299), tool(23, "Google Cloud", 2966), tool(24, "Okta", 300), tool(25, "Perplexity", 40), tool(26, "Flow", 12)];
+  const junk = junkNames(known), hidden = (name: string, domain: string | null = null) => junk({ name, domain });
+  for (const name of ["OpenAI or Google", "Anthropic, OpenAI, Microsoft Azure", "Chatlio and Slack", "BYOC - AWS", "Grok, Perplexity", "Vercel/Clerk", "OktaServices and support", "Payments and Billing", "Stripe Payment Europe"])
+    assert.equal(hidden(name), true, name);
+  // Products, firms with a legal or trading name, and names that only look joined.
+  for (const name of ["OpenAI", "OpenAI Ads", "Google Maps", "Google Cloud Pub/Sub", "Dun & Bradstreet", "Flow and Tie", "Slack, Inc. (Quip)", "Mellis, Inc. d/b/a Okta", "Twitter/X Ads", "Language I/O", "S&P Global"])
+    assert.equal(hidden(name), false, name);
+  assert.equal(hidden("Slack and Google", "slackandgoogle.com"), false);
 });

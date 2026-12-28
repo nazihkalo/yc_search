@@ -88,6 +88,36 @@ export function matchTool(typed: string, catalog: CatalogTool[]): { tool: Catalo
   return close ? { tool: close, exact: false } : null;
 }
 
+/** Phrases read from vendor lists that name no tool, or a branch of one listed under its own name. Checked by hand. */
+const NOT_TOOLS = new Set(["aievaluationobservabilityandmonitoringplatform", "continuoussecurityandcompliancemonitoring", "databasehostingandprovider", "devopsenabler", "engineeringandservicedelivery", "eunetherlandseuropewest4",
+  "hostingfirewallslogging", "monitoringanderrortracking", "networksecuritydnscontentdelivery", "paymentsandbilling", "stripepaymenteurope"]);
+// A table cell that ran into the one before it: "OktaServices and support".
+const RUN_ON = /[a-z](?:Services|Cloud infrastructure, services,) and support$/;
+const LISTED = /\s*[,;/]\s*(?:(?:and|or)\s+)?|\s+(?:and|or|&|\+|-|–)\s+/i;
+// One firm's name can hold a comma or brackets: "Mellis, Inc. d/b/a Pika", "Prospero, LLC (Docent)".
+const ONE_FIRM = /[()]|\bd\.?\/?b\.?\/?a\b|\b(?:inc|llc|ltd|limited|corp|gmbh|company)\b/i;
+/** Companies a tool needs before its name, joined by "and" to one we do not know, shows that a label lists two tools. */
+const WELL_KNOWN = 100;
+
+/**
+ * Builds the test for names that search should not offer: labels that list several tools ("OpenAI or Google"), run-on
+ * table cells and plain phrases. A tool with its own web address is always offered. The names stay on record, with their pages.
+ */
+export function junkNames(catalog: CatalogTool[]) {
+  const known = new Map<string, number>();
+  for (const tool of catalog) known.set(squash(tool.name), Math.max(tool.companies, known.get(squash(tool.name)) ?? 0));
+  for (const [nickname, name] of Object.entries(NICKNAMES)) if (!known.has(nickname)) known.set(nickname, known.get(squash(name)) ?? 0);
+  // "Cloudflare Workers AI" names Cloudflare.
+  const names = (part: string) => part.split(/\s+/).some((_, index, words) => { const start = squash(words.slice(0, index + 1).join(" ")); return start.length > 2 && known.has(start); });
+  return (tool: { name: string; domain: string | null }) => {
+    if (tool.domain) return false;
+    if (NOT_TOOLS.has(squash(tool.name)) || RUN_ON.test(tool.name)) return true;
+    if (ONE_FIRM.test(tool.name)) return false;
+    const parts = tool.name.split(LISTED).filter(Boolean);
+    return parts.length > 1 && (parts.filter(names).length > (tool.name.includes(",") ? 0 : 1) || parts.some((part) => (known.get(squash(part)) ?? 0) >= WELL_KNOWN));
+  };
+}
+
 /** Items whose name is a typo or two from the word, nearest first. */
 export function closest<T extends { name: string; companies?: number }>(typed: string, items: T[], limit: number): T[] {
   const word = squash(typed), max = typosAllowed(word.length);

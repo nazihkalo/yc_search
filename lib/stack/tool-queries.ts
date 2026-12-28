@@ -5,7 +5,7 @@ import type { EvidenceKind } from "./evidence-kinds";
 import type { Group } from "./finder";
 import { STACK_CATEGORIES, type StackCategory } from "./providers";
 import { C_SLUG, FOUNDING_YEAR, PROMINENCE, V_NAME, V_SLUG, categoryById, getCompanies, groupEvidence, query, queryOne, searchGraph, type CompanyRef, type SearchHit, type SearchLink } from "./queries";
-import { closest, matchTool, namesCategory, parseQuery, squash, typosAllowed, type CatalogTool } from "./search-intent";
+import { closest, junkNames, matchTool, namesCategory, parseQuery, squash, typosAllowed, type CatalogTool } from "./search-intent";
 import { sectorLabel } from "./sectors";
 import { findSwitches, type ListChange, type ListCopy, type ListedTool } from "./switches";
 import { keptRates } from "./kept";
@@ -229,12 +229,13 @@ const toolHit = (tool: CatalogTool): SearchHit => ({ type: "vendor", id: tool.id
 type Hrefs = { versus: (tools: CatalogTool[]) => string; companies: (companies: SearchHit[]) => string; find: (uses: CatalogTool[], lacks: CatalogTool[]) => string };
 
 /** Search that reads questions. Links that answer one come first, then the tools and companies it names, then near spellings when nothing matched. */
-export async function smartSearch(text: string, only: SearchHit["type"] | null, catalog: CatalogTool[], hrefs: Hrefs): Promise<(SearchHit | SearchLink)[]> {
+export async function smartSearch(text: string, only: SearchHit["type"] | null, everyTool: CatalogTool[], hrefs: Hrefs): Promise<(SearchHit | SearchLink)[]> {
   const term = text.trim().slice(0, 120);
   if (!term) return [];
+  const junk = junkNames(everyTool), catalog = everyTool.filter((tool) => !junk(tool));
   const intent = parseQuery(term);
   const search = async (words: string) => {
-    const hits = await searchGraph(words, only);
+    const hits = await searchGraph(words, only, junk);
     if (hits.length) return hits;
     const tools = only === "company" ? [] : [...new Map([matchTool(words, catalog)?.tool, ...closest(words, catalog, 4)].flatMap((tool) => tool ? [[tool.id, tool] as const] : [])).values()];
     return [...tools.map(toolHit), ...(only === "vendor" ? [] : await companiesLike(words))];

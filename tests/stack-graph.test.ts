@@ -862,6 +862,11 @@ dbTest("search answers questions, addresses and typos", async () => {
   assert.deepEqual(await search("what does replit use"), ["company Replit"]);
   assert.deepEqual(await search("Harvy"), ["company Harvey"]);
   assert.deepEqual(await search("datadgo"), ["vendor Datadog"]);
+  // Labels that list several tools are not offered and leave no gap, but are found when typed in full.
+  await db.query(`WITH joined AS (INSERT INTO vendors (canonical_name, normalized_name) SELECT 'Auth0 and Okta ' || n, 'auth0 and okta ' || n FROM generate_series(1, 15) n UNION ALL SELECT 'Auth0 Teams', 'auth0 teams' RETURNING id)
+    INSERT INTO company_vendors (company_id, vendor_id, raw_vendor_name, relationship_type, confidence, evidence_url, source_type, evidence_snippet) SELECT 1, id, 'x', 'subprocessor', 0.9, 'https://x.com', 'crawl4ai_trust', 'x' FROM joined`);
+  assert.deepEqual(await search("auth0", "vendor"), ["vendor Auth0", "vendor Auth0 Teams"]);
+  assert.deepEqual(await search("Auth0 and Okta 3", "vendor"), ["vendor Auth0 and Okta 3"]);
   // The company picker gets companies only.
   assert.deepEqual(await search("auth0", "company"), []);
   assert.deepEqual(await search("repllit", "company"), ["company Replit"]);
