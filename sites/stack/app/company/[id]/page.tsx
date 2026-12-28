@@ -5,6 +5,7 @@ import { cache } from "react";
 
 import { STACK_CATEGORIES } from "../../../../../lib/stack/providers";
 import { ABSENCE_NOTE, companyFaq, stackSummary, topicQuestion } from "../../../../../lib/stack/article";
+import { THIN_STACK } from "../../../../../lib/stack/next-steps";
 import { getCompany, getStackOverlap, resolveAddress } from "../../../../../lib/stack/queries";
 import { topicsForCategories } from "../../../../../lib/stack/topics";
 import { SITE_URL } from "../../../brand";
@@ -13,6 +14,7 @@ import { AboutFacts } from "../../../components/about";
 import { Correction } from "../../../components/correction";
 import { SwitchList } from "../../../components/switch-list";
 import { JsonLd, breadcrumbData, faqData, organizationData } from "../../../components/json-ld";
+import { NextSteps } from "../../../components/next-steps";
 import { PageNav } from "../../../components/page-nav";
 import { EvidenceLinks } from "../../../components/evidence";
 import { Logo } from "../../../components/logo";
@@ -34,7 +36,7 @@ const load = cache(async (token: string) => {
   const areas = [...new Set(STACK_CATEGORIES.map((category) => category.group))].map((group) => ({
     label: group, tools: company.stack.filter((tool) => STACK_CATEGORIES.some((category) => category.group === group && category.id === tool.category)).map((tool) => tool.name),
   })).filter((area) => area.tools.length);
-  return { ...company, topics, summary: stackSummary(company.name, company.stack.length, areas), faq: companyFaq(company.name, company.stack.length, topics) };
+  return { ...company, topics, summary: stackSummary(company.name, company.stack.map((tool) => tool.name), areas), faq: companyFaq(company.name, company.stack.length, topics) };
 });
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -145,6 +147,7 @@ export default async function CompanyPage({ params }: Props) {
           <SwitchList rows={moves} hideCompany />
         </section>
       ) : null}
+      {company.stack.length < THIN_STACK ? <NextSteps company={company} withShared={!overlap} /> : null}
       <Correction kind="company" id={company.id} name={company.name} />
     </>
   );

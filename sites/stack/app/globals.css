@@ -239,6 +239,11 @@ kbd { font: inherit; font-size: 12px; padding: 1px 6px; border: 1px solid var(--
 .overlap-compare { font-weight: 600; font-size: 14px; white-space: nowrap; } .jump-to { margin-top: 10px; font-size: 14px; }
 @media (max-width: 960px) { .overlap li { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; padding: 10px 0; } .overlap-share { grid-column: 1 / -1; grid-row: 2; } .overlap-tools { grid-column: 1 / -1; grid-row: 3; } .overlap-compare { grid-column: 2; grid-row: 1; } }
 
+/* Company pages with few tools: who else uses them. Same rows as the overlap list, without the bar. */
+.next-steps > h2 { margin-bottom: 16px; } .next-steps .block-head .more { margin: 0; padding: 0; } .leading-tools .name { flex: none; } .leading-tools .count { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.overlap.reuse li { grid-template-columns: minmax(0, 200px) minmax(0, 1fr) auto; } .overlap.reuse .overlap-tools { grid-row: auto; }
+@media (max-width: 960px) { .overlap.reuse li { grid-template-columns: minmax(0, 1fr) auto; } .overlap.reuse .overlap-tools { grid-column: 1 / -1; grid-row: 2; } .overlap.reuse .overlap-tools a { min-height: 32px; } }
+
 /* Pages that answer a question: compare tools, shortlist, find companies, my stack, list changes. */
 .top nav a { white-space: nowrap; }
 @media (max-width: 1240px) { .top { flex-wrap: wrap; } .top .search-open { flex: 1 1 0; max-width: 420px; } .top nav { order: 4; flex: 1 0 100%; margin-left: 0; overflow-x: auto; scrollbar-width: none; } .top .theme-toggle { margin-left: auto; } }

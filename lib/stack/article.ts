@@ -70,12 +70,15 @@ export function topicAnswer(company: string, topic: Pick<Topic, "noun">, tools: 
 
 export type Area = { label: string; tools: string[] };
 
-/** The opening paragraph of a company page. */
-export function stackSummary(company: string, toolCount: number, areas: Area[]) {
-  if (!toolCount) return `No public source names a tool ${company} uses yet.`;
-  const largest = [...areas].sort((a, b) => b.tools.length - a.tools.length).slice(0, 3);
-  const parts = largest.map((area) => `${area.label} (${area.tools.length > 3 ? `${area.tools.slice(0, 3).join(", ")} and ${n(area.tools.length - 3)} more` : joinNames(area.tools)})`);
-  return `${company} uses ${n(toolCount)} ${toolCount === 1 ? "tool" : "tools"} with public evidence. ${parts.length > 1 ? "The most documented areas are" : "The most documented area is"} ${joinNames(parts)}.`;
+const listed = (names: string[], limit: number) => (names.length > limit ? `${names.slice(0, limit).join(", ")} and ${n(names.length - limit)} more` : joinNames(names));
+
+/** The opening paragraph of a company page. Tools without a category belong to no area, so a company with only those has them named instead. */
+export function stackSummary(company: string, tools: string[], areas: Area[]) {
+  if (!tools.length) return `No public source names a tool ${company} uses yet.`;
+  const lead = `${company} uses ${n(tools.length)} ${tools.length === 1 ? "tool" : "tools"} with public evidence`;
+  const parts = areas.filter((area) => area.tools.length).sort((a, b) => b.tools.length - a.tools.length).slice(0, 3).map((area) => `${area.label} (${listed(area.tools, 3)})`);
+  if (!parts.length) return `${lead}: ${listed(tools, 5)}.`;
+  return `${lead}. ${parts.length > 1 ? "The most documented areas are" : "The most documented area is"} ${joinNames(parts)}.`;
 }
 
 export const ABSENCE_NOTE = (company: string) => `A tool missing here means no public source was found, not that ${company} does not use it.`;
@@ -85,7 +88,7 @@ export type Faq = { question: string; answer: string };
 /** Questions answered on a company page, also given to search engines as FAQ data. */
 export function companyFaq(company: string, toolCount: number, topics: { topic: Pick<Topic, "noun">; tools: ArticleTool[] }[]) {
   const faq: Faq[] = [];
-  if (toolCount) faq.push({ question: `What tech stack does ${company} use?`, answer: `${company} uses ${n(toolCount)} tools with public evidence, each linked to the page that names it. ${ABSENCE_NOTE(company)}` });
+  if (toolCount) faq.push({ question: `What tech stack does ${company} use?`, answer: `${company} uses ${n(toolCount)} ${toolCount === 1 ? "tool" : "tools"} with public evidence, ${toolCount === 1 ? "" : "each "}linked to the page that names it. ${ABSENCE_NOTE(company)}` });
   for (const { topic, tools } of topics.slice(0, 8)) faq.push({ question: topicQuestion(topic, company), answer: topicAnswer(company, topic, tools) });
   return faq;
 }

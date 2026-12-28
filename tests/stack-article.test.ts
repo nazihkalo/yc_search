@@ -57,9 +57,16 @@ test("answers and reach read correctly at the edges", () => {
 });
 
 test("the company summary and FAQ name the largest areas and every listed topic", () => {
-  assert.equal(stackSummary("Acme", 0, []), "No public source names a tool Acme uses yet.");
-  assert.equal(stackSummary("Acme", 5, [{ label: "AI", tools: ["OpenAI", "Anthropic", "Pinecone", "Modal"] }, { label: "Security", tools: ["Vanta"] }]),
+  assert.equal(stackSummary("Acme", [], []), "No public source names a tool Acme uses yet.");
+  assert.equal(stackSummary("Acme", ["OpenAI", "Anthropic", "Pinecone", "Modal", "Vanta"], [{ label: "AI", tools: ["OpenAI", "Anthropic", "Pinecone", "Modal"] }, { label: "Security", tools: ["Vanta"] }]),
     "Acme uses 5 tools with public evidence. The most documented areas are AI (OpenAI, Anthropic, Pinecone and 1 more) and Security (Vanta).");
   const faq = companyFaq("Acme", 2, [{ topic: { noun: "LLM" }, tools: [tool(1, "OpenAI", "foundational-llms", ["logo"])] }]);
   assert.deepEqual(faq.map((item) => item.question), ["What tech stack does Acme use?", "What LLM does Acme use?"]);
+});
+
+test("a company whose tools have no category has them named, never an empty area", () => {
+  assert.equal(stackSummary("Pango", ["moburst"], []), "Pango uses 1 tool with public evidence: moburst.");
+  assert.equal(stackSummary("fomo", ["Crossmint", "Pimlico"], [{ label: "AI", tools: [] }]), "fomo uses 2 tools with public evidence: Crossmint and Pimlico.");
+  assert.equal(stackSummary("Acme", ["A", "B", "C", "D", "E", "F", "G"], []), "Acme uses 7 tools with public evidence: A, B, C, D, E and 2 more.");
+  assert.match(companyFaq("Pango", 1, [])[0].answer, /^Pango uses 1 tool with public evidence, linked to/);
 });
