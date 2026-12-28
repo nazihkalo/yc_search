@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { ArrowDown, Loader2 } from "lucide-react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 
 import type { ChatContext } from "../../lib/agent/context";
 import type { AgentUIMessage } from "../../lib/agent/tools";
@@ -33,7 +33,6 @@ function readableError(error: Error) {
 /** Picks the conversation from `?thread=` and loads it, or starts a blank one. */
 export function ChatPanel({ overview }: { overview: Overview | null }) {
   const searchParams = useSearchParams();
-  const router = useRouter();
   const threadParam = searchParams.get("thread");
 
   const [draftId, setDraftId] = useState(() => crypto.randomUUID());
@@ -60,7 +59,7 @@ export function ChatPanel({ overview }: { overview: Overview | null }) {
         if (!response.ok) {
           const next = new URLSearchParams(window.location.search);
           next.delete("thread");
-          router.replace(`?${next.toString()}`, { scroll: false });
+          window.history.replaceState(null, "", `?${next.toString()}`);
           return;
         }
         const payload = (await response.json()) as {
@@ -75,7 +74,7 @@ export function ChatPanel({ overview }: { overview: Overview | null }) {
     return () => {
       cancelled = true;
     };
-  }, [threadParam, router, localIds]);
+  }, [threadParam, localIds]);
 
   const claimThread = useCallback(() => {
     if (localIds.has(chatId)) return;
@@ -83,8 +82,8 @@ export function ChatPanel({ overview }: { overview: Overview | null }) {
     const next = new URLSearchParams(window.location.search);
     if (next.get("thread") === chatId) return;
     next.set("thread", chatId);
-    router.replace(`?${next.toString()}`, { scroll: false });
-  }, [chatId, router, localIds]);
+    window.history.replaceState(null, "", `?${next.toString()}`);
+  }, [chatId, localIds]);
 
   if (needsLoad) {
     return (

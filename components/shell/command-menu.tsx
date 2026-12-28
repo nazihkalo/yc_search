@@ -46,6 +46,12 @@ export function CommandMenu() {
   );
 }
 
+const PAGES = [ASK_ITEM, ...BROWSE_ITEMS];
+
+function namesPage(text: string) {
+  return text.length > 1 && PAGES.some((item) => item.label.toLowerCase().startsWith(text.toLowerCase()));
+}
+
 function Menu({ onClose }: { onClose: () => void }) {
   const { signedIn, threads } = useShell();
   const router = useRouter();
@@ -69,7 +75,8 @@ function Menu({ onClose }: { onClose: () => void }) {
           setFound({ query: text, companies });
           // A name typed from its start means that company; otherwise Enter still asks the question.
           const [first] = companies;
-          if (first?.name.toLowerCase().startsWith(text.toLowerCase())) setSelected(`company-${first.id}`);
+          // Page names win over a company that shares them, such as TAG and Tags.
+          if (!namesPage(text) && first?.name.toLowerCase().startsWith(text.toLowerCase())) setSelected(`company-${first.id}`);
         })
         .catch(() => undefined);
     }, 150);
@@ -95,12 +102,12 @@ function Menu({ onClose }: { onClose: () => void }) {
   };
 
   const companies = text.length >= 2 ? found.companies : [];
-  const pages = [ASK_ITEM, ...BROWSE_ITEMS].filter((item) => item.label.toLowerCase().includes(lower));
+  const pages = PAGES.filter((item) => item.label.toLowerCase().includes(lower));
   const chats = threads.filter((thread) => (thread.title ?? "").toLowerCase().includes(lower)).slice(0, text ? 5 : 4);
   const showActions = !text || "new chat".includes(lower) || "light dark theme".includes(lower);
 
-  // Typing a page's name means going there, so it sits above the question and Enter opens it.
-  const pageNamed = text.length > 1 && pages.some((item) => item.label.toLowerCase().startsWith(lower));
+  // Typing a page's name means going there, so it sits first and Enter opens it.
+  const pageNamed = namesPage(text);
   const pageGroup = pages.length > 0 ? (
       <Cmdk.Group heading="Go to" className={groupClass}>
         {pages.map((item) => (
@@ -125,7 +132,8 @@ function Menu({ onClose }: { onClose: () => void }) {
         />
       </div>
       <Cmdk.List className="max-h-[min(420px,60vh)] scroll-py-1.5 overflow-y-auto overscroll-contain p-1.5">
-        {/* A company typed by name comes first; anything longer reads as a question. */}
+        {pageNamed ? pageGroup : null}
+        {/* A company typed by name comes before the question. */}
         {companies.length > 0 ? (
           <Cmdk.Group heading="Companies" className={groupClass}>
             {companies.map((company) => (
@@ -143,7 +151,6 @@ function Menu({ onClose }: { onClose: () => void }) {
             ))}
           </Cmdk.Group>
         ) : null}
-        {pageNamed ? pageGroup : null}
         {text ? (
           <Cmdk.Group heading="Analyst" className={groupClass}>
             <Cmdk.Item value="ask" onSelect={() => run(ask)} className={itemClass}>

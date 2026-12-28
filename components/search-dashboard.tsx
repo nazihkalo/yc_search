@@ -14,7 +14,7 @@ import {
   TableProperties,
   X,
 } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 
 import { captureEvent } from "../lib/analytics/client";
 import { questionMetadata } from "../lib/analytics/events";
@@ -22,6 +22,7 @@ import { CompanyFilters } from "./dashboard/company-filters";
 import { BatchAnalyticsChart } from "./dashboard/batch-analytics-chart";
 import { CompanyDetailPanel } from "./dashboard/company-detail-panel";
 import { useWorkspace } from "./dashboard/workspace-context";
+import { browseContext } from "../lib/dashboard-url";
 import { ResultsCardGrid } from "./dashboard/results-card-grid";
 import { ResultsNikoPreviewTable } from "./dashboard/results-niko-preview-table";
 import { CompaniesForceGraphTab } from "./graph/companies-force-graph-lazy";
@@ -162,7 +163,6 @@ function setCachedSearchResponse(cacheKey: string, payload: SearchResponse) {
 
 export function SearchDashboard() {
   const searchParams = useSearchParams();
-  const router = useRouter();
   const pathname = usePathname();
 
   const [activeTab, setActiveTab] = useState<DashboardTab>((searchParams.get("tab") as DashboardTab) ?? "results");
@@ -343,45 +343,9 @@ export function SearchDashboard() {
   const browseTotal = resultsLoading ? undefined : results.total;
   useEffect(() => {
     if (!setBrowseContext) return;
-    if (selectedCompanyId !== null) {
-      setBrowseContext({ kind: "company", id: selectedCompanyId });
-      return;
-    }
-    const some = (values: Array<string | number>) => (values.length > 0 ? values.slice(0, 30).map(String) : undefined);
-    const text = query.trim().slice(0, 300);
-    const parts = [
-      text ? `“${text}”` : "",
-      ...batches,
-      ...industries,
-      ...tags,
-      ...years.map(String),
-      ...regions,
-      ...stages,
-      isHiring ? "Hiring" : "",
-      topCompany ? "Top companies" : "",
-      nonprofit ? "Nonprofit" : "",
-    ].filter(Boolean);
-    if (parts.length === 0) {
-      setBrowseContext(null);
-      return;
-    }
-    setBrowseContext({
-      kind: "filters",
-      label: `${parts.slice(0, 3).join(", ")}${parts.length > 3 ? ` +${parts.length - 3}` : ""}`.slice(0, 200),
-      total: browseTotal,
-      filters: {
-        query: text || undefined,
-        tags: some(tags),
-        industries: some(industries),
-        batches: some(batches),
-        regions: some(regions),
-        stages: some(stages),
-        launchYears: some(years),
-        isHiring: isHiring || undefined,
-        topCompany: topCompany || undefined,
-        nonprofit: nonprofit || undefined,
-      },
-    });
+    setBrowseContext(
+      browseContext(selectedCompanyId, { query, tags, industries, batches, years, regions, stages, isHiring, topCompany, nonprofit }, browseTotal),
+    );
   }, [setBrowseContext, selectedCompanyId, query, tags, industries, batches, years, regions, stages, isHiring, topCompany, nonprofit, browseTotal]);
 
   useEffect(() => {
@@ -542,8 +506,10 @@ export function SearchDashboard() {
       params.set("thread", thread);
     }
 
-    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-  }, [baseQueryString, page, pathname, router, selectedCompanyId, tablePageSize, view]);
+    // Written at once, not through the router: a slower update would be built from an old URL
+    // and undo the thread the chat adds when a question is asked straight after loading.
+    window.history.replaceState(null, "", `${pathname}?${params.toString()}`);
+  }, [baseQueryString, page, pathname, selectedCompanyId, tablePageSize, view]);
 
   useEffect(() => {
     if (activeTab !== "analytics") {

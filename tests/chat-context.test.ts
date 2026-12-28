@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { CONTEXT_MAX_IDS, contextNote, parseChatContext } from "../lib/agent/context";
+import { CONTEXT_MAX_IDS, chatContextSchema, contextNote, parseChatContext } from "../lib/agent/context";
 import { withContextNotes } from "../lib/agent/context-notes";
 import type { AgentUIMessage } from "../lib/agent/tools";
 import type { CompanyCard } from "../lib/agent/types";
-import { opensResults } from "../lib/dashboard-url";
+import { linkContext, opensResults } from "../lib/dashboard-url";
 
 const card = (id: number, name: string) => ({ id, name, oneLiner: "Makes robots", batch: "Fall 2026", isHiring: true }) as CompanyCard;
 const user = (id: string, text: string, context?: unknown) =>
@@ -68,4 +68,17 @@ test("a list longer than the ids sent says so", () => {
 test("links with a filter, search or company open the results", () => {
   for (const params of [{ batches: "Fall 2026" }, { company: "7" }, { q: "robots" }, { tab: "vendors" }]) assert.equal(opensResults(params), true);
   for (const params of [{}, { tab: "results", page: "1" }, { q: "" }, { thread: "abc" }]) assert.equal(opensResults(params), false);
+});
+
+test("a dashboard link gives the chat its context before the results load", () => {
+  assert.deepEqual(linkContext({ company: "7", batches: "Fall 2026" }), { kind: "company", id: 7 });
+  const filtered = linkContext({ batches: "Fall 2026", tags: "Robotics, AI", years: "2024,x", isHiring: "1", q: " arms " });
+  assert.equal(filtered?.kind, "filters");
+  assert.deepEqual(JSON.parse(JSON.stringify(filtered)), {
+    kind: "filters",
+    label: "“arms”, Fall 2026, Robotics +3",
+    filters: { query: "arms", tags: ["Robotics", "AI"], batches: ["Fall 2026"], launchYears: ["2024"], isHiring: true },
+  });
+  assert.equal(chatContextSchema.safeParse(filtered).success, true, "the server accepts what the page sends");
+  for (const params of [{}, { tab: "results", page: "1" }, { company: "abc" }, { company: "-3" }]) assert.equal(linkContext(params), null);
 });

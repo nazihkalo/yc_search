@@ -71,9 +71,11 @@ function canvasContext(canvas: CanvasView): ChatContext {
 export function WorkspaceProvider({
   children,
   initialDrawerOpen = false,
+  initialContext = null,
 }: {
   children: React.ReactNode;
   initialDrawerOpen?: boolean;
+  initialContext?: ChatContext | null;
 }) {
   const [drawerOpen, setDrawerOpen] = useState(initialDrawerOpen);
   const [activeSelection, setActiveSelection] = useState<string | null>(null);
@@ -81,7 +83,7 @@ export function WorkspaceProvider({
   const [canvasStack, setCanvasStack] = useState<CanvasView[]>([]);
   const canvas = canvasStack[canvasStack.length - 1] ?? null;
 
-  const [browseContext, setBrowseContext] = useState<ChatContext | null>(null);
+  const [browseContext, setBrowseContext] = useState<ChatContext | null>(initialContext);
   const chatContext = useMemo(
     () => (!drawerOpen ? null : canvas ? canvasContext(canvas) : browseContext),
     [drawerOpen, canvas, browseContext],

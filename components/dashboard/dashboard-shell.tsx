@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Compass, MessageSquare, PanelRightClose, PanelRightOpen, Rows3 } from "lucide-react";
 
+import type { ChatContext } from "../../lib/agent/context";
 import { cn } from "../../lib/utils";
 import { ResultCanvas } from "../chat/canvas";
 import { ChatPanel } from "../chat/chat-panel";
@@ -63,15 +64,18 @@ export function DashboardShell({
   children,
   copilotEnabled,
   resultsOpen,
+  linkContext,
 }: {
   children: React.ReactNode;
   copilotEnabled: boolean;
   /** Read from the URL on the server, so the first HTML already has the right panes. */
   resultsOpen: boolean;
+  /** Also from the URL: what the chat is about until the results have loaded. */
+  linkContext: ChatContext | null;
 }) {
   // Without chat, results are the main surface, so start with them open.
   return (
-    <WorkspaceProvider initialDrawerOpen={!copilotEnabled || resultsOpen}>
+    <WorkspaceProvider initialDrawerOpen={!copilotEnabled || resultsOpen} initialContext={linkContext}>
       <Workspace copilotEnabled={copilotEnabled}>{children}</Workspace>
     </WorkspaceProvider>
   );
