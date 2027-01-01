@@ -194,7 +194,7 @@ export function CompanySetBlock({ output }: { output: CompanySetOutput }) {
       title={output.title}
       meta={`${count} ${count === 1 ? "company" : "companies"}`}
       actions={
-        count > 1 ? (
+        count > 1 && !workspace?.detached ? (
           <>
             <BlockAction onClick={() => openIn("table")} icon={<Table2 aria-hidden="true" className="size-3.5" />}>Table</BlockAction>
             <BlockAction onClick={() => openIn("graph")} icon={<Network aria-hidden="true" className="size-3.5" />}>Map</BlockAction>
@@ -303,7 +303,7 @@ export function FounderSetBlock({ output }: { output: FounderSetOutput }) {
       title={output.title}
       meta={`${count} ${count === 1 ? "founder" : "founders"}`}
       actions={
-        count > LIST_PREVIEW ? (
+        count > LIST_PREVIEW && !workspace?.detached ? (
           <BlockAction
             onClick={() => workspace?.openCanvas({ kind: "founders", title: output.title, founders: output.founders })}
             icon={<Table2 aria-hidden="true" className="size-3.5" />}
@@ -441,7 +441,7 @@ export function VendorBlock({ output }: { output: VendorBreakdownOutput }) {
 
 export function GraphBlock({ output, autoOpen }: { output: GraphSetOutput; autoOpen: boolean }) {
   const workspace = useWorkspace();
-  const openCanvas = workspace?.openCanvas;
+  const openCanvas = workspace?.detached ? undefined : workspace?.openCanvas;
   const opened = useRef(false);
   const count = output.companyIds.length;
 
@@ -456,14 +456,14 @@ export function GraphBlock({ output, autoOpen }: { output: GraphSetOutput; autoO
     <BlockFrame
       title={output.title}
       meta={`Similarity map of ${count} ${count === 1 ? "company" : "companies"}`}
-      actions={
+      actions={openCanvas ? (
         <BlockAction
-          onClick={() => openCanvas?.({ kind: "companies", title: output.title, companies: output.companies, view: "graph" })}
+          onClick={() => openCanvas({ kind: "companies", title: output.title, companies: output.companies, view: "graph" })}
           icon={<Network aria-hidden="true" className="size-3.5" />}
         >
           Open map
         </BlockAction>
-      }
+      ) : null}
     >
       <p className="flex flex-wrap gap-1.5 px-3.5 py-3">
         {output.companies.slice(0, 14).map((company) => (

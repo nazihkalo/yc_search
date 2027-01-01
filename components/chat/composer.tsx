@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Building2, ListFilter, Plus, Rows3, Square, Users, X } from "lucide-react";
+import { ArrowUp, Building2, Compass, ListFilter, Plus, Rows3, Square, Users, X } from "lucide-react";
 
 import type { ChatContext } from "../../lib/agent/context";
 import { cn } from "../../lib/utils";
 import { ComposerLight } from "../boardui/composer-light";
 import { useCompanyBrief } from "./company-briefs";
 
-const CONTEXT_ICON = { company: Building2, companies: Rows3, founders: Users, filters: ListFilter } as const;
+const CONTEXT_ICON = { company: Building2, companies: Rows3, founders: Users, filters: ListFilter, explore: Compass } as const;
 
 function CompanyName({ id, fallback }: { id: number; fallback?: string }) {
   const brief = useCompanyBrief(id);
@@ -23,7 +23,7 @@ export function ContextLabel({ context }: { context: ChatContext }) {
       <span className="truncate">
         {context.kind === "company" ? <CompanyName id={context.id} fallback={context.label} /> : context.label}
       </span>
-      {context.kind !== "company" && context.total !== undefined ? (
+      {"total" in context && context.total !== undefined ? (
         <span className="shrink-0 tabular-nums opacity-70">{context.total.toLocaleString("en-US")}</span>
       ) : null}
     </>

@@ -57,10 +57,12 @@ function filterChips(filters: AppliedFilters & { founderQuery?: string; hasGithu
     const values = filters[key];
     if (values?.length) chips.push(values.join(" / "));
   }
+  if (filters.tools?.length) chips.push(`uses ${filters.tools.join(" and ")}`);
   if (filters.batchFrom && filters.batchTo) chips.push(`${filters.batchFrom} to ${filters.batchTo}`);
   else if (filters.batchFrom) chips.push(`since ${filters.batchFrom}`);
   else if (filters.batchTo) chips.push(`up to ${filters.batchTo}`);
   if (filters.isHiring) chips.push("hiring");
+  if (filters.ycOnly) chips.push("YC only");
   if (filters.topCompany) chips.push("top companies");
   if (filters.hasGithub) chips.push("has GitHub");
   if (filters.teamSizeMin !== undefined) chips.push(`team ≥ ${filters.teamSizeMin}`);
@@ -181,7 +183,7 @@ function ActivityTrace({ steps, thinking, live }: { steps: TraceStep[]; thinking
                       </span>
                     ) : null}
                     {step.failed ? <span className="text-destructive">Failed</span> : <span>{step.resultLabel}</span>}
-                    {count > 0 && workspace ? (
+                    {count > 0 && workspace && !workspace.detached ? (
                       <button
                         type="button"
                         onClick={() =>

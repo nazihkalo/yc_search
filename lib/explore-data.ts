@@ -136,7 +136,7 @@ export const noFilters = (): Filters => ({
 // so a second choice asks for both. Either way the count beside a choice is what choosing it gives.
 const GROUPS = ["q", "hiring", "remote", "year", "industry", "place", "size", "status", "tool", "tag"] as const;
 type Group = (typeof GROUPS)[number];
-const groupOf = (key: FilterKey): Group =>
+export const groupOf = (key: FilterKey): Group =>
   key === "batch" ? "year" : key === "sub" ? "industry" : key === "region" ? "place" : key;
 
 const anyOf = (chosen: number[], has: number[]) => chosen.length === 0 || has.some((value) => chosen.includes(value));
@@ -322,6 +322,9 @@ function slugs(data: ExploreData, key: ListKey): readonly string[] {
   }
 }
 
+/** The name a value keeps when it leaves this page: in a link, a saved question or a message to the chat. */
+export const valueName = (data: ExploreData, key: ListKey, value: number) => (key === "year" ? String(value) : slugs(data, key)[value]);
+
 /** A name from a link or a question as the value it has in this data, or -1. */
 export function valueNamed(data: ExploreData, key: ListKey, name: string) {
   if (key === "year") return data.years.includes(Number(name)) ? Number(name) : -1;
@@ -364,10 +367,7 @@ export function writeState(data: ExploreData, state: ExploreState): string {
   if (filters.q.trim()) params.set("q", filters.q.trim());
   if (filters.hiring) params.set("hiring", "1");
   if (filters.remote) params.set("remote", "1");
-  for (const key of LIST_KEYS) {
-    const names = slugs(data, key);
-    for (const value of filters[key]) params.append(PARAM[key], key === "year" ? String(value) : names[value]);
-  }
+  for (const key of LIST_KEYS) for (const value of filters[key]) params.append(PARAM[key], valueName(data, key, value));
   if (state.view === "compare") {
     params.set("compare", PARAM[state.by]);
     if (state.order) params.set("order", state.order);

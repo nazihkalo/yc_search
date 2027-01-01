@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 
+import { askable } from "../../lib/explore-ask";
 import { ACTIVE, type Company, type ExploreData, sortCompanies, STATUSES, waysOut } from "../../lib/explore-data";
 import { Badge } from "../ui/badge";
 import { buttonClass, fmt, Mark, pillClass, plural, useExplore } from "./shared";
@@ -38,6 +39,9 @@ export function CompanyList() {
               <Link
                 href={`/companies/${company.id}`}
                 prefetch={false}
+                {...askable("company", company.id)}
+                // A link that can be dragged starts a drag where a phone should see a hold.
+                draggable={false}
                 onClick={(event) => {
                   // A click opens the panel; a new tab or window still gets the full page.
                   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

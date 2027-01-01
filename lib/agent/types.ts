@@ -15,6 +15,9 @@ export type CompanyFilterInput = {
   isHiring?: boolean;
   topCompany?: boolean;
   nonprofit?: boolean;
+  ycOnly?: boolean;
+  /** Names as the site shows them. A company must use every one. */
+  tools?: string[];
   teamSizeMin?: number;
   teamSizeMax?: number;
 };

@@ -43,6 +43,8 @@ type WorkspaceContextValue = {
   setBrowseContext: (context: ChatContext | null) => void;
   /** What is open next to the chat right now, sent along with the next question. */
   chatContext: ChatContext | null;
+  /** The chat is on another page, with no pane beside it: a company can be opened, a list or map cannot. */
+  detached?: true;
 };
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
@@ -149,6 +151,19 @@ export function WorkspaceProvider({
     [drawerOpen, openDrawer, closeDrawer, toggleDrawer, registerFilterApi, explore, activeSelection, canvas, openCanvas, closeCanvas, canvasStack.length, chatContext],
   );
 
+  return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
+}
+
+const nothing = () => undefined;
+
+/** Lets the chat's answers open companies on a page that is not the dashboard. */
+export function DetachedWorkspace({ openCompany, children }: { openCompany: (id: number) => void; children: React.ReactNode }) {
+  const value = useMemo((): WorkspaceContextValue => ({
+    detached: true,
+    openCanvas: (view) => { if (view.kind === "company") openCompany(view.companyId); },
+    drawerOpen: false, canvas: null, canvasDepth: 0, activeSelection: null, chatContext: null,
+    openDrawer: nothing, closeDrawer: nothing, toggleDrawer: nothing, registerFilterApi: nothing, explore: nothing, closeCanvas: nothing, setBrowseContext: nothing,
+  }), [openCompany]);
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }
 

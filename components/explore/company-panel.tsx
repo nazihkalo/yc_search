@@ -6,6 +6,7 @@ import { Dialog } from "radix-ui";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 
 import type { ExploreCompanyDetail } from "../../lib/explore";
+import { askable } from "../../lib/explore-ask";
 import { type Company, countBy, type ListKey, noFilters, sortCompanies, valueLabel } from "../../lib/explore-data";
 import { cn } from "../../lib/utils";
 import { CategoryIcon } from "../category-icon";
@@ -82,7 +83,7 @@ function Profile({ company }: { company: Company }) {
 
   return (
     <>
-      <div className="flex items-center gap-4">
+      <div {...askable("company", company.id)} className="flex items-center gap-4">
         <Mark id={company.id} name={company.name} className="size-15 rounded-xl" />
         <div className="min-w-0">
           <Dialog.Title className="break-words font-display text-4xl leading-none">{company.name}</Dialog.Title>
@@ -122,7 +123,7 @@ function Profile({ company }: { company: Company }) {
                 <h4 className="mb-1.5 flex items-center gap-1.5 text-[13px] text-muted-foreground"><CategoryIcon category={category.key} className="size-3.5" />{category.label}</h4>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {category.tools.slice(0, TOOLS_PER_CATEGORY).map((tool) => (
-                    <button key={tool} type="button" title={`YC companies that use ${data.tools[tool].name}`} onClick={() => only("tool", tool)} className={pillClass}>
+                    <button key={tool} type="button" {...askable("tool", tool)} title={`YC companies that use ${data.tools[tool].name}`} onClick={() => only("tool", tool)} className={pillClass}>
                       <span aria-hidden="true"><VendorLogo name={data.tools[tool].name} domain={data.tools[tool].domain} size="xs" /></span>
                       {data.tools[tool].name}
                     </button>
@@ -137,9 +138,9 @@ function Profile({ company }: { company: Company }) {
       {company.batch >= 0 || company.tags.length > 0 ? (
         <Section title="See more like this">
           <div className="flex flex-wrap gap-1.5">
-            {company.batch >= 0 ? <button type="button" onClick={() => only("batch", company.batch)} className={pillClass}>{data.batches[company.batch]} batch</button> : null}
+            {company.batch >= 0 ? <button type="button" {...askable("batch", company.batch)} onClick={() => only("batch", company.batch)} className={pillClass}>{data.batches[company.batch]} batch</button> : null}
             {company.tags.slice(0, 8).map((tag) => (
-              <button key={tag} type="button" onClick={() => only("tag", tag)} className={pillClass}>
+              <button key={tag} type="button" {...askable("tag", tag)} onClick={() => only("tag", tag)} className={pillClass}>
                 {data.tags[tag]} <span className="text-muted-foreground">{fmt(tagCounts.get(tag) ?? 0)}</span>
               </button>
             ))}
@@ -151,7 +152,7 @@ function Profile({ company }: { company: Company }) {
           <ul>
             {similar.map((other) => (
               <li key={other.id} className="border-t border-border first:border-0">
-                <button type="button" onClick={() => openCompany(other.id)} className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-muted">
+                <button type="button" {...askable("company", other.id)} onClick={() => openCompany(other.id)} className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-muted">
                   <Mark id={other.id} name={other.name} className="size-9 rounded-lg" />
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center gap-2 text-sm font-semibold">{other.name}<CompanyBadges company={other} /></span>
