@@ -66,5 +66,16 @@ test("profiles word facts by how good their source is", () => {
 
 test("the company's own accounts replace ones guessed from page text", () => {
   const links = buildCompanyLinks({ website: "https://acme.io", contentMarkdown: "[x](https://x.com/someoneelse) [b](https://bbb.com/p)", ownLinks: [{ label: "X", url: "https://x.com/acme", kind: "x" }, { label: "Careers", url: "https://acme.io/careers", kind: "other" }] });
-  assert.deepEqual(links.map((link) => link.url), ["https://acme.io/", "https://x.com/acme", "https://acme.io/careers", "https://bbb.com/p"]);
+  assert.deepEqual(links.map((link) => link.url), ["https://acme.io/", "https://x.com/acme", "https://acme.io/careers"]);
+});
+
+test("a company's links are one per destination, each named for where it goes", () => {
+  const contentMarkdown = "[Home](https://www.acme.io) [Pricing](https://acme.io/#pricing) [FAQ](https://acme.io/#faq) [Ref](https://acme.io/?ref=nav) [Product](https://acme.io/product) " +
+    "[Share](https://twitter.com/intent/tweet?text=hi) [Investor](https://x.com/investor) [X](https://twitter.com/acmehq?s=20) [In](https://www.linkedin.com/company/acme/about/) [Ann](https://linkedin.com/in/ann) " +
+    "[Code](https://github.com/acme/app/issues/1) [Repo](https://github.com/acme/app) [Docs](https://docs.acme.io/start) [Chat](https://discord.gg/abc) [Press](https://news.example.com/acme)";
+  const links = buildCompanyLinks({ website: "https://acme.io", ycUrl: "https://www.ycombinator.com/companies/acme", contentMarkdown, additionalContentMarkdown: "[YC](https://twitter.com/ycombinator)" });
+  assert.deepEqual(links.map((link) => [link.label, link.url]), [
+    ["acme.io", "https://acme.io/"], ["YC profile", "https://www.ycombinator.com/companies/acme"], ["LinkedIn", "https://www.linkedin.com/company/acme"],
+    ["X", "https://x.com/acmehq"], ["GitHub", "https://github.com/acme/app"], ["Discord", "https://discord.gg/abc"], ["Docs", "https://docs.acme.io/"],
+  ]);
 });

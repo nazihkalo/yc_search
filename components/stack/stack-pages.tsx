@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
+import { CategoryIcon } from "../category-icon";
+import { VendorLogo } from "../vendor-logo";
 import { facetHref } from "../../lib/directory";
 import { absoluteUrl, jsonLd, metaDescription } from "../../lib/site";
+import { CATEGORY_GROUPS, TOOL_CATEGORIES } from "../../lib/vendor-categories";
 import {
   MIN_STACK_COMPANIES,
   type StackSummary,
@@ -75,13 +78,15 @@ function VendorTable({
             <tr key={vendor.id} className="align-top">
               <td className="px-4 py-3 text-muted-foreground">{index + 1}</td>
               <td className="px-4 py-3">
-                <Link href={`/vendors/${vendor.id}`} className="font-medium text-foreground hover:text-primary">
+                <Link href={`/vendors/${vendor.id}`} className="flex items-center gap-2.5 font-medium text-foreground hover:text-primary">
+                  <VendorLogo name={vendor.name} domain={vendor.domain} size="xs" />
                   {vendor.name}
                 </Link>
               </td>
               {showCategory ? (
                 <td className="px-4 py-3">
-                  <Link href={stackCategoryHrefForKey(vendor.category)} className="text-muted-foreground hover:text-foreground">
+                  <Link href={stackCategoryHrefForKey(vendor.category)} className="flex items-center gap-2 text-muted-foreground hover:text-foreground">
+                    <CategoryIcon category={vendor.category} className="size-4 shrink-0" />
                     {stack.categories.find((category) => category.key === vendor.category)?.label ?? vendor.category}
                   </Link>
                 </td>
@@ -126,9 +131,9 @@ function typicalStack(stack: StackSummary) {
     .map((category) => `${category.vendors[0].name} for ${lowerLabel(category.label)}`);
 }
 
-/** "Cloud providers" reads "cloud providers" mid-sentence; "AI model providers" and "CRM" keep their capitals. */
+/** "Cloud Platforms" reads "cloud platforms" mid-sentence; "LLMs", "DevOps" and "CRM" keep their capitals. */
 function lowerLabel(label: string) {
-  return /^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label;
+  return label.replace(/\b[A-Z][a-z]+\b/g, (word) => word.toLowerCase()).replace(/ & /g, " and ");
 }
 
 /** Widely used tools named far more often in recent batches than overall. */
@@ -233,33 +238,48 @@ export async function StackIndex() {
         <VendorTable vendors={stack.top} stack={stack} showCategory />
       </section>
 
-      <section className="space-y-3">
+      <section className="space-y-6">
         <h2 className="text-xl font-semibold text-foreground">By category</h2>
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {stack.categories.map((category) => (
-            <li key={category.key} className="rounded-2xl border border-border/60 bg-card/70 p-4">
-              <Link href={stackCategoryHref(category)} className="font-semibold text-foreground hover:text-primary">
-                {category.label}
-              </Link>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {fmt(category.companies)} YC companies name one
-              </p>
-              <ol className="mt-3 space-y-1 text-sm">
-                {category.vendors.slice(0, 5).map((vendor) => (
-                  <li key={vendor.id} className="flex justify-between gap-3">
-                    <Link href={`/vendors/${vendor.id}`} className="text-muted-foreground hover:text-foreground">
-                      {vendor.name}
+        {CATEGORY_GROUPS.map((group) => ({ group, categories: stack.categories.filter((category) => category.group === group) }))
+          .filter(({ categories }) => categories.length > 0)
+          .map(({ group, categories }) => (
+            <div key={group} className="space-y-3">
+              <h3 className="font-semibold text-muted-foreground">{group}</h3>
+              <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {categories.map((category) => (
+                  <li key={category.key} className="rounded-2xl border border-border/60 bg-card/70 p-4">
+                    <Link href={stackCategoryHref(category)} className="flex items-center gap-2 font-semibold text-foreground hover:text-primary">
+                      <CategoryIcon category={category.key} className="size-[18px] shrink-0 text-muted-foreground" />
+                      {category.label}
                     </Link>
-                    <span className="tabular-nums text-muted-foreground">{fmt(vendor.count)}</span>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {fmt(category.companies)} YC {category.companies === 1 ? "company names" : "companies name"} one
+                    </p>
+                    <ol className="mt-3 space-y-1.5 text-sm">
+                      {category.vendors.slice(0, 5).map((vendor) => (
+                        <li key={vendor.id} className="flex items-center justify-between gap-3">
+                          <Link href={`/vendors/${vendor.id}`} className="flex min-w-0 items-center gap-2 text-muted-foreground hover:text-foreground">
+                            <VendorLogo name={vendor.name} domain={vendor.domain} size="xs" />
+                            {vendor.name}
+                          </Link>
+                          <span className="tabular-nums text-muted-foreground">{fmt(vendor.count)}</span>
+                        </li>
+                      ))}
+                    </ol>
                   </li>
                 ))}
-              </ol>
-            </li>
+              </ul>
+            </div>
           ))}
-        </ul>
       </section>
     </main>
   );
+}
+
+/** A category no listed tool sits in yet has no page of its own, but its address may already be linked. */
+function missingCategory(slug: string): never {
+  if (TOOL_CATEGORIES.some((category) => category.slug === slug)) redirect("/stack");
+  notFound();
 }
 
 function categoryTitle(label: string) {
@@ -269,7 +289,7 @@ function categoryTitle(label: string) {
 export async function stackCategoryMetadata(slug: string): Promise<Metadata> {
   const found = await findStackCategory(slug);
   // Thrown here, before the page streams, so a missing category answers 404 rather than 200.
-  if (!found) notFound();
+  if (!found) missingCategory(slug);
   const { stack, category } = found;
   const leaders = category.vendors.slice(0, 3).map((vendor) => `${vendor.name} (${fmt(vendor.count)})`).join(", ");
   const description = metaDescription(
@@ -286,7 +306,7 @@ export async function stackCategoryMetadata(slug: string): Promise<Metadata> {
 
 export async function StackCategoryPage({ slug }: { slug: string }) {
   const found = await findStackCategory(slug);
-  if (!found) notFound();
+  if (!found) missingCategory(slug);
   const { stack, category } = found;
   const [first, second, third] = category.vendors;
   const recentLeader = [...category.vendors].sort((a, b) => b.recentCount - a.recentCount)[0];
@@ -317,6 +337,7 @@ export async function StackCategoryPage({ slug }: { slug: string }) {
       <Breadcrumb category={category.label} />
 
       <header className="space-y-4">
+        <CategoryIcon category={category.key} className="size-9 text-muted-foreground" />
         <h1 className="font-[family-name:var(--font-display)] text-4xl tracking-tight text-foreground sm:text-5xl">
           {categoryTitle(category.label)}
         </h1>
@@ -356,8 +377,9 @@ export async function StackCategoryPage({ slug }: { slug: string }) {
             <Link
               key={other.key}
               href={stackCategoryHref(other)}
-              className="rounded-full border border-border/60 px-3 py-1 text-sm text-muted-foreground hover:border-primary/50 hover:text-foreground"
+              className="inline-flex items-center gap-1.5 rounded-full border border-border/60 px-3 py-1 text-sm text-muted-foreground hover:border-primary/50 hover:text-foreground"
             >
+              <CategoryIcon category={other.key} className="size-3.5" />
               {other.label}
             </Link>
           ))}

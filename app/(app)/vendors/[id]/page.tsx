@@ -101,10 +101,10 @@ export default async function VendorPage({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 {(() => {
-                  const stackCategory = stack.categories.find((category) => category.key === vendor.category);
+                  const stackCategory = stack.categories.find((category) => category.vendors.some((tool) => tool.id === vendorId));
                   return stackCategory ? (
                     <Link href={stackCategoryHref(stackCategory)} title={`${stackCategory.label} used by YC startups`}>
-                      <Badge variant="secondary">{vendor.category}</Badge>
+                      <Badge variant="secondary">{stackCategory.label}</Badge>
                     </Link>
                   ) : (
                     <Badge variant="secondary">{vendor.category}</Badge>

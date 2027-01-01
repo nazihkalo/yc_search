@@ -6,6 +6,7 @@ import { cn } from "../lib/utils";
 import { vendorLogoUrl } from "../lib/vendor-logo";
 
 const sizeClasses = {
+  xs: "size-5 rounded text-[9px] shadow-none",
   sm: "size-8 rounded-lg text-xs",
   md: "size-10 rounded-xl text-sm",
   lg: "size-16 rounded-2xl text-lg",
@@ -44,7 +45,7 @@ export function VendorLogo({
         <img
           src={src}
           alt={`${name} logo`}
-          className="size-full rounded-[inherit] object-contain p-1"
+          className={cn("size-full rounded-[inherit] bg-white object-contain", size === "xs" ? "p-px" : "p-1")}
           loading="lazy"
           onError={() => setFailed(true)}
         />
