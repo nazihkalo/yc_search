@@ -735,7 +735,7 @@ export async function getCompanyProfile(lookup: string | number): Promise<Compan
       links: links.map((link) => ({ label: link.label, url: link.url, kind: link.kind })),
     },
     founders: founderRows.map((row) => toFounderCard(row, card)),
-    vendors: detail.vendors.slice(0, 12).map((vendor) => ({ name: vendor.name, category: vendor.category, domain: vendor.domain })),
+    vendors: detail.vendors.slice(0, 12).map((vendor) => ({ name: vendor.name, category: vendor.category.label, domain: vendor.domain })),
     similar,
   };
 }

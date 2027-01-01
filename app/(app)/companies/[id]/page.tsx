@@ -18,6 +18,7 @@ import {
 
 import { CompaniesForceGraphTab } from "../../../../components/graph/companies-force-graph-lazy";
 import { CompanyLogo } from "../../../../components/company-logo";
+import { CompanyTools, toolsSummary } from "../../../../components/company-tools";
 import { CompanyLinksRow } from "../../../../components/dashboard/company-links-row";
 import { FounderHeadshot } from "../../../../components/founders/founder-headshot";
 import { AskLink } from "../../../../components/shell/ask-link";
@@ -191,7 +192,7 @@ export default async function CompanyPage({
           {company.funding_rounds.length > 0 ? <FundingSection rounds={company.funding_rounds} /> : null}
 
           {company.vendors.length > 0 ? (
-            <VendorIntelligenceSection vendors={company.vendors} />
+            <ToolsSection tools={company.vendors} />
           ) : null}
 
           <Card className="overflow-hidden border-border/60 bg-card/80">
@@ -695,52 +696,21 @@ function WebsiteSnapshotCard({
   );
 }
 
-function VendorIntelligenceSection({
-  vendors,
-}: {
-  vendors: CompanyDetail["vendors"];
-}) {
+function ToolsSection({ tools }: { tools: CompanyDetail["vendors"] }) {
+  const checked = tools.map((tool) => tool.lastCheckedAt).filter((date): date is string => Boolean(date)).sort().pop();
   return (
     <Card className="border-border/60 bg-card/80">
       <CardHeader>
-        <CardTitle className="text-xl">Vendors and subprocessors</CardTitle>
+        <CardTitle className="text-xl">
+          Tools and subprocessors
+        </CardTitle>
         <CardDescription>
-          Evidence-backed vendor relationships found from trust, security, legal, and privacy pages.
+          {toolsSummary(tools)}
+          {checked ? ` Last checked ${new Date(checked).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" })}.` : ""}
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-3">
-        {vendors.map((vendor) => (
-          <div key={`${vendor.id}-${vendor.relationshipType}-${vendor.evidenceUrl ?? ""}`} className="rounded-2xl border border-border/50 bg-background/40 p-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div className="min-w-0">
-                <p className="font-semibold text-foreground">{vendor.name}</p>
-                {vendor.domain ? (
-                  <p className="mt-0.5 truncate text-xs text-muted-foreground">{vendor.domain}</p>
-                ) : null}
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                <Badge variant="muted">{vendor.category}</Badge>
-                <Badge variant="outline">{vendor.relationshipType.replace(/_/g, " ")}</Badge>
-              </div>
-            </div>
-            {vendor.evidenceSnippet ? (
-              <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-muted-foreground">
-                {vendor.evidenceSnippet}
-              </p>
-            ) : null}
-            {vendor.evidenceUrl ? (
-              <a
-                href={vendor.evidenceUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-3 inline-flex items-center gap-1 text-sm text-primary hover:underline"
-              >
-                Evidence
-                <ArrowUpRight className="size-3.5" />
-              </a>
-            ) : null}
-          </div>
-        ))}
+      <CardContent>
+        <CompanyTools tools={tools} />
       </CardContent>
     </Card>
   );

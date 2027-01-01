@@ -2,7 +2,7 @@ import { companyFounded, companyFunding, type FundingRound } from "./company-fac
 import { unstable_cache } from "next/cache";
 
 import { isPgVectorReady, parseJsonArray, query, queryOne } from "./db";
-import { looksLikePageCode } from "./page-code";
+import { type CompanyTool, buildCompanyTools } from "./company-tools";
 import { parseVectorString } from "./vector-utils";
 import { founderHeadshotUrl } from "./founder-profile";
 import { storedImageUrl } from "./stored-images";
@@ -65,19 +65,6 @@ export type EnrichedFounder = {
   github: FounderGithubSummary | null;
   mentions: FounderMentionSummary[];
   siteSnapshot: FounderSiteSnapshotSummary | null;
-};
-
-export type CompanyVendorSummary = {
-  id: number;
-  name: string;
-  domain: string | null;
-  category: string;
-  relationshipType: string;
-  confidence: number;
-  evidenceUrl: string | null;
-  sourceType: string;
-  evidenceSnippet: string | null;
-  lastCheckedAt: string | null;
 };
 
 type FounderJoinRow = {
@@ -289,51 +276,47 @@ export async function getEnrichedFounders(companyId: number): Promise<EnrichedFo
   });
 }
 
-async function getCompanyVendors(companyId: number): Promise<CompanyVendorSummary[]> {
+async function getCompanyVendors(companyId: number): Promise<CompanyTool[]> {
+  // Spellings of one vendor ("Anthropic, PBC") read as the vendor they were merged into.
   const rows = await query<{
     id: string | number;
-    canonical_name: string;
+    name: string;
+    spellings: string[];
     domain: string | null;
-    category: string;
+    category: string | null;
     relationship_type: string;
-    confidence: string | number;
     evidence_url: string | null;
-    source_type: string;
     evidence_snippet: string | null;
-    last_checked_at: string | null;
+    last_checked_at: string | Date | null;
   }>(`
     SELECT
-      v.id,
-      v.canonical_name,
-      v.domain,
-      cv.category,
+      t.id,
+      COALESCE(NULLIF(t.stack_name, ''), t.canonical_name) AS name,
+      ARRAY[cv.raw_vendor_name, v.canonical_name] AS spellings,
+      NULLIF(t.domain, '') AS domain,
+      t.stack_category AS category,
       cv.relationship_type,
-      cv.confidence,
       cv.evidence_url,
-      cv.source_type,
       cv.evidence_snippet,
       cv.last_checked_at
     FROM company_vendors cv
     INNER JOIN vendors v ON v.id = cv.vendor_id
+    INNER JOIN vendors t ON t.id = COALESCE(v.stack_merged_into, v.id)
     WHERE cv.company_id = @company_id
-    ORDER BY
-      cv.relationship_type = 'subprocessor' DESC,
-      cv.confidence DESC,
-      v.canonical_name ASC
+    ORDER BY cv.confidence DESC, cv.id
   `, { company_id: companyId });
 
-  return rows.map((row) => ({
+  return buildCompanyTools(rows.map((row) => ({
     id: Number(row.id),
-    name: row.canonical_name,
+    name: row.name,
+    spellings: row.spellings,
     domain: row.domain,
     category: row.category,
     relationshipType: row.relationship_type,
-    confidence: Number(row.confidence),
     evidenceUrl: row.evidence_url,
-    sourceType: row.source_type,
-    evidenceSnippet: row.evidence_snippet && looksLikePageCode(row.evidence_snippet) ? null : row.evidence_snippet,
-    lastCheckedAt: row.last_checked_at,
-  }));
+    evidenceSnippet: row.evidence_snippet,
+    lastCheckedAt: row.last_checked_at ? new Date(row.last_checked_at).toISOString() : null,
+  })));
 }
 
 type CompanyDetailRow = {

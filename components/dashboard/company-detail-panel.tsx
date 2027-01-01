@@ -15,11 +15,15 @@ import {
 
 import { foundedLabel } from "../../lib/company-facts";
 import type { CompanyLink } from "../../lib/company-links";
+import type { CompanyTool } from "../../lib/company-tools";
 import { cn } from "../../lib/utils";
 import { sourceBadgeTone, sourceLabel } from "../../lib/company-source";
 import { badgeStyleFor } from "../../lib/colors";
 import { CompanyLogo } from "../company-logo";
+import { CompanyTools } from "../company-tools";
 import { Badge } from "../ui/badge";
+
+const PANEL_TOOLS = 12;
 
 type EnrichedFounder = {
   id: number;
@@ -81,16 +85,7 @@ type CompanyDetailPayload = {
   funding: string | null;
   enriched_founders: EnrichedFounder[];
   company_lists?: Array<{ source_url: string; title: string; list_year: number | null; region: string | null; rank: number | null }>;
-  vendors: Array<{
-    id: number;
-    name: string;
-    domain: string | null;
-    category: string;
-    relationshipType: string;
-    confidence: number;
-    evidenceUrl: string | null;
-    evidenceSnippet: string | null;
-  }>;
+  vendors: CompanyTool[];
 };
 
 type FetchState =
@@ -297,49 +292,14 @@ function DetailContent({ company }: { company: CompanyDetailPayload }) {
       {company.vendors.length > 0 ? (
         <section className="flex flex-col gap-3">
           <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-            Vendors and subprocessors
+            Tools and subprocessors ({company.vendors.length})
           </h2>
-          <div className="grid gap-2">
-            {company.vendors.slice(0, 12).map((vendor) => (
-              <div
-                key={`${vendor.id}-${vendor.relationshipType}-${vendor.evidenceUrl ?? "none"}`}
-                className="rounded-lg border border-border/60 bg-card/50 p-3"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-foreground">{vendor.name}</p>
-                    {vendor.domain ? (
-                      <p className="truncate text-xs text-muted-foreground">{vendor.domain}</p>
-                    ) : null}
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    <Badge variant="muted" className="text-[11px]">
-                      {vendor.category}
-                    </Badge>
-                    <Badge variant="outline" className="text-[11px]">
-                      {vendor.relationshipType.replace(/_/g, " ")}
-                    </Badge>
-                  </div>
-                </div>
-                {vendor.evidenceSnippet ? (
-                  <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-                    {vendor.evidenceSnippet}
-                  </p>
-                ) : null}
-                {vendor.evidenceUrl ? (
-                  <a
-                    href={vendor.evidenceUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-2 inline-flex items-center gap-1 text-xs text-primary hover:underline"
-                  >
-                    Evidence
-                    <ExternalLink className="size-3" />
-                  </a>
-                ) : null}
-              </div>
-            ))}
-          </div>
+          <CompanyTools tools={company.vendors.slice(0, PANEL_TOOLS)} compact />
+          {company.vendors.length > PANEL_TOOLS ? (
+            <Link href={`/companies/${company.id}`} className="text-sm text-primary hover:underline">
+              See all {company.vendors.length} tools
+            </Link>
+          ) : null}
         </section>
       ) : null}
     </article>
