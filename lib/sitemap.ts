@@ -20,6 +20,7 @@ export async function sitemapPaths(): Promise<string[]> {
   ]);
   return [
     "/",
+    "/explore",
     ...Object.values(FACET_PATH),
     ...facets.map((facet) => `${FACET_PATH[facet.kind]}/${facet.slug}`),
     ...(stack.companies > 0 ? ["/stack", ...stack.categories.map(stackCategoryHref)] : []),

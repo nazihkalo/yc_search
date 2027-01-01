@@ -16,6 +16,7 @@ A full Next.js app for:
 - scraping each company website with Crawl4AI
 - storing metadata + scrape snapshots + embeddings in Postgres
 - searching with both faceted keyword search and semantic search
+- a public Explore page (`/explore`, no account) where every chart and count is a filter
 - visual analytics by batch over time with optional stacked color-by tags/industries
 - vendor discovery from public disclosures, with durable crawl jobs and evidence history
 

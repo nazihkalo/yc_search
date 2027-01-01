@@ -12,6 +12,7 @@ const isPublicApi = createRouteMatcher([
   "/api/sync(.*)",
   "/api/landing-chat(.*)",
   "/api/images/(.*)",
+  "/api/explore(.*)",
 ]);
 
 const isApiRoute = createRouteMatcher(["/api/(.*)"]);

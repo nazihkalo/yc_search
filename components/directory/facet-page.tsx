@@ -12,6 +12,7 @@ import {
   facetStats,
   findFacet,
 } from "../../lib/directory";
+import { exploreHref } from "../../lib/explore-data";
 import { absoluteUrl, jsonLd, metaDescription } from "../../lib/site";
 import { AskLink } from "../shell/ask-link";
 import { Badge } from "../ui/badge";
@@ -25,6 +26,13 @@ const FILTER_PARAM: Record<FacetKind, string> = { batch: "batches", industry: "i
 /** The dashboard with this list as its filter. A name with a comma cannot be a filter value: the URL splits on commas. */
 function askHref(facet: Facet) {
   return facet.name.includes(",") ? "/dashboard" : `/dashboard?${FILTER_PARAM[facet.kind]}=${encodeURIComponent(facet.name)}`;
+}
+
+/** The Explore page with this list as its filter. "B2B -> Infrastructure" is a sub-industry there. */
+function exploreFacetHref(facet: Facet) {
+  const parts = facet.name.split(/\s*->\s*/);
+  if (facet.kind === "industry" && parts.length > 1) return exploreHref({ sub: `${parts[0]}|${parts.at(-1)}` });
+  return exploreHref({ [facet.kind]: facet.name });
 }
 
 function heading(facet: Facet) {
@@ -118,11 +126,14 @@ export async function FacetPage({ kind, slug }: { kind: FacetKind; slug: string 
         </p>
         <p className="text-sm text-muted-foreground">
           From YC&apos;s public company directory, refreshed nightly.
-          {stats.total > companies.length
-            ? ` Showing the ${fmt(companies.length)} most notable; sign in to search all ${fmt(stats.total)}.`
-            : ""}
+          {stats.total > companies.length ? ` Showing the ${fmt(companies.length)} most notable of ${fmt(stats.total)}.` : ""}
         </p>
-        <AskLink href={askHref(facet)}>Ask about these companies</AskLink>
+        <div className="flex flex-wrap gap-2">
+          <AskLink href={askHref(facet)}>Ask about these companies</AskLink>
+          <Link href={exploreFacetHref(facet)} className="inline-flex h-9 items-center rounded-lg border border-border px-3.5 text-sm font-medium transition hover:border-primary">
+            {stats.total > companies.length ? `Explore all ${fmt(stats.total)}` : "Filter and compare"}
+          </Link>
+        </div>
       </header>
 
       <ol className="divide-y divide-border/50 rounded-2xl border border-border/60 bg-card/70">

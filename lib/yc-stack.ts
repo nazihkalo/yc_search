@@ -47,7 +47,7 @@ export type StackSummary = {
 };
 
 /** Sentences scraped off a page ("Continuous security and compliance monitoring") with no domain are not tools. */
-function looksLikeTool(name: string, domain: string | null) {
+export function looksLikeTool(name: string, domain: string | null) {
   return Boolean(domain) || name.trim().split(/\s+/).length <= 3;
 }
 
