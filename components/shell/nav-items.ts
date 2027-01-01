@@ -1,10 +1,11 @@
-import { Building2, CalendarDays, Layers, MessageSquareText, Tag, type LucideIcon } from "lucide-react";
+import { Building2, CalendarDays, ChartColumn, Layers, MessageSquareText, Tag, type LucideIcon } from "lucide-react";
 
 export type NavItem = { href: string; label: string; icon: LucideIcon };
 
 export const ASK_ITEM: NavItem = { href: "/dashboard", label: "Ask", icon: MessageSquareText };
 
 export const BROWSE_ITEMS: NavItem[] = [
+  { href: "/explore", label: "Explore", icon: ChartColumn },
   { href: "/batches", label: "Batches", icon: CalendarDays },
   { href: "/industries", label: "Industries", icon: Building2 },
   { href: "/tags", label: "Tags", icon: Tag },

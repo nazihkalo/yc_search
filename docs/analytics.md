@@ -22,7 +22,9 @@ Autocapture, replay, heatmaps, automatic pageviews, surveys, and exception captu
 | `search_submitted` | Nonempty committed search changes, including the 250 ms typing debounce. This is not a count of Enter presses. Includes `surface` and category metadata. |
 | `search_results_loaded` | A completed results request. Includes result count, page, view, query length, and whether a query exists. Initial loads, filter changes, and pagination also count. |
 | `search_failed` | A failed results request, excluding canceled requests. |
-| `filters_changed` | Changed group names and total active-filter count; filter values are not sent. |
+| `filters_changed` | Changed group names and total active-filter count; filter values are not sent. `surface=explore` marks the public Explore page. |
+| `explore_question_opened` | A ready-made question chosen on the public Explore page, with its fixed text in `question`. |
+| `explore_compared` | "Compare groups" opened or regrouped on the Explore page, with `group_by`. |
 | `company_opened`, `vendor_opened` | Detail view, including public entity ID and page/panel surface. |
 | `question_submitted` | Server-observed Copilot user turn. Includes `question_id`, category metadata, and surface. Info/connect requests and tool continuations are excluded. Retry events share a deterministic ID. |
 | `assistant_run_completed` | Live Copilot run finished. `outcome=answer` requires nonempty assistant text; tool handoffs and empty completions are separate outcomes. Includes question ID, run ID, duration, and message count. Restoring messages does not emit this event. |

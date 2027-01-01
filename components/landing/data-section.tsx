@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { facetHref, facetSlug, facetsOf } from "../../lib/directory";
 import type { Overview } from "../../lib/overview";
-import { YearChart } from "../dashboard/explore-panel";
+import { YearLinks } from "./year-links";
 
 function n(value: number) {
   return value.toLocaleString("en-US");
@@ -45,6 +45,12 @@ export async function DataSection({ overview }: { overview: Overview }) {
             Pulled from YC&apos;s public directory every night, then enriched with company websites, founder
             profiles, GitHub activity, and the tools each company uses.
           </p>
+          <Link
+            href="/explore"
+            className="mt-5 inline-flex h-10 items-center rounded-md bg-foreground px-4 text-sm font-medium text-background transition hover:bg-primary"
+          >
+            Explore all YC companies
+          </Link>
         </div>
 
         <div className="mt-12 grid gap-12 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:gap-16">
@@ -58,7 +64,7 @@ export async function DataSection({ overview }: { overview: Overview }) {
                 </span>
               ) : null}
             </figcaption>
-            <YearChart years={overview.years} batches={overview.batches} height={200} />
+            <YearLinks years={overview.years} batches={overview.batches} />
           </figure>
 
           <div>

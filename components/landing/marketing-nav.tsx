@@ -13,6 +13,14 @@ export function Wordmark({ className = "" }: { className?: string }) {
   );
 }
 
+const BROWSE = [["/explore", "Explore"], ["/batches", "Batches"], ["/industries", "Industries"], ["/tags", "Tags"], ["/stack", "Tech stack"]];
+
+function BrowseLinks() {
+  return BROWSE.map(([href, label]) => (
+    <Link key={href} href={href} className="whitespace-nowrap transition hover:text-foreground">{label}</Link>
+  ));
+}
+
 export function MarketingNav() {
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur">
@@ -21,10 +29,7 @@ export function MarketingNav() {
           <Wordmark />
         </Link>
         <nav className="hidden items-center gap-7 text-sm text-muted-foreground md:flex" aria-label="Browse">
-          <Link href="/batches" className="transition hover:text-foreground">Batches</Link>
-          <Link href="/industries" className="transition hover:text-foreground">Industries</Link>
-          <Link href="/tags" className="transition hover:text-foreground">Tags</Link>
-          <Link href="/stack" className="transition hover:text-foreground">Tech stack</Link>
+          <BrowseLinks />
         </nav>
         <div className="flex items-center gap-1.5">
           <ThemeToggle />
@@ -56,6 +61,10 @@ export function MarketingNav() {
           </Show>
         </div>
       </div>
+      {/* A phone has no room for these beside the buttons, and no other way to see them without scrolling. */}
+      <nav className="flex justify-between gap-4 overflow-x-auto border-t border-border px-4 py-2.5 text-sm text-muted-foreground [scrollbar-width:none] sm:justify-start sm:gap-7 sm:px-6 md:hidden" aria-label="Browse">
+        <BrowseLinks />
+      </nav>
     </header>
   );
 }
