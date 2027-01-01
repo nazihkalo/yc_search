@@ -30,6 +30,7 @@ export function Compare() {
   const beforeLabel = `${before[0]}–${String(before[1]).slice(2)}`;
   const rows = sorted.rows.slice(0, open ? MOST : FIRST);
 
+  const byYear = by === "year" && sorted.order === null;
   const head = (order: CompareSort, label: React.ReactNode) => (
     <th scope="col" aria-sort={sorted.order === order ? "descending" : undefined} className="px-1.5 py-2.5 @2xl:px-2 text-right align-bottom font-medium">
       <button
@@ -56,7 +57,13 @@ export function Compare() {
         <table className="w-full border-separate border-spacing-0 text-sm tabular-nums">
           <thead className="text-[13px] text-muted-foreground">
             <tr>
-              <th scope="col" className="sticky left-0 z-10 bg-background py-2.5 pr-2 text-left align-bottom font-medium">{by === "tool" ? "Tool" : KEY_LABEL[by]}</th>
+              <th scope="col" aria-sort={byYear ? "descending" : undefined} className="sticky left-0 z-10 bg-background py-2.5 pr-2 text-left align-bottom font-medium">
+                {by === "year" ? (
+                  <button type="button" onClick={() => update((current) => ({ ...current, order: null }))} className={cn("whitespace-nowrap hover:text-foreground", byYear && "font-semibold text-foreground")}>
+                    Year{byYear ? " ↓" : ""}
+                  </button>
+                ) : by === "tool" ? "Tool" : KEY_LABEL[by]}
+              </th>
               {head("count", "Companies")}
               {hasTrend ? (
                 <>

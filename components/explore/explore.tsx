@@ -9,14 +9,14 @@ import { Search, SlidersHorizontal, X } from "lucide-react";
 import { captureEvent } from "../../lib/analytics/client";
 import {
   activeFilters, COMPARE_KEYS, type CompareKey, type ExploreData, type ExplorePayload, type ExploreState, KEY_LABEL, type Logo, type LogoRow,
-  noFilters, readLogos, readPayload, readState, select, type Sort, SORTS, starterQuestions, summarize, toggleFilter, writeState,
+  noFilters, readLogos, readPayload, readState, select, type Sort, SORTS, starterQuestions, startState, summarize, toggleFilter, writeState,
 } from "../../lib/explore-data";
 import { cn } from "../../lib/utils";
 import { Compare } from "./compare";
 import { CompanyList } from "./company-list";
 import { CompanyPanel } from "./company-panel";
 import { Facets } from "./facets";
-import { buttonClass, ExploreProvider, type ExploreView, fmt, HoverTip, percent, quietClass, selectClass, useExplore } from "./shared";
+import { buttonClass, ExploreProvider, type ExploreView, fmt, HoverTip, percent, plural, quietClass, selectClass, useExplore } from "./shared";
 import { Years } from "./years";
 
 // Kept while the site is open, so coming back from a company's page shows the list at once.
@@ -92,7 +92,7 @@ const readUrl = (data: ExploreData) => readState(data, new URLSearchParams(windo
 function Loaded({ data, logos }: { data: ExploreData; logos: Map<number, Logo> | null }) {
   const params = useSearchParams().toString();
   const state = useMemo(() => readState(data, new URLSearchParams(params)), [data, params]);
-  const filterText = writeState(data, { ...state, company: null, view: "list", sort: "top" });
+  const filterText = writeState(data, { ...state, company: null, view: "list", sort: "new" });
   // Opening a company or changing the order leaves the filters, and so the counts, as they were.
   const selection = useMemo(() => select(data, readState(data, new URLSearchParams(filterText)).filters), [data, filterText]);
   const active = useMemo(() => activeFilters(data, state.filters), [data, state]);
@@ -140,7 +140,7 @@ function Loaded({ data, logos }: { data: ExploreData; logos: Map<number, Logo> |
     if (panelPushed.current) window.history.back();
     else update((current) => ({ ...current, company: null }));
   };
-  const clear = () => update((current) => ({ ...current, filters: noFilters() }));
+  const clear = () => update((current) => ({ ...current, filters: noFilters(), sort: startState().sort }));
   const count = selection.matches.length;
   const listKey = `${filterText}|${state.sort}`;
 
@@ -283,7 +283,9 @@ function Questions() {
               className="flex w-full items-baseline justify-between gap-3 py-2 text-left text-sm font-semibold leading-snug transition-colors hover:text-primary"
             >
               {question.text}
-              <span className="text-[13px] font-normal tabular-nums text-muted-foreground">{fmt(question.count)}</span>
+              {question.count !== null ? (
+                <span className="shrink-0 text-[13px] font-normal tabular-nums text-muted-foreground">{plural(question.count, "company", "companies")}</span>
+              ) : null}
             </button>
           ))}
         </div>

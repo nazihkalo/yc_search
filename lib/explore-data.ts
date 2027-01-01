@@ -287,7 +287,7 @@ export function drillInto(filters: Filters, key: CompareKey, value: number): Fil
 
 // --- The address bar -----------------------------------------------------------------------
 
-export const SORTS = { top: "YC top companies first", new: "Newest batch first", team: "Largest team first", name: "A to Z" } as const;
+export const SORTS = { new: "Newest batch first", top: "YC top companies first", team: "Largest team first", name: "A to Z" } as const;
 export type Sort = keyof typeof SORTS;
 export const COMPARE_KEYS = ["industry", "sub", "tag", "place", "region", "size", "tool", "year"] as const;
 export type CompareKey = (typeof COMPARE_KEYS)[number];
@@ -299,12 +299,12 @@ export type ExploreState = {
   filters: Filters;
   view: "list" | "compare";
   by: CompareKey;
-  /** Null is the group's own order: years and sizes in sequence, the rest largest first. */
+  /** Null is the group's own order: years newest first, the rest by how many companies. */
   order: CompareSort | null;
   sort: Sort;
   company: number | null;
 };
-export const startState = (): ExploreState => ({ filters: noFilters(), view: "list", by: "industry", order: null, sort: "top", company: null });
+export const startState = (): ExploreState => ({ filters: noFilters(), view: "list", by: "industry", order: null, sort: "new", company: null });
 
 /** Names the address uses for the values of a filter, so a link still means the same after the data changes. */
 function slugs(data: ExploreData, key: ListKey): readonly string[] {
@@ -372,7 +372,7 @@ export function writeState(data: ExploreData, state: ExploreState): string {
     params.set("compare", PARAM[state.by]);
     if (state.order) params.set("order", state.order);
   }
-  if (state.sort !== "top") params.set("sort", state.sort);
+  if (state.sort !== startState().sort) params.set("sort", state.sort);
   if (state.company !== null) params.set("company", String(state.company));
   return params.toString();
 }
@@ -510,16 +510,15 @@ export function sortGroups(comparison: Comparison, by: CompareKey, order: Compar
   // A column that is not shown cannot order the table.
   const hidden = ((order === "before" || order === "now" || order === "change") && !hasTrend) || ((order === "active" || order === "exited") && allActive);
   const column = hidden ? null : order;
-  if (column === null && (by === "year" || by === "size")) {
-    return { order: null, rows: [...rows].sort((a, b) => (by === "year" ? b.value - a.value : a.value - b.value)) };
-  }
+  if (column === null && by === "year") return { order: null, rows: [...rows].sort((a, b) => b.value - a.value) };
   const key = column ?? "count";
   return { order: key, rows: [...rows].sort((a, b) => b[key] - a[key] || b.count - a.count) };
 }
 
 // --- Questions to start from ---------------------------------------------------------------
 
-export type Question = { text: string; state: ExploreState; count: number };
+/** The count is null where the answer is a comparison, not a list of companies. */
+export type Question = { text: string; state: ExploreState; count: number | null };
 
 type Ask = { text: string; q?: string; hiring?: true; remote?: true; view?: CompareKey; order?: CompareSort; sort?: Sort } & Partial<Record<ListKey, string[]>>;
 
@@ -563,7 +562,7 @@ export function starterQuestions(data: ExploreData): { title: string; questions:
         state.filters[key] = values;
       }
       const count = countMatches(data, state.filters);
-      return count > 0 ? [{ text: ask.text, state, count }] : [];
+      return count > 0 ? [{ text: ask.text, state, count: ask.view ? null : count }] : [];
     }),
   })).filter((group) => group.questions.length > 0);
 }

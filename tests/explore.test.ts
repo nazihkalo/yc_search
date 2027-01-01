@@ -151,6 +151,35 @@ test("summary, years and order", () => {
   assert.equal(all[0].id, 1); // sorting leaves the data as it was
 });
 
+test("the list starts with the newest batch, and ties keep one order", () => {
+  assert.equal(startState().sort, "new");
+  assert.equal(readState(data, new URLSearchParams("")).sort, "new");
+  assert.equal(writeState(data, { ...startState(), sort: "top" }), "sort=top");
+  const tied = readPayload(buildPayload([row(9), row(2), row(5, { team_size: 4 }), row(7, { batch: "Summer 2021" })], []));
+  assert.deepEqual(sortCompanies(tied.companies, "new").map((company) => company.id), [7, 5, 2, 9]);
+  assert.deepEqual(sortCompanies([...tied.companies].reverse(), "new").map((company) => company.id), [7, 5, 2, 9]);
+});
+
+test("years compare newest first, every other group by companies", () => {
+  const uneven = readPayload(buildPayload(Array.from({ length: 60 }, (_, index) => row(index, {
+    batch: index < 40 ? "Winter 2021" : "Winter 2026", team_size: index < 20 ? 3 : 30, industry: index < 20 ? "B2B" : "Fintech",
+  })), []));
+  const order = (by: "year" | "size" | "industry", column: "count" | null) =>
+    sortGroups(compareGroups(uneven, uneven.companies, by), by, column).rows.map((item) => item.value);
+  assert.deepEqual(order("year", null), [2026, 2021]);
+  assert.deepEqual(order("year", "count"), [2021, 2026]);
+  assert.deepEqual(order("size", null), [3, 0]);
+  assert.deepEqual(order("industry", null), [1, 0]);
+});
+
+test("only a question answered by a list says how many companies", () => {
+  const questions = starterQuestions(data).flatMap((group) => group.questions);
+  for (const question of questions) {
+    assert.equal(question.count, question.state.view === "compare" ? null : countMatches(data, question.state.filters), question.text);
+  }
+  assert.ok(questions.some((question) => question.count === null) && questions.some((question) => question.count !== null));
+});
+
 test("an empty result says which filter to drop", () => {
   const stuck = filters({ industry: [named("industry", "Healthcare")], status: [3] });
   assert.equal(countMatches(data, stuck), 0);
