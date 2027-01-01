@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Check } from "lucide-react";
 
+import { askable } from "../../lib/explore-ask";
 import { countBy, industryOfSub, KEY_LABEL, type ListKey, SIZES, STATUSES, valueLabel } from "../../lib/explore-data";
 import { cn } from "../../lib/utils";
 import { VendorLogo } from "../vendor-logo";
@@ -22,8 +23,8 @@ export function Facets() {
   return (
     <div>
       <div className="mb-5 grid grid-cols-[2fr_3fr] gap-2">
-        <Toggle label="Hiring" count={hiring} on={filters.hiring} onClick={() => toggle("hiring")} />
-        <Toggle label="Remote friendly" count={remote} on={filters.remote} onClick={() => toggle("remote")} />
+        <Toggle name="hiring" label="Hiring" count={hiring} on={filters.hiring} onClick={() => toggle("hiring")} />
+        <Toggle name="remote" label="Remote friendly" count={remote} on={filters.remote} onClick={() => toggle("remote")} />
       </div>
       <FacetList name="industry" limit={8} />
       <FacetList
@@ -45,10 +46,11 @@ export function Facets() {
   );
 }
 
-function Toggle({ label, count, on, onClick }: { label: string; count: number; on: boolean; onClick: () => void }) {
+function Toggle({ name, label, count, on, onClick }: { name: "hiring" | "remote"; label: string; count: number; on: boolean; onClick: () => void }) {
   return (
     <button
       type="button"
+      {...askable(name)}
       aria-pressed={on}
       onClick={onClick}
       className={cn("whitespace-nowrap rounded-lg border px-2.5 py-2 text-left text-sm font-semibold transition hover:border-primary", on ? "border-primary bg-primary/10" : "border-border")}
@@ -132,6 +134,7 @@ function Choice({ name, value, count, most, on, onClick }: {
   return (
     <button
       type="button"
+      {...askable(name, value)}
       aria-pressed={on}
       onClick={onClick}
       className={cn(

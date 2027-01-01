@@ -24,6 +24,9 @@ Autocapture, replay, heatmaps, automatic pageviews, surveys, and exception captu
 | `search_failed` | A failed results request, excluding canceled requests. |
 | `filters_changed` | Changed group names and total active-filter count; filter values are not sent. `surface=explore` marks the public Explore page. |
 | `explore_question_opened` | A ready-made question chosen on the public Explore page, with its fixed text in `question`. |
+| `explore_ask_opened` | The ask box opened on the Explore page: the kind of item in `subject` (such as `company` or `year`, never which one) and how in `via` (`right_click`, `hold`, `button`, `key`). |
+| `explore_ask_answered` | A suggested question answered from the page's own data, with its fixed name in `question`. |
+| `explore_ask_sign_in_shown` | A typed question from a signed-out visitor led to the sign-in prompt. The question is not sent. |
 | `explore_compared` | "Compare groups" opened or regrouped on the Explore page, with `group_by`. |
 | `company_opened`, `vendor_opened` | Detail view, including public entity ID and page/panel surface. |
 | `question_submitted` | Server-observed Copilot user turn. Includes `question_id`, category metadata, and surface. Info/connect requests and tool continuations are excluded. Retry events share a deterministic ID. |

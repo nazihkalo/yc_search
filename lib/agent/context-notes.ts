@@ -1,4 +1,4 @@
-import { contextNote, parseChatContext } from "./context";
+import { contextCompanyIds, contextNote, parseChatContext } from "./context";
 import { hydrateCompanies } from "./retrieval";
 import type { AgentUIMessage } from "./tools";
 import type { CompanyCard } from "./types";
@@ -17,7 +17,7 @@ export async function withContextNotes(
     messages.map(async (message, index) => {
       const context = message.role === "user" ? parseChatContext(message.metadata) : null;
       if (!context) return message;
-      const ids = context.kind === "company" ? [context.id] : context.kind === "companies" ? context.ids : [];
+      const ids = contextCompanyIds(context);
       // Without the rows the model can still look the ids up, so a failed read must not stop the answer.
       const companies =
         index === lastUser && ids.length > 0

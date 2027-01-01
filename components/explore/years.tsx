@@ -1,5 +1,6 @@
 "use client";
 
+import { askable } from "../../lib/explore-ask";
 import { countBy, yearBars } from "../../lib/explore-data";
 import { cn } from "../../lib/utils";
 import { fmt, percent, pillClass, useExplore } from "./shared";
@@ -42,6 +43,7 @@ export function Years() {
             <button
               key={bar.year}
               type="button"
+              {...askable("year", bar.year)}
               aria-pressed={on}
               aria-label={`${bar.year}: ${bar.total} companies. ${lines.join(", ")}`}
               data-tip={[`${bar.year}: ${fmt(bar.total)} companies`, ...lines].join("\n")}
@@ -69,7 +71,7 @@ export function Years() {
           {batches.map((batch) => {
             const on = state.filters.batch.includes(batch);
             return (
-              <button key={batch} type="button" aria-pressed={on} onClick={() => toggle("batch", batch)} className={cn(pillClass, "text-foreground", on && "border-primary bg-primary/10 font-semibold")}>
+              <button key={batch} type="button" {...askable("batch", batch)} aria-pressed={on} onClick={() => toggle("batch", batch)} className={cn(pillClass, "text-foreground", on && "border-primary bg-primary/10 font-semibold")}>
                 {data.batches[batch]} <span className="font-normal text-muted-foreground">{fmt(inBatch.get(batch) ?? 0)}</span>
               </button>
             );

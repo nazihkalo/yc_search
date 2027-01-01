@@ -143,6 +143,45 @@ body {
   margin-bottom: 0;
 }
 
+/* Anything on the Explore page that can be asked about. A phone's own menu for a held link or text would cover the answer. */
+@media (pointer: coarse) {
+  [data-ask] {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+@keyframes ask-hold {
+  30% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--primary) 50%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 6px color-mix(in oklch, var(--primary) 30%, transparent);
+  }
+}
+[data-holding] {
+  border-radius: 6px;
+  animation: ask-hold 0.48s ease-out forwards;
+}
+@keyframes ask-popover {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.ask-popover {
+  animation: ask-popover 0.13s ease-out;
+}
+@keyframes ask-sheet {
+  from {
+    opacity: 0.4;
+    transform: translateY(40px);
+  }
+}
+.ask-sheet {
+  animation: ask-sheet 0.2s ease-out;
+}
+
 /* Agent activity, adapted from BoardUI (MIT, see components/boardui/LICENSE). */
 @keyframes bui-dot {
   0%,

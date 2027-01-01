@@ -44,7 +44,12 @@ const companyFilterShape = {
   stages: z.array(z.enum(["Early", "Growth"])).optional(),
   statuses: z.array(z.enum(["Active", "Acquired", "Public", "Inactive"])).optional(),
   isHiring: z.boolean().optional().describe("Only companies with open roles."),
+  ycOnly: z.boolean().optional().describe("Leave out the companies in the index that did not go through YC. Use it when the note about the Explore page does."),
   topCompany: z.boolean().optional().describe("Only YC top companies."),
+  tools: z
+    .array(z.string())
+    .optional()
+    .describe("Tools the company itself uses, by name, e.g. ['Stripe']. A company must use all of them. Known only for companies that publish a tool or subprocessor list."),
   teamSizeMin: z.number().int().optional(),
   teamSizeMax: z.number().int().optional(),
 };

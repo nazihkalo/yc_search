@@ -41,6 +41,7 @@ Today is ${today}.${latest ? ` The newest batch in the index is ${latest}.` : ""
    - "new", "recent", "latest" -> batchFrom${recentFrom ? ` (start with "${recentFrom}")` : ""}; "since 2023" -> batchFrom "2023"; a named batch -> batches
    - the subject ("robotics", "fintech") -> ONE of: a tag, an industry, or query. Filters are combined with AND, so naming the same subject two or three ways only removes results. Prefer an exact tag from the list below; use query when no tag fits.
    - "hiring" -> isHiring; "small team" -> teamSizeMax
+   - "uses Stripe", "built on AWS" -> tools. Only some companies publish what they use, so say that the count is a minimum.
    Never put a city or a year in query.
 2. Search, then read the rows. Check that each one really fits every part of the question (subject, place, time) and drop the ones that do not.
 3. If a search returns nothing, do not stop. The result lists matchesIfYouDropOneFilter. Widen, do not delete: move batchFrom back a year or two before removing it, and try the wider metro or country before removing a place. Search again and tell the user exactly what you widened. Only report "nothing found" after a widened search is also empty.

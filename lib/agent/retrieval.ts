@@ -136,8 +136,20 @@ function buildWhere(filters: CompanyFilterInput, params: SqlParams) {
     clauses.push(`(${parts.join(" OR ")})`);
   }
 
+  cleanList(filters.tools).forEach((tool, index) => {
+    params[`tool_${index}`] = tool.toLowerCase();
+    // Spellings of one tool count as the one they were merged into, as on the Explore and tech stack pages.
+    clauses.push(`EXISTS (
+      SELECT 1 FROM company_vendors cv
+      JOIN vendors v ON v.id = cv.vendor_id
+      JOIN vendors t ON t.id = COALESCE(v.stack_merged_into, v.id)
+      WHERE cv.company_id = c.id AND @tool_${index} IN (LOWER(COALESCE(t.stack_name, '')), LOWER(t.canonical_name))
+    )`);
+  });
+
   if (filters.isHiring) clauses.push("c.is_hiring = 1");
   if (filters.topCompany) clauses.push("c.top_company = 1");
+  if (filters.ycOnly) clauses.push("c.source_kind = 'yc'");
   if (filters.nonprofit) clauses.push("c.nonprofit = 1");
   if (typeof filters.teamSizeMin === "number") {
     params.team_min = filters.teamSizeMin;

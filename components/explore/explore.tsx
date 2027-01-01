@@ -7,11 +7,13 @@ import { Dialog } from "radix-ui";
 import { Search, SlidersHorizontal, X } from "lucide-react";
 
 import { captureEvent } from "../../lib/analytics/client";
+import { askable, type StatKey, STATS } from "../../lib/explore-ask";
 import {
   activeFilters, COMPARE_KEYS, type CompareKey, type ExploreData, type ExplorePayload, type ExploreState, KEY_LABEL, type Logo, type LogoRow,
   noFilters, readLogos, readPayload, readState, select, type Sort, SORTS, starterQuestions, startState, summarize, toggleFilter, writeState,
 } from "../../lib/explore-data";
 import { cn } from "../../lib/utils";
+import { Ask } from "./ask";
 import { Compare } from "./compare";
 import { CompanyList } from "./company-list";
 import { CompanyPanel } from "./company-panel";
@@ -55,7 +57,7 @@ export function Explore({ totals }: { totals: Totals }) {
   }, [attempt]);
 
   return (
-    <main className="@container mx-auto w-full max-w-[1380px] px-4 pb-20 pt-5 sm:px-6 lg:px-8 lg:pt-7">
+    <main className="@container mx-auto w-full max-w-[1380px] has-[[data-ask-docked]]:max-w-none has-[[data-ask-docked]]:pr-[27rem] px-4 pb-20 pt-5 sm:px-6 lg:px-8 lg:pt-7">
       {data ? <Loaded data={data} logos={logos} /> : (
         <>
           <Heading>{totals ? `${fmt(totals.companies)} companies${totals.firstYear ? ` from every batch since ${totals.firstYear}` : ""}.` : "Every company from every batch."}</Heading>
@@ -151,6 +153,13 @@ function Loaded({ data, logos }: { data: ExploreData; logos: Map<number, Logo> |
           {active.length > 0
             ? `${fmt(count)} ${count === 1 ? "company matches" : "companies match"}`
             : `${fmt(data.companies.length)} companies from every batch since ${data.years[0]}. Select anything to filter by it.`}
+          {active.length > 0 ? null : (
+            <>
+              {" "}
+              <span className="pointer-coarse:hidden">Right-click it to ask about it.</span>
+              <span className="hidden pointer-coarse:inline">Press and hold to ask about it.</span>
+            </>
+          )}
         </Heading>
         <TextFilter />
       </div>
@@ -181,6 +190,7 @@ function Loaded({ data, logos }: { data: ExploreData; logos: Map<number, Logo> |
               <button
                 key={`${filter.key}-${filter.value}`}
                 type="button"
+                {...askable(filter.key, filter.value)}
                 aria-label={`Remove ${filter.label}`}
                 onClick={() => view.toggle(filter.key, filter.value)}
                 className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-card px-2.5 text-[13px] transition hover:border-primary @4xl:h-8"
@@ -205,6 +215,7 @@ function Loaded({ data, logos }: { data: ExploreData; logos: Map<number, Logo> |
       </div>
       <CompanyPanel onClose={closePanel} />
       <HoverTip />
+      <Ask closePanel={closePanel} />
     </ExploreProvider>
   );
 }
@@ -268,13 +279,14 @@ function Questions() {
   const groups = useMemo(() => starterQuestions(data), [data]);
   return (
     <section aria-label="Questions to start from" className="mt-3 flex snap-x snap-mandatory gap-6 overflow-x-auto border-y border-border py-4 [scrollbar-width:none] @3xl:grid @3xl:grid-cols-2 @3xl:gap-x-8 @6xl:grid-cols-4">
-      {groups.map((group) => (
+      {groups.map((group, groupIndex) => (
         <div key={group.title} className="w-[84%] shrink-0 snap-start @3xl:w-auto">
           <h2 className="mb-1 text-[13px] text-muted-foreground">{group.title}</h2>
-          {group.questions.map((question) => (
+          {group.questions.map((question, index) => (
             <button
               key={question.text}
               type="button"
+              {...askable("question", `${groupIndex}.${index}`)}
               onClick={() => {
                 captureEvent("explore_question_opened", { question: question.text });
                 update(() => question.state);
@@ -300,18 +312,18 @@ function Stats() {
   const here = useMemo(() => summarize(selection.matches), [selection]);
   const filtered = active.length > 0;
   const none = here.companies === 0;
-  const items = [
-    { label: "Companies", value: fmt(here.companies), note: filtered ? `of ${fmt(all.companies)}` : null },
-    { label: "Still active", value: none ? "–" : percent(here.active), note: `${percent(all.active)} across YC` },
-    { label: "Acquired or public", value: none ? "–" : percent(here.exited), note: `${percent(all.exited)} across YC` },
-    { label: "Hiring now", value: none ? "–" : percent(here.hiring), note: `${percent(all.hiring)} across YC` },
-    { label: "Typical team", value: here.team === null ? "–" : fmt(here.team), note: `${all.team ?? "–"} across YC` },
+  const items: { stat: StatKey; value: string; note: string | null }[] = [
+    { stat: "companies", value: fmt(here.companies), note: filtered ? `of ${fmt(all.companies)}` : null },
+    { stat: "active", value: none ? "–" : percent(here.active), note: `${percent(all.active)} across YC` },
+    { stat: "exited", value: none ? "–" : percent(here.exited), note: `${percent(all.exited)} across YC` },
+    { stat: "hiring", value: none ? "–" : percent(here.hiring), note: `${percent(all.hiring)} across YC` },
+    { stat: "team", value: here.team === null ? "–" : fmt(here.team), note: `${all.team ?? "–"} across YC` },
   ];
   return (
     <dl className="mb-4 flex overflow-x-auto [scrollbar-width:none] @3xl:grid @3xl:grid-cols-[repeat(5,auto)]">
       {items.map((item) => (
-        <div key={item.label} className="shrink-0 border-l border-border px-3.5 first:border-0 first:pl-0">
-          <dt className="whitespace-nowrap text-[13px] text-muted-foreground">{item.label}</dt>
+        <div key={item.stat} {...askable("stat", item.stat)} tabIndex={0} className="shrink-0 border-l border-border px-3.5 first:border-0 first:pl-0">
+          <dt className="whitespace-nowrap text-[13px] text-muted-foreground">{STATS[item.stat]}</dt>
           <dd className="font-display text-3xl leading-tight tabular-nums">{item.value}</dd>
           {filtered && item.note ? <dd className="whitespace-nowrap text-[13px] text-muted-foreground">{item.note}</dd> : null}
         </div>

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { askable } from "../../lib/explore-ask";
 import { compareGroups, type CompareSort, drillInto, KEY_LABEL, sortGroups, valueLabel } from "../../lib/explore-data";
 import { cn } from "../../lib/utils";
 import { VendorLogo } from "../vendor-logo";
@@ -90,7 +91,7 @@ export function Compare() {
               const closed = Math.max(0, 1 - row.active - row.exited);
               const high = Math.max(...row.trend.map((value) => value ?? 0)) || 1;
               return (
-                <tr key={row.value} className="group hover:bg-muted [&>*]:border-t [&>*]:border-border">
+                <tr key={row.value} {...askable(by, row.value)} className="group hover:bg-muted [&>*]:border-t [&>*]:border-border">
                   <th scope="row" className="sticky left-0 z-10 max-w-44 bg-background py-2 pr-2 text-left font-semibold group-hover:bg-muted sm:max-w-none">
                     <button
                       type="button"
